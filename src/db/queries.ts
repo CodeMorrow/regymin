@@ -224,9 +224,15 @@ export async function deleteLiftEntry(db: SQLiteDatabase, date: string, exercise
 }
 
 export async function resetAllData(db: SQLiteDatabase): Promise<void> {
-  await db.execAsync(`
-    DELETE FROM daily_entries;
-    DELETE FROM lift_entries;
-    UPDATE settings SET start_weight = NULL, goal_weight = NULL, height_inches = NULL, calorie_target = NULL, protein_target = NULL WHERE id = 1;
-  `);
+  // Wrapped in a transaction so a failure partway through (e.g. after the DELETEs but
+  // before the settings UPDATE) rolls back instead of leaving a partial reset. Safe to
+  // call withTransactionAsync directly here -- this function is already reached through
+  // serializeWrite at its one call site, not from inside another queued task.
+  await db.withTransactionAsync(async () => {
+    await db.execAsync(`
+      DELETE FROM daily_entries;
+      DELETE FROM lift_entries;
+      UPDATE settings SET start_weight = NULL, goal_weight = NULL, height_inches = NULL, calorie_target = NULL, protein_target = NULL WHERE id = 1;
+    `);
+  });
 }
