@@ -48,7 +48,7 @@ export default function HistoryScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ThemedView style={styles.header}>
-          <SegmentedControl options={MODES} value={mode} onChange={setMode} />
+          <SegmentedControl options={MODES} value={mode} onChange={setMode} bold />
         </ThemedView>
 
         {mode === 'Daily' ? (

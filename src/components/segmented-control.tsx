@@ -12,9 +12,13 @@ interface SegmentedControlProps<T extends string> {
    *  when options are more numerous or variable-length than a fixed row comfortably fits. */
   wrap?: boolean;
   disabled?: boolean;
+  /** Bold option labels -- history.tsx's Daily/Weekly toggle used bold text before it
+   *  was extracted into this shared component; other uses (lifting.tsx's day-type
+   *  toggle, log.tsx's workout-type chips) already used regular weight. */
+  bold?: boolean;
 }
 
-export function SegmentedControl<T extends string>({ options, value, onChange, wrap, disabled }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({ options, value, onChange, wrap, disabled, bold }: SegmentedControlProps<T>) {
   return (
     <ThemedView style={[styles.row, wrap && styles.rowWrap]}>
       {options.map((option) => (
@@ -26,7 +30,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, w
           <ThemedView
             type={value === option ? 'backgroundSelected' : 'backgroundElement'}
             style={[styles.segment, wrap && styles.chip, disabled && styles.disabled]}>
-            <ThemedText type="small" themeColor={value === option ? 'text' : 'textSecondary'}>
+            <ThemedText type={bold ? 'smallBold' : 'small'} themeColor={value === option ? 'text' : 'textSecondary'}>
               {option}
             </ThemedText>
           </ThemedView>
