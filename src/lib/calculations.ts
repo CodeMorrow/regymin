@@ -6,6 +6,28 @@ export function toDateKey(date: Date): string {
   return format(date, 'yyyy-MM-dd');
 }
 
+/** The one place "is this a usable number" is defined -- null for NaN/Infinity. */
+export function toFiniteOrNull(n: number): number | null {
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Parses a form text field into a finite number, or null for empty/invalid input (e.g. ".", "-"). */
+export function parseNumberInput(text: string): number | null {
+  if (!text.trim()) return null;
+  return toFiniteOrNull(parseFloat(text));
+}
+
+/** Parses a form text field into a finite integer, or null for empty/invalid input. */
+export function parseIntInput(text: string): number | null {
+  if (!text.trim()) return null;
+  return toFiniteOrNull(parseInt(text, 10));
+}
+
+/** Size of the rolling weight-average window. Anything that needs to fetch enough
+ *  history for rolling7DayAvg to be accurate (e.g. the dashboard chart's lookback
+ *  padding) should derive from this instead of hardcoding "6" or "7" independently. */
+export const ROLLING_AVG_WINDOW_DAYS = 7;
+
 /**
  * Trailing 7-calendar-day average of logged weight, ending at `forDate` (inclusive).
  * Averages whatever weight entries exist in that window (nulls/missing days are skipped,
@@ -14,10 +36,11 @@ export function toDateKey(date: Date): string {
  */
 export function rolling7DayAvg(entries: DailyEntry[], forDate: string, firstEntryDate: string | null): number | null {
   if (!firstEntryDate) return null;
+  const lookbackDays = ROLLING_AVG_WINDOW_DAYS - 1;
   const daysSinceStart = differenceInCalendarDays(parseISO(forDate), parseISO(firstEntryDate));
-  if (daysSinceStart < 6) return null;
+  if (daysSinceStart < lookbackDays) return null;
 
-  const windowStart = toDateKey(subDays(parseISO(forDate), 6));
+  const windowStart = toDateKey(subDays(parseISO(forDate), lookbackDays));
   const values = entries
     .filter((e) => e.date >= windowStart && e.date <= forDate && e.weight != null)
     .map((e) => e.weight as number);
@@ -50,6 +73,12 @@ const WORKOUT_CYCLE: Record<number, string> = {
   6: 'Rest/Walk', // Saturday
   0: 'Golf/Rest', // Sunday
 };
+
+/** The fixed set of workout-type labels a day can be tagged with (keeps daily_entries.workout_type a controlled
+ *  vocabulary instead of free text), in Mon-Sun cycle order. Not derived via Object.values(WORKOUT_CYCLE) --
+ *  its keys are integer-like strings, so JS reorders them ascending (0,1,2...) regardless of declaration
+ *  order, which would silently put Sunday's "Golf/Rest" first instead of last. */
+export const WORKOUT_TYPE_OPTIONS = [...new Set([1, 2, 3, 4, 5, 6, 0].map((day) => WORKOUT_CYCLE[day]))];
 
 export function getWorkoutTypeForDate(date: string): string {
   const day = parseISO(date).getDay();
