@@ -1,55 +1,108 @@
 import { useMemo } from 'react';
+import { differenceInCalendarDays, parseISO, subDays } from 'date-fns';
 import { View, type ViewProps } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 
 import { useTheme } from '@/hooks/use-theme';
-import { rolling7DayAvg } from '@/lib/calculations';
+import { rolling7DayAvg, toDateKey } from '@/lib/calculations';
 import type { DailyEntry } from '@/db/schema';
 
 interface WeightChartProps extends ViewProps {
-  entries: DailyEntry[]; // ascending by date, already limited to the display window
+  /**
+   * Ascending by date. Should include `windowDays` worth of days to display PLUS a few
+   * days of lookback before that, so the trailing 7-day average is accurate even for the
+   * leftmost displayed point. See CHART_LOOKBACK_PADDING_DAYS where this is fetched.
+   */
+  entries: DailyEntry[];
   firstEntryDate: string | null;
+  windowDays?: number;
+  /** End of the display window (defaults to today). Display window = [asOfDate - windowDays + 1, asOfDate]. */
+  asOfDate?: string;
   height?: number;
 }
 
-export function WeightChart({ entries, firstEntryDate, height = 140, style, ...rest }: WeightChartProps) {
+interface ChartData {
+  dots: { x: number; y: number }[];
+  linePoints: string;
+  hasData: boolean;
+}
+
+/** Shared by WeightChart's own rendering and by callers (e.g. the dashboard) that need
+ *  to know ahead of render whether there's anything to show -- keeping this logic in one
+ *  place avoids a caller's own "is there data" check drifting out of sync with what
+ *  WeightChart actually ends up displaying. */
+export function computeWeightChartData(
+  entries: DailyEntry[],
+  firstEntryDate: string | null,
+  windowDays: number,
+  asOfDate: string | undefined,
+  width: number,
+  height: number,
+  padding: number
+): ChartData {
+  const endDate = asOfDate ?? toDateKey(new Date());
+  const displayStart = toDateKey(subDays(parseISO(endDate), windowDays - 1));
+
+  // Compute the rolling average over the full (padded) history so the window's
+  // leftmost days still get a true 7-day lookback, then filter to the display
+  // window by calendar date (not array position -- sparse logging can otherwise
+  // let lookback-only padding rows leak into what's actually displayed).
+  const avgSeries = entries.map((e) => ({
+    date: e.date,
+    avg: rolling7DayAvg(entries, e.date, firstEntryDate),
+  }));
+
+  const displayEntries = entries.filter((e) => e.date >= displayStart && e.date <= endDate);
+  const displayAvgSeries = avgSeries.filter((a) => a.date >= displayStart && a.date <= endDate);
+
+  const withWeight = displayEntries.filter((e) => e.weight != null);
+  const avgValues = displayAvgSeries.map((a) => a.avg).filter((v): v is number => v != null);
+  const allValues = [...withWeight.map((e) => e.weight as number), ...avgValues];
+  if (allValues.length === 0) {
+    return { dots: [], linePoints: '', hasData: false };
+  }
+
+  const min = Math.min(...allValues);
+  const max = Math.max(...allValues);
+  const range = max - min || 1;
+
+  // Position by real elapsed days within the display window, not array index --
+  // otherwise a gap in logging would visually compress and misrepresent time.
+  const displayStartDate = parseISO(displayStart);
+  const dayOffset = (date: string) => differenceInCalendarDays(parseISO(date), displayStartDate);
+  const totalDays = differenceInCalendarDays(parseISO(endDate), displayStartDate);
+  const xFor = (date: string) => padding + (dayOffset(date) / Math.max(totalDays, 1)) * (width - padding * 2);
+  const yFor = (v: number) => height - padding - ((v - min) / range) * (height - padding * 2);
+
+  const dots = displayEntries
+    .map((e) => (e.weight != null ? { x: xFor(e.date), y: yFor(e.weight) } : null))
+    .filter((d): d is { x: number; y: number } => d != null);
+
+  const linePoints = displayAvgSeries
+    .map((a) => (a.avg != null ? `${xFor(a.date)},${yFor(a.avg)}` : null))
+    .filter((p): p is string => p != null)
+    .join(' ');
+
+  return { dots, linePoints, hasData: true };
+}
+
+export function WeightChart({
+  entries,
+  firstEntryDate,
+  windowDays = 30,
+  asOfDate,
+  height = 140,
+  style,
+  ...rest
+}: WeightChartProps) {
   const theme = useTheme();
   const width = 320;
   const padding = 12;
 
-  const { dots, linePoints, hasData } = useMemo(() => {
-    const withWeight = entries.filter((e) => e.weight != null);
-    if (withWeight.length === 0) {
-      return { dots: [] as { x: number; y: number }[], linePoints: '', hasData: false };
-    }
-
-    const weights = withWeight.map((e) => e.weight as number);
-    const avgSeries = entries.map((e) => ({
-      date: e.date,
-      avg: rolling7DayAvg(entries, e.date, firstEntryDate),
-    }));
-    const avgValues = avgSeries.map((a) => a.avg).filter((v): v is number => v != null);
-
-    const allValues = [...weights, ...avgValues];
-    const min = Math.min(...allValues);
-    const max = Math.max(...allValues);
-    const range = max - min || 1;
-
-    const n = entries.length;
-    const xFor = (i: number) => padding + (i / Math.max(n - 1, 1)) * (width - padding * 2);
-    const yFor = (v: number) => height - padding - ((v - min) / range) * (height - padding * 2);
-
-    const dots = entries
-      .map((e, i) => (e.weight != null ? { x: xFor(i), y: yFor(e.weight) } : null))
-      .filter((d): d is { x: number; y: number } => d != null);
-
-    const linePoints = avgSeries
-      .map((a, i) => (a.avg != null ? `${xFor(i)},${yFor(a.avg)}` : null))
-      .filter((p): p is string => p != null)
-      .join(' ');
-
-    return { dots, linePoints, hasData: true };
-  }, [entries, firstEntryDate, height]);
+  const { dots, linePoints, hasData } = useMemo(
+    () => computeWeightChartData(entries, firstEntryDate, windowDays, asOfDate, width, height, padding),
+    [entries, firstEntryDate, windowDays, asOfDate, height]
+  );
 
   if (!hasData) return null;
 
