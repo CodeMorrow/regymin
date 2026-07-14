@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
@@ -14,6 +14,7 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { DAY_TYPES, EXERCISES_BY_DAY } from '@/constants/exercises';
 import { deleteLiftEntry, listLiftEntriesForDate, serializeWrite, upsertLiftEntry } from '@/db/queries';
 import type { DayType } from '@/db/schema';
+import { useAsyncAction } from '@/hooks/use-async-action';
 import { parseNumberInput, toDateKey } from '@/lib/calculations';
 
 type ExerciseInputs = Record<string, { weight: string; reps: string }>;
@@ -32,7 +33,7 @@ export default function LiftingScreen() {
   const [date, setDate] = useState(toDateKey(new Date()));
   const [inputs, setInputs] = useState<ExerciseInputs>(emptyInputsFor('Upper 1'));
   const [saved, setSaved] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const { isBusy: isSaving, run } = useAsyncAction();
   // Tracks whether `inputs` has caught up to the current date/dayType. Save must wait
   // for this -- otherwise a day-type switch followed immediately by Save reads `inputs`
   // still keyed by the *previous* day's exercise names, and inputs[ex.name] is undefined
@@ -43,56 +44,59 @@ export default function LiftingScreen() {
     let cancelled = false;
     (async () => {
       setIsLoading(true);
-      const existing = await listLiftEntriesForDate(db, date, dayType);
-      if (cancelled) return;
-      const base = emptyInputsFor(dayType);
-      for (const entry of existing) {
-        base[entry.exerciseName] = {
-          weight: entry.weight?.toString() ?? '',
-          reps: entry.reps ?? '',
-        };
+      try {
+        const existing = await listLiftEntriesForDate(db, date, dayType);
+        if (cancelled) return;
+        const base = emptyInputsFor(dayType);
+        for (const entry of existing) {
+          base[entry.exerciseName] = {
+            weight: entry.weight?.toString() ?? '',
+            reps: entry.reps ?? '',
+          };
+        }
+        setInputs(base);
+        setSaved(false);
+      } catch (error) {
+        console.error('Failed to load lifting entries:', error);
+      } finally {
+        if (!cancelled) setIsLoading(false);
       }
-      setInputs(base);
-      setSaved(false);
-      setIsLoading(false);
     })();
     return () => {
       cancelled = true;
     };
   }, [date, dayType, db]);
 
-  const handleSave = async () => {
-    setIsSaving(true);
-    try {
-      // withTransactionAsync (not withExclusiveTransactionAsync) works on web too;
-      // its callback closures over `db` directly rather than a separate txn handle.
-      // Wrapped in serializeWrite so another screen's write can't land inside this
-      // open (non-exclusive) transaction and get rolled back with it.
-      await serializeWrite(() =>
-        db.withTransactionAsync(async () => {
-          for (const ex of EXERCISES_BY_DAY[dayType]) {
-            const { weight, reps } = inputs[ex.name];
-            if (!weight && !reps) {
-              await deleteLiftEntry(db, date, ex.name);
-              continue;
+  const handleSave = () => {
+    run(
+      async () => {
+        // withTransactionAsync (not withExclusiveTransactionAsync) works on web too;
+        // its callback closures over `db` directly rather than a separate txn handle.
+        // Wrapped in serializeWrite so another screen's write can't land inside this
+        // open (non-exclusive) transaction and get rolled back with it.
+        await serializeWrite(() =>
+          db.withTransactionAsync(async () => {
+            for (const ex of EXERCISES_BY_DAY[dayType]) {
+              const { weight, reps } = inputs[ex.name];
+              if (!weight && !reps) {
+                await deleteLiftEntry(db, date, ex.name);
+                continue;
+              }
+              await upsertLiftEntry(db, {
+                date,
+                dayType,
+                exerciseName: ex.name,
+                weight: parseNumberInput(weight),
+                reps: reps || null,
+              });
             }
-            await upsertLiftEntry(db, {
-              date,
-              dayType,
-              exerciseName: ex.name,
-              weight: parseNumberInput(weight),
-              reps: reps || null,
-            });
-          }
-        })
-      );
-      setSaved(true);
-    } catch (error) {
-      console.error('Failed to save lifting entry:', error);
-      Alert.alert('Save failed', 'Your lifting data could not be saved. Please try again.');
-    } finally {
-      setIsSaving(false);
-    }
+          })
+        );
+        setSaved(true);
+      },
+      'Save failed',
+      'Your lifting data could not be saved. Please try again.'
+    );
   };
 
   return (
@@ -124,6 +128,7 @@ export default function LiftingScreen() {
                       keyboardType="decimal-pad"
                       style={styles.input}
                       placeholder="—"
+                      editable={!isLoading}
                     />
                   </ThemedView>
                   <ThemedView style={styles.exerciseInputCol}>
@@ -137,6 +142,7 @@ export default function LiftingScreen() {
                       }
                       style={styles.input}
                       placeholder="—"
+                      editable={!isLoading}
                     />
                   </ThemedView>
                 </ThemedView>
