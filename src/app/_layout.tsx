@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
+import { ErrorBoundary } from '@/components/error-boundary';
 import { DB_NAME, migrateDbIfNeeded } from '@/db/schema';
 
 SplashScreen.preventAutoHideAsync();
@@ -12,11 +13,13 @@ SplashScreen.preventAutoHideAsync();
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   return (
-    <SQLiteProvider databaseName={DB_NAME} onInit={migrateDbIfNeeded}>
-      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <AnimatedSplashOverlay />
-        <AppTabs />
-      </ThemeProvider>
-    </SQLiteProvider>
+    <ErrorBoundary>
+      <SQLiteProvider databaseName={DB_NAME} onInit={migrateDbIfNeeded}>
+        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+          <AnimatedSplashOverlay />
+          <AppTabs />
+        </ThemeProvider>
+      </SQLiteProvider>
+    </ErrorBoundary>
   );
 }
