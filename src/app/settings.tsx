@@ -1,14 +1,17 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, Pressable, ScrollView, StyleSheet, TextInput } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/button';
+import { Card } from '@/components/card';
 import { ThemedText } from '@/components/themed-text';
+import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { getSettings, resetAllData, updateSettings } from '@/db/queries';
-import { useTheme } from '@/hooks/use-theme';
+import { getSettings, resetAllData, serializeWrite, updateSettings } from '@/db/queries';
+import { parseIntInput, parseNumberInput } from '@/lib/calculations';
 
 type FieldKey = 'startWeight' | 'goalWeight' | 'heightInches' | 'calorieTarget' | 'proteinTarget';
 
@@ -22,7 +25,6 @@ const FIELDS: { key: FieldKey; label: string; hint: string }[] = [
 
 export default function SettingsScreen() {
   const db = useSQLiteContext();
-  const theme = useTheme();
   const [values, setValues] = useState<Record<FieldKey, string>>({
     startWeight: '',
     goalWeight: '',
@@ -31,6 +33,9 @@ export default function SettingsScreen() {
     proteinTarget: '',
   });
   const [saved, setSaved] = useState(false);
+  // Shared by Save and Reset -- both write to the same settings row, so one must
+  // finish before the other starts (also disables both controls for clear UI feedback).
+  const [isBusy, setIsBusy] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -53,14 +58,24 @@ export default function SettingsScreen() {
   );
 
   const handleSave = async () => {
-    await updateSettings(db, {
-      startWeight: values.startWeight ? parseFloat(values.startWeight) : null,
-      goalWeight: values.goalWeight ? parseFloat(values.goalWeight) : null,
-      heightInches: values.heightInches ? parseFloat(values.heightInches) : null,
-      calorieTarget: values.calorieTarget ? parseInt(values.calorieTarget, 10) : null,
-      proteinTarget: values.proteinTarget ? parseInt(values.proteinTarget, 10) : null,
-    });
-    setSaved(true);
+    setIsBusy(true);
+    try {
+      await serializeWrite(() =>
+        updateSettings(db, {
+          startWeight: parseNumberInput(values.startWeight),
+          goalWeight: parseNumberInput(values.goalWeight),
+          heightInches: parseNumberInput(values.heightInches),
+          calorieTarget: parseIntInput(values.calorieTarget),
+          proteinTarget: parseIntInput(values.proteinTarget),
+        })
+      );
+      setSaved(true);
+    } catch (error) {
+      console.error('Failed to save settings:', error);
+      Alert.alert('Save failed', 'Your settings could not be saved. Please try again.');
+    } finally {
+      setIsBusy(false);
+    }
   };
 
   const handleReset = () => {
@@ -73,8 +88,17 @@ export default function SettingsScreen() {
           text: 'Reset',
           style: 'destructive',
           onPress: async () => {
-            await resetAllData(db);
-            setValues({ startWeight: '', goalWeight: '', heightInches: '', calorieTarget: '', proteinTarget: '' });
+            setIsBusy(true);
+            try {
+              await serializeWrite(() => resetAllData(db));
+              setValues({ startWeight: '', goalWeight: '', heightInches: '', calorieTarget: '', proteinTarget: '' });
+              setSaved(false);
+            } catch (error) {
+              console.error('Failed to reset data:', error);
+              Alert.alert('Reset failed', 'Your data could not be reset. Please try again.');
+            } finally {
+              setIsBusy(false);
+            }
           },
         },
       ]
@@ -90,35 +114,29 @@ export default function SettingsScreen() {
           </ThemedText>
 
           {FIELDS.map((f) => (
-            <ThemedView key={f.key} type="backgroundElement" style={styles.fieldCard}>
+            <Card key={f.key} style={styles.fieldCard}>
               <ThemedText type="small" themeColor="textSecondary">
                 {f.label.toUpperCase()}
               </ThemedText>
-              <TextInput
+              <ThemedTextInput
                 value={values[f.key]}
                 onChangeText={(text) => setValues((prev) => ({ ...prev, [f.key]: text }))}
                 keyboardType="decimal-pad"
-                style={[styles.input, { color: theme.text }]}
+                style={styles.input}
                 placeholder="—"
-                placeholderTextColor={theme.textSecondary}
+                editable={!isBusy}
               />
               {f.hint ? (
                 <ThemedText type="small" themeColor="textSecondary">
                   {f.hint}
                 </ThemedText>
               ) : null}
-            </ThemedView>
+            </Card>
           ))}
 
-          <Pressable onPress={handleSave}>
-            <ThemedView type="accent" style={styles.saveButton}>
-              <ThemedText type="subtitle" themeColor="accentText">
-                {saved ? 'Saved ✓' : 'Save'}
-              </ThemedText>
-            </ThemedView>
-          </Pressable>
+          <Button label={isBusy ? 'Saving…' : saved ? 'Saved ✓' : 'Save'} onPress={handleSave} disabled={isBusy} />
 
-          <Pressable onPress={handleReset} style={styles.resetPressable}>
+          <Pressable onPress={handleReset} disabled={isBusy} style={styles.resetPressable}>
             <ThemedText themeColor="text" type="smallBold">
               Reset all data
             </ThemedText>
@@ -142,20 +160,12 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 32, lineHeight: 36 },
   fieldCard: {
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
     gap: Spacing.one,
   },
   input: {
     fontSize: 20,
     fontWeight: '600',
     paddingVertical: Spacing.one,
-  },
-  saveButton: {
-    padding: Spacing.four,
-    borderRadius: Spacing.three,
-    alignItems: 'center',
-    marginTop: Spacing.two,
   },
   resetPressable: {
     alignItems: 'center',
