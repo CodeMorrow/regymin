@@ -1,18 +1,25 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { subDays } from 'date-fns';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/button';
+import { Card } from '@/components/card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { WeightChart } from '@/components/weight-chart';
+import { computeWeightChartData, WeightChart } from '@/components/weight-chart';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { getSettings, listDailyEntries } from '@/db/queries';
+import { getFirstEntryDate, getSettings, listDailyEntriesInRange } from '@/db/queries';
 import type { DailyEntry, Settings } from '@/db/schema';
-import { bmi, lbsLost, lbsToGoal, rolling7DayAvg, toDateKey } from '@/lib/calculations';
+import { bmi, lbsLost, lbsToGoal, rolling7DayAvg, ROLLING_AVG_WINDOW_DAYS, toDateKey } from '@/lib/calculations';
 
 const CHART_WINDOW_DAYS = 30;
+// Extra days of history fetched before the display window so the trailing rolling
+// average is accurate even for the leftmost displayed/most-recent point. Derived from
+// the shared window constant so it can't silently drift out of sync with it.
+const CHART_LOOKBACK_PADDING_DAYS = ROLLING_AVG_WINDOW_DAYS - 1;
 
 export default function DashboardScreen() {
   const db = useSQLiteContext();
@@ -25,10 +32,16 @@ export default function DashboardScreen() {
     useCallback(() => {
       let cancelled = false;
       (async () => {
-        const [all, s] = await Promise.all([listDailyEntries(db), getSettings(db)]);
+        const today = new Date();
+        const rangeStart = toDateKey(subDays(today, CHART_WINDOW_DAYS + CHART_LOOKBACK_PADDING_DAYS - 1));
+        const [windowEntries, first, s] = await Promise.all([
+          listDailyEntriesInRange(db, rangeStart, toDateKey(today)),
+          getFirstEntryDate(db),
+          getSettings(db),
+        ]);
         if (cancelled) return;
-        setEntries(all);
-        setFirstEntryDate(all.length > 0 ? all[all.length - 1].date : null);
+        setEntries(windowEntries);
+        setFirstEntryDate(first);
         setSettings(s);
       })();
       return () => {
@@ -38,14 +51,16 @@ export default function DashboardScreen() {
   );
 
   const today = toDateKey(new Date());
-  const currentAvg = rolling7DayAvg(entries, today, firstEntryDate);
+  const currentAvg = useMemo(() => rolling7DayAvg(entries, today, firstEntryDate), [entries, today, firstEntryDate]);
+  // Geometry args (320/140/12) only affect the discarded dots/linePoints, not hasData --
+  // match WeightChart's own defaults so this stays a true preview of what it will render.
+  const chartHasData = useMemo(
+    () => computeWeightChartData(entries, firstEntryDate, CHART_WINDOW_DAYS, today, 320, 140, 12).hasData,
+    [entries, firstEntryDate, today]
+  );
   const toGo = settings ? lbsToGoal(currentAvg, settings.goalWeight) : null;
   const lost = settings ? lbsLost(currentAvg, settings.startWeight) : null;
   const currentBmi = settings?.heightInches && currentAvg ? bmi(currentAvg, settings.heightInches) : null;
-
-  const chartEntries = [...entries]
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(-CHART_WINDOW_DAYS);
 
   return (
     <ThemedView style={styles.container}>
@@ -63,11 +78,11 @@ export default function DashboardScreen() {
               </ThemedText>
             </ThemedText>
           ) : (
-            <ThemedView type="backgroundElement" style={styles.emptyState}>
+            <Card style={styles.emptyState}>
               <ThemedText themeColor="textSecondary">
                 Log weight for 7 days to see your rolling average.
               </ThemedText>
-            </ThemedView>
+            </Card>
           )}
 
           <ThemedView style={styles.statsRow}>
@@ -76,22 +91,21 @@ export default function DashboardScreen() {
             <StatTile label="BMI" value={currentBmi != null ? currentBmi.toFixed(1) : '—'} />
           </ThemedView>
 
-          {chartEntries.length > 0 && (
-            <ThemedView type="backgroundElement" style={styles.chartCard}>
+          {chartHasData && (
+            <Card style={styles.chartCard}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.chartLabel}>
                 LAST {CHART_WINDOW_DAYS} DAYS
               </ThemedText>
-              <WeightChart entries={chartEntries} firstEntryDate={firstEntryDate} />
-            </ThemedView>
+              <WeightChart
+                entries={entries}
+                firstEntryDate={firstEntryDate}
+                windowDays={CHART_WINDOW_DAYS}
+                asOfDate={today}
+              />
+            </Card>
           )}
 
-          <Pressable onPress={() => router.push('/log')}>
-            <ThemedView type="accent" style={styles.logButton}>
-              <ThemedText type="subtitle" themeColor="accentText">
-                + Log Today
-              </ThemedText>
-            </ThemedView>
-          </Pressable>
+          <Button label="+ Log Today" onPress={() => router.push('/log')} />
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -100,12 +114,12 @@ export default function DashboardScreen() {
 
 function StatTile({ label, value }: { label: string; value: string }) {
   return (
-    <ThemedView type="backgroundElement" style={styles.statTile}>
+    <Card style={styles.statTile}>
       <ThemedText type="smallBold">{value}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         {label}
       </ThemedText>
-    </ThemedView>
+    </Card>
   );
 }
 
@@ -134,7 +148,6 @@ const styles = StyleSheet.create({
   },
   emptyState: {
     padding: Spacing.four,
-    borderRadius: Spacing.three,
   },
   statsRow: {
     flexDirection: 'row',
@@ -142,22 +155,12 @@ const styles = StyleSheet.create({
   },
   statTile: {
     flex: 1,
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
     gap: Spacing.half,
   },
   chartCard: {
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
     gap: Spacing.two,
   },
   chartLabel: {
     letterSpacing: 1,
-  },
-  logButton: {
-    padding: Spacing.four,
-    borderRadius: Spacing.three,
-    alignItems: 'center',
-    marginTop: Spacing.two,
   },
 });
