@@ -1,9 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Card } from '@/components/card';
+import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -11,18 +13,23 @@ import { listDailyEntries } from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
 import { allWeeklySummaries, type WeeklySummary } from '@/lib/calculations';
 
-type Mode = 'daily' | 'weekly';
+type Mode = 'Daily' | 'Weekly';
+const MODES: Mode[] = ['Daily', 'Weekly'];
 
 export default function HistoryScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>('daily');
+  const [mode, setMode] = useState<Mode>('Daily');
   const [entries, setEntries] = useState<DailyEntry[]>([]);
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
       (async () => {
+        // Unbounded on purpose: this screen's whole job is showing full history, and
+        // allWeeklySummaries needs every entry to honor its "from the first logged
+        // entry" contract. At realistic personal-app scale (one row/day, single user)
+        // even a decade of daily use is a few thousand small rows -- cheap to load.
         const all = await listDailyEntries(db);
         if (!cancelled) setEntries(all);
       })();
@@ -32,17 +39,19 @@ export default function HistoryScreen() {
     }, [db])
   );
 
-  const weeks: WeeklySummary[] = mode === 'weekly' ? allWeeklySummaries(entries) : [];
+  const weeks: WeeklySummary[] = useMemo(
+    () => (mode === 'Weekly' ? allWeeklySummaries(entries) : []),
+    [mode, entries]
+  );
 
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
         <ThemedView style={styles.header}>
-          <SegmentButton label="Daily" active={mode === 'daily'} onPress={() => setMode('daily')} />
-          <SegmentButton label="Weekly" active={mode === 'weekly'} onPress={() => setMode('weekly')} />
+          <SegmentedControl options={MODES} value={mode} onChange={setMode} />
         </ThemedView>
 
-        {mode === 'daily' ? (
+        {mode === 'Daily' ? (
           <FlatList
             data={entries}
             keyExtractor={(item) => item.date}
@@ -54,7 +63,7 @@ export default function HistoryScreen() {
             }
             renderItem={({ item }) => (
               <Pressable onPress={() => router.push({ pathname: '/log', params: { date: item.date } })}>
-                <ThemedView type="backgroundElement" style={styles.row}>
+                <Card style={styles.row}>
                   <ThemedView style={styles.rowLeft}>
                     <ThemedText type="smallBold">{item.date}</ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
@@ -62,7 +71,7 @@ export default function HistoryScreen() {
                     </ThemedText>
                   </ThemedView>
                   <ThemedText type="subtitle">{item.weight != null ? `${item.weight} lb` : '—'}</ThemedText>
-                </ThemedView>
+                </Card>
               </Pressable>
             )}
           />
@@ -77,7 +86,7 @@ export default function HistoryScreen() {
               </ThemedText>
             }
             renderItem={({ item }) => (
-              <ThemedView type="backgroundElement" style={styles.weekRow}>
+              <Card style={styles.weekRow}>
                 <ThemedText type="smallBold">Week of {item.weekStart}</ThemedText>
                 <ThemedView style={styles.weekStatsRow}>
                   <WeekStat label="Avg weight" value={item.avgWeight != null ? `${item.avgWeight.toFixed(1)} lb` : '—'} />
@@ -99,24 +108,12 @@ export default function HistoryScreen() {
                   <WeekStat label="Avg sleep" value={item.avgSleepHours != null ? `${item.avgSleepHours.toFixed(1)}h` : '—'} />
                   <WeekStat label="Avg steps" value={item.avgSteps != null ? item.avgSteps.toFixed(0) : '—'} />
                 </ThemedView>
-              </ThemedView>
+              </Card>
             )}
           />
         )}
       </SafeAreaView>
     </ThemedView>
-  );
-}
-
-function SegmentButton({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={styles.segmentPressable}>
-      <ThemedView type={active ? 'backgroundSelected' : 'backgroundElement'} style={styles.segment}>
-        <ThemedText type="smallBold" themeColor={active ? 'text' : 'textSecondary'}>
-          {label}
-        </ThemedText>
-      </ThemedView>
-    </Pressable>
   );
 }
 
@@ -135,19 +132,11 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   safeArea: { flex: 1, alignItems: 'center', width: '100%' },
   header: {
-    flexDirection: 'row',
-    gap: Spacing.two,
     width: '100%',
     maxWidth: MaxContentWidth,
     paddingHorizontal: Spacing.four,
     paddingTop: Spacing.three,
     paddingBottom: Spacing.two,
-  },
-  segmentPressable: { flex: 1 },
-  segment: {
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.three,
-    alignItems: 'center',
   },
   listContent: {
     width: '100%',
@@ -165,13 +154,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
   },
   rowLeft: { gap: Spacing.half },
   weekRow: {
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
     gap: Spacing.two,
   },
   weekStatsRow: {
