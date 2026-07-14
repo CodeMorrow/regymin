@@ -27,19 +27,24 @@ interface ChartData {
   hasData: boolean;
 }
 
-/** Shared by WeightChart's own rendering and by callers (e.g. the dashboard) that need
- *  to know ahead of render whether there's anything to show -- keeping this logic in one
- *  place avoids a caller's own "is there data" check drifting out of sync with what
- *  WeightChart actually ends up displaying. */
-export function computeWeightChartData(
+interface DisplayWindow {
+  displayStart: string;
+  endDate: string;
+  displayEntries: DailyEntry[];
+  displayAvgSeries: { date: string; avg: number | null }[];
+  allValues: number[];
+}
+
+/** Shared by hasWeightChartData and computeWeightChartData so a caller that only needs
+ *  to know "is there anything to show" (e.g. the dashboard's render gate) isn't forced
+ *  to also compute pixel geometry, and can't drift out of sync with what WeightChart
+ *  actually ends up displaying. */
+function getDisplayWindow(
   entries: DailyEntry[],
   firstEntryDate: string | null,
   windowDays: number,
-  asOfDate: string | undefined,
-  width: number,
-  height: number,
-  padding: number
-): ChartData {
+  asOfDate: string | undefined
+): DisplayWindow {
   const endDate = asOfDate ?? toDateKey(new Date());
   const displayStart = toDateKey(subDays(parseISO(endDate), windowDays - 1));
 
@@ -58,6 +63,37 @@ export function computeWeightChartData(
   const withWeight = displayEntries.filter((e) => e.weight != null);
   const avgValues = displayAvgSeries.map((a) => a.avg).filter((v): v is number => v != null);
   const allValues = [...withWeight.map((e) => e.weight as number), ...avgValues];
+
+  return { displayStart, endDate, displayEntries, displayAvgSeries, allValues };
+}
+
+/** Lightweight "is there anything to show" check -- for callers like the dashboard that
+ *  only need to decide whether to render the chart card, without also needing pixel
+ *  geometry or WeightChart's own width/height/padding defaults. */
+export function hasWeightChartData(
+  entries: DailyEntry[],
+  firstEntryDate: string | null,
+  windowDays: number,
+  asOfDate: string | undefined
+): boolean {
+  return getDisplayWindow(entries, firstEntryDate, windowDays, asOfDate).allValues.length > 0;
+}
+
+export function computeWeightChartData(
+  entries: DailyEntry[],
+  firstEntryDate: string | null,
+  windowDays: number,
+  asOfDate: string | undefined,
+  width: number,
+  height: number,
+  padding: number
+): ChartData {
+  const { displayStart, endDate, displayEntries, displayAvgSeries, allValues } = getDisplayWindow(
+    entries,
+    firstEntryDate,
+    windowDays,
+    asOfDate
+  );
   if (allValues.length === 0) {
     return { dots: [], linePoints: '', hasData: false };
   }

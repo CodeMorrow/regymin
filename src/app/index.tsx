@@ -9,7 +9,7 @@ import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { computeWeightChartData, WeightChart } from '@/components/weight-chart';
+import { hasWeightChartData, WeightChart } from '@/components/weight-chart';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { getFirstEntryDate, getSettings, listDailyEntriesInRange } from '@/db/queries';
 import type { DailyEntry, Settings } from '@/db/schema';
@@ -52,10 +52,8 @@ export default function DashboardScreen() {
 
   const today = toDateKey(new Date());
   const currentAvg = useMemo(() => rolling7DayAvg(entries, today, firstEntryDate), [entries, today, firstEntryDate]);
-  // Geometry args (320/140/12) only affect the discarded dots/linePoints, not hasData --
-  // match WeightChart's own defaults so this stays a true preview of what it will render.
   const chartHasData = useMemo(
-    () => computeWeightChartData(entries, firstEntryDate, CHART_WINDOW_DAYS, today, 320, 140, 12).hasData,
+    () => hasWeightChartData(entries, firstEntryDate, CHART_WINDOW_DAYS, today),
     [entries, firstEntryDate, today]
   );
   const toGo = settings ? lbsToGoal(currentAvg, settings.goalWeight) : null;
