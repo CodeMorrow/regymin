@@ -1,0 +1,183 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+import type { DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
+
+type DailyEntryRow = {
+  date: string;
+  weight: number | null;
+  calories: number | null;
+  protein: number | null;
+  water: number | null;
+  sleep_hours: number | null;
+  steps: number | null;
+  workout_type: string | null;
+  notes: string | null;
+};
+
+function rowToDailyEntry(row: DailyEntryRow): DailyEntry {
+  return {
+    date: row.date,
+    weight: row.weight,
+    calories: row.calories,
+    protein: row.protein,
+    water: row.water,
+    sleepHours: row.sleep_hours,
+    steps: row.steps,
+    workoutType: row.workout_type,
+    notes: row.notes,
+  };
+}
+
+export async function getDailyEntry(db: SQLiteDatabase, date: string): Promise<DailyEntry | null> {
+  const row = await db.getFirstAsync<DailyEntryRow>('SELECT * FROM daily_entries WHERE date = ?', date);
+  return row ? rowToDailyEntry(row) : null;
+}
+
+export async function listDailyEntries(db: SQLiteDatabase, limit?: number): Promise<DailyEntry[]> {
+  const rows = await db.getAllAsync<DailyEntryRow>(
+    `SELECT * FROM daily_entries ORDER BY date DESC${limit ? ' LIMIT ?' : ''}`,
+    limit ? [limit] : []
+  );
+  return rows.map(rowToDailyEntry);
+}
+
+export async function listDailyEntriesInRange(
+  db: SQLiteDatabase,
+  startDate: string,
+  endDate: string
+): Promise<DailyEntry[]> {
+  const rows = await db.getAllAsync<DailyEntryRow>(
+    'SELECT * FROM daily_entries WHERE date >= ? AND date <= ? ORDER BY date ASC',
+    [startDate, endDate]
+  );
+  return rows.map(rowToDailyEntry);
+}
+
+export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO daily_entries (date, weight, calories, protein, water, sleep_hours, steps, workout_type, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(date) DO UPDATE SET
+       weight = excluded.weight,
+       calories = excluded.calories,
+       protein = excluded.protein,
+       water = excluded.water,
+       sleep_hours = excluded.sleep_hours,
+       steps = excluded.steps,
+       workout_type = excluded.workout_type,
+       notes = excluded.notes`,
+    [
+      entry.date,
+      entry.weight,
+      entry.calories,
+      entry.protein,
+      entry.water,
+      entry.sleepHours,
+      entry.steps,
+      entry.workoutType,
+      entry.notes,
+    ]
+  );
+}
+
+type SettingsRow = {
+  id: 1;
+  start_weight: number | null;
+  goal_weight: number | null;
+  height_inches: number | null;
+  calorie_target: number | null;
+  protein_target: number | null;
+};
+
+function rowToSettings(row: SettingsRow): Settings {
+  return {
+    id: 1,
+    startWeight: row.start_weight,
+    goalWeight: row.goal_weight,
+    heightInches: row.height_inches,
+    calorieTarget: row.calorie_target,
+    proteinTarget: row.protein_target,
+  };
+}
+
+export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
+  const row = await db.getFirstAsync<SettingsRow>('SELECT * FROM settings WHERE id = 1');
+  if (!row) {
+    return { id: 1, startWeight: null, goalWeight: null, heightInches: null, calorieTarget: null, proteinTarget: null };
+  }
+  return rowToSettings(row);
+}
+
+export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings, 'id'>): Promise<void> {
+  await db.runAsync(
+    `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, calorie_target = ?, protein_target = ? WHERE id = 1`,
+    [settings.startWeight, settings.goalWeight, settings.heightInches, settings.calorieTarget, settings.proteinTarget]
+  );
+}
+
+type LiftEntryRow = {
+  id: number;
+  date: string;
+  day_type: DayType;
+  exercise_name: string;
+  weight: number | null;
+  reps: string | null;
+};
+
+function rowToLiftEntry(row: LiftEntryRow): LiftEntry {
+  return {
+    id: row.id,
+    date: row.date,
+    dayType: row.day_type,
+    exerciseName: row.exercise_name,
+    weight: row.weight,
+    reps: row.reps,
+  };
+}
+
+export async function listLiftEntriesForExercise(
+  db: SQLiteDatabase,
+  exerciseName: string,
+  limit = 12
+): Promise<LiftEntry[]> {
+  const rows = await db.getAllAsync<LiftEntryRow>(
+    'SELECT * FROM lift_entries WHERE exercise_name = ? ORDER BY date DESC LIMIT ?',
+    [exerciseName, limit]
+  );
+  return rows.map(rowToLiftEntry);
+}
+
+export async function listLiftEntriesForDate(
+  db: SQLiteDatabase,
+  date: string,
+  dayType: DayType
+): Promise<LiftEntry[]> {
+  const rows = await db.getAllAsync<LiftEntryRow>(
+    'SELECT * FROM lift_entries WHERE date = ? AND day_type = ?',
+    [date, dayType]
+  );
+  return rows.map(rowToLiftEntry);
+}
+
+export async function upsertLiftEntry(
+  db: SQLiteDatabase,
+  entry: Omit<LiftEntry, 'id'>
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO lift_entries (date, day_type, exercise_name, weight, reps)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(date, exercise_name) DO UPDATE SET
+       weight = excluded.weight,
+       reps = excluded.reps,
+       day_type = excluded.day_type`,
+    [entry.date, entry.dayType, entry.exerciseName, entry.weight, entry.reps]
+  );
+}
+
+export async function resetAllData(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    DELETE FROM daily_entries;
+    DELETE FROM lift_entries;
+    UPDATE settings SET start_weight = NULL, goal_weight = NULL, height_inches = NULL, calorie_target = NULL, protein_target = NULL WHERE id = 1;
+  `);
+}
