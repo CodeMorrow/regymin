@@ -1,16 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/button';
+import { Card } from '@/components/card';
+import { DateStepper } from '@/components/date-stepper';
+import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
+import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { getDailyEntry, upsertDailyEntry } from '@/db/queries';
+import { getDailyEntry, serializeWrite, upsertDailyEntry } from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
-import { getWorkoutTypeForDate, toDateKey } from '@/lib/calculations';
-import { useTheme } from '@/hooks/use-theme';
+import { getWorkoutTypeForDate, parseIntInput, parseNumberInput, toDateKey, WORKOUT_TYPE_OPTIONS } from '@/lib/calculations';
 
 type FieldKey = 'weight' | 'calories' | 'protein' | 'water' | 'sleepHours' | 'steps';
 
@@ -35,13 +39,23 @@ const emptyValues: Record<FieldKey, string> = {
 export default function LogScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
-  const theme = useTheme();
   const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
   const [date, setDate] = useState(dateParam ?? toDateKey(new Date()));
   const [values, setValues] = useState<Record<FieldKey, string>>(emptyValues);
   const [workoutType, setWorkoutType] = useState(getWorkoutTypeForDate(date));
   const [notes, setNotes] = useState('');
   const [saved, setSaved] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  // If a saved value isn't one of the fixed options (e.g. from before this became a
+  // controlled vocabulary), show it as an extra selectable chip instead of hiding it.
+  const workoutOptions = useMemo(
+    () =>
+      workoutType && !WORKOUT_TYPE_OPTIONS.includes(workoutType)
+        ? [...WORKOUT_TYPE_OPTIONS, workoutType]
+        : WORKOUT_TYPE_OPTIONS,
+    [workoutType]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -71,100 +85,80 @@ export default function LogScreen() {
     };
   }, [date, db]);
 
-  const shiftDate = (deltaDays: number) => {
-    const d = new Date(date + 'T00:00:00');
-    d.setDate(d.getDate() + deltaDays);
-    setDate(toDateKey(d));
-  };
-
   const handleSave = async () => {
     const entry: DailyEntry = {
       date,
-      weight: values.weight ? parseFloat(values.weight) : null,
-      calories: values.calories ? parseInt(values.calories, 10) : null,
-      protein: values.protein ? parseInt(values.protein, 10) : null,
-      water: values.water ? parseFloat(values.water) : null,
-      sleepHours: values.sleepHours ? parseFloat(values.sleepHours) : null,
-      steps: values.steps ? parseInt(values.steps, 10) : null,
+      weight: parseNumberInput(values.weight),
+      calories: parseIntInput(values.calories),
+      protein: parseIntInput(values.protein),
+      water: parseNumberInput(values.water),
+      sleepHours: parseNumberInput(values.sleepHours),
+      steps: parseIntInput(values.steps),
       workoutType,
       notes: notes || null,
     };
-    await upsertDailyEntry(db, entry);
-    setSaved(true);
-    setTimeout(() => router.push('/'), 400);
+    setIsSaving(true);
+    try {
+      await serializeWrite(() => upsertDailyEntry(db, entry));
+      setSaved(true);
+      setTimeout(() => router.push('/'), 400);
+    } catch (error) {
+      console.error('Failed to save daily entry:', error);
+      Alert.alert('Save failed', 'Your entry could not be saved. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
   };
-
-  const isToday = date === toDateKey(new Date());
 
   return (
     <ThemedView style={styles.container}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <SafeAreaView style={styles.safeArea}>
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-            <ThemedView style={styles.dateRow}>
-              <Pressable onPress={() => shiftDate(-1)} hitSlop={12}>
-                <ThemedText type="subtitle">‹</ThemedText>
-              </Pressable>
-              <ThemedText type="smallBold">{isToday ? 'Today' : date}</ThemedText>
-              <Pressable onPress={() => shiftDate(1)} hitSlop={12} disabled={isToday}>
-                <ThemedText type="subtitle" themeColor={isToday ? 'backgroundSelected' : 'text'}>
-                  ›
-                </ThemedText>
-              </Pressable>
-            </ThemedView>
+            <DateStepper date={date} onChange={setDate} disabled={isSaving} />
 
-            <ThemedView type="backgroundElement" style={styles.workoutCard}>
+            <Card style={styles.workoutCard}>
               <ThemedText type="small" themeColor="textSecondary">
                 WORKOUT
               </ThemedText>
-              <TextInput
+              <SegmentedControl
+                options={workoutOptions}
                 value={workoutType}
-                onChangeText={setWorkoutType}
-                style={[styles.workoutInput, { color: theme.text }]}
-                placeholderTextColor={theme.textSecondary}
+                onChange={setWorkoutType}
+                wrap
+                disabled={isSaving}
               />
-            </ThemedView>
+            </Card>
 
             <ThemedView style={styles.fieldGrid}>
               {FIELDS.map((f) => (
-                <ThemedView key={f.key} type="backgroundElement" style={styles.fieldTile}>
+                <Card key={f.key} style={styles.fieldTile}>
                   <ThemedText type="small" themeColor="textSecondary">
                     {f.label} ({f.unit})
                   </ThemedText>
-                  <TextInput
+                  <ThemedTextInput
                     value={values[f.key]}
                     onChangeText={(text) => setValues((prev) => ({ ...prev, [f.key]: text }))}
                     keyboardType={f.keyboard}
-                    style={[styles.fieldInput, { color: theme.text }]}
+                    style={styles.fieldInput}
                     placeholder="—"
-                    placeholderTextColor={theme.textSecondary}
                   />
-                </ThemedView>
+                </Card>
               ))}
             </ThemedView>
 
-            <ThemedView type="backgroundElement" style={styles.notesCard}>
+            <Card style={styles.notesCard}>
               <ThemedText type="small" themeColor="textSecondary">
                 NOTES
               </ThemedText>
-              <TextInput
-                value={notes}
-                onChangeText={setNotes}
-                multiline
-                style={[styles.notesInput, { color: theme.text }]}
-                placeholderTextColor={theme.textSecondary}
-              />
-            </ThemedView>
+              <ThemedTextInput value={notes} onChangeText={setNotes} multiline style={styles.notesInput} />
+            </Card>
 
-            <Pressable onPress={handleSave}>
-              <ThemedView type="accent" style={styles.saveButton}>
-                <ThemedText type="subtitle" themeColor="accentText">
-                  {saved ? 'Saved ✓' : 'Save'}
-                </ThemedText>
-              </ThemedView>
-            </Pressable>
+            <Button
+              label={isSaving ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
+              onPress={handleSave}
+              disabled={isSaving}
+            />
           </ScrollView>
         </SafeAreaView>
       </KeyboardAvoidingView>
@@ -184,21 +178,8 @@ const styles = StyleSheet.create({
     paddingBottom: BottomTabInset + Spacing.four,
     gap: Spacing.three,
   },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.four,
-  },
   workoutCard: {
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
-    gap: Spacing.one,
-  },
-  workoutInput: {
-    fontSize: 18,
-    fontWeight: '600',
-    paddingVertical: Spacing.one,
+    gap: Spacing.two,
   },
   fieldGrid: {
     flexDirection: 'row',
@@ -208,8 +189,6 @@ const styles = StyleSheet.create({
   fieldTile: {
     flexBasis: '47%',
     flexGrow: 1,
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
     gap: Spacing.one,
   },
   fieldInput: {
@@ -218,19 +197,11 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one,
   },
   notesCard: {
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
     gap: Spacing.one,
   },
   notesInput: {
     fontSize: 16,
     minHeight: 60,
     textAlignVertical: 'top',
-  },
-  saveButton: {
-    padding: Spacing.four,
-    borderRadius: Spacing.three,
-    alignItems: 'center',
-    marginTop: Spacing.two,
   },
 });
