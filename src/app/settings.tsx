@@ -11,6 +11,7 @@ import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { getSettings, resetAllData, serializeWrite, updateSettings } from '@/db/queries';
+import { useAsyncAction } from '@/hooks/use-async-action';
 import { parseIntInput, parseNumberInput } from '@/lib/calculations';
 
 type FieldKey = 'startWeight' | 'goalWeight' | 'heightInches' | 'calorieTarget' | 'proteinTarget';
@@ -35,21 +36,34 @@ export default function SettingsScreen() {
   const [saved, setSaved] = useState(false);
   // Shared by Save and Reset -- both write to the same settings row, so one must
   // finish before the other starts (also disables both controls for clear UI feedback).
-  const [isBusy, setIsBusy] = useState(false);
+  const { isBusy, run } = useAsyncAction();
+  // Gates Save/Reset until the settings row has actually loaded at least once -- without
+  // this, Save is pressable the instant the screen mounts/focuses, while `values` still
+  // holds its empty-string initial state, and would write nulls over every real setting.
+  // Starts true: the first useFocusEffect fire below always kicks off a load immediately.
+  const [isLoading, setIsLoading] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
       (async () => {
-        const s = await getSettings(db);
-        if (cancelled) return;
-        setValues({
-          startWeight: s.startWeight?.toString() ?? '',
-          goalWeight: s.goalWeight?.toString() ?? '',
-          heightInches: s.heightInches?.toString() ?? '',
-          calorieTarget: s.calorieTarget?.toString() ?? '',
-          proteinTarget: s.proteinTarget?.toString() ?? '',
-        });
+        setIsLoading(true);
+        try {
+          const s = await getSettings(db);
+          if (cancelled) return;
+          setValues({
+            startWeight: s.startWeight?.toString() ?? '',
+            goalWeight: s.goalWeight?.toString() ?? '',
+            heightInches: s.heightInches?.toString() ?? '',
+            calorieTarget: s.calorieTarget?.toString() ?? '',
+            proteinTarget: s.proteinTarget?.toString() ?? '',
+          });
+          setSaved(false);
+        } catch (error) {
+          console.error('Failed to load settings:', error);
+        } finally {
+          if (!cancelled) setIsLoading(false);
+        }
       })();
       return () => {
         cancelled = true;
@@ -57,25 +71,23 @@ export default function SettingsScreen() {
     }, [db])
   );
 
-  const handleSave = async () => {
-    setIsBusy(true);
-    try {
-      await serializeWrite(() =>
-        updateSettings(db, {
-          startWeight: parseNumberInput(values.startWeight),
-          goalWeight: parseNumberInput(values.goalWeight),
-          heightInches: parseNumberInput(values.heightInches),
-          calorieTarget: parseIntInput(values.calorieTarget),
-          proteinTarget: parseIntInput(values.proteinTarget),
-        })
-      );
-      setSaved(true);
-    } catch (error) {
-      console.error('Failed to save settings:', error);
-      Alert.alert('Save failed', 'Your settings could not be saved. Please try again.');
-    } finally {
-      setIsBusy(false);
-    }
+  const handleSave = () => {
+    run(
+      async () => {
+        await serializeWrite(() =>
+          updateSettings(db, {
+            startWeight: parseNumberInput(values.startWeight),
+            goalWeight: parseNumberInput(values.goalWeight),
+            heightInches: parseNumberInput(values.heightInches),
+            calorieTarget: parseIntInput(values.calorieTarget),
+            proteinTarget: parseIntInput(values.proteinTarget),
+          })
+        );
+        setSaved(true);
+      },
+      'Save failed',
+      'Your settings could not be saved. Please try again.'
+    );
   };
 
   const handleReset = () => {
@@ -87,19 +99,16 @@ export default function SettingsScreen() {
         {
           text: 'Reset',
           style: 'destructive',
-          onPress: async () => {
-            setIsBusy(true);
-            try {
-              await serializeWrite(() => resetAllData(db));
-              setValues({ startWeight: '', goalWeight: '', heightInches: '', calorieTarget: '', proteinTarget: '' });
-              setSaved(false);
-            } catch (error) {
-              console.error('Failed to reset data:', error);
-              Alert.alert('Reset failed', 'Your data could not be reset. Please try again.');
-            } finally {
-              setIsBusy(false);
-            }
-          },
+          onPress: () =>
+            run(
+              async () => {
+                await serializeWrite(() => resetAllData(db));
+                setValues({ startWeight: '', goalWeight: '', heightInches: '', calorieTarget: '', proteinTarget: '' });
+                setSaved(false);
+              },
+              'Reset failed',
+              'Your data could not be reset. Please try again.'
+            ),
         },
       ]
     );
@@ -124,7 +133,7 @@ export default function SettingsScreen() {
                 keyboardType="decimal-pad"
                 style={styles.input}
                 placeholder="—"
-                editable={!isBusy}
+                editable={!isBusy && !isLoading}
               />
               {f.hint ? (
                 <ThemedText type="small" themeColor="textSecondary">
@@ -134,9 +143,13 @@ export default function SettingsScreen() {
             </Card>
           ))}
 
-          <Button label={isBusy ? 'Saving…' : saved ? 'Saved ✓' : 'Save'} onPress={handleSave} disabled={isBusy} />
+          <Button
+            label={isBusy ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
+            onPress={handleSave}
+            disabled={isBusy || isLoading}
+          />
 
-          <Pressable onPress={handleReset} disabled={isBusy} style={styles.resetPressable}>
+          <Pressable onPress={handleReset} disabled={isBusy || isLoading} style={styles.resetPressable}>
             <ThemedText themeColor="text" type="smallBold">
               Reset all data
             </ThemedText>
