@@ -1,6 +1,40 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
+import { toFiniteOrNull } from '@/lib/calculations';
+
+/** Coerces NaN/Infinity to null before binding a value into SQLite -- the single
+ *  point every write funnels through, so it's a defense-in-depth backstop even
+ *  though callers should already validate (see parseNumberInput/parseIntInput).
+ *  Warns instead of throwing: no screen here has error UI wired to a rejected
+ *  save, so failing loud would just make the save silently do nothing -- but a
+ *  hit on this backstop is still worth knowing about if it ever happens. */
+function toSqlNumber(n: number | null): number | null {
+  if (n == null) return null;
+  const finite = toFiniteOrNull(n);
+  if (finite == null) {
+    console.warn(`toSqlNumber: coerced non-finite value (${n}) to null`);
+  }
+  return finite;
+}
+
+let writeQueue: Promise<unknown> = Promise.resolve();
+
+/** Serializes DB writes across all screens onto a single queue. `withTransactionAsync`
+ *  (used by lifting.tsx's multi-statement save) is explicitly non-exclusive -- per its
+ *  own doc comment, another write issued on the same connection while it's mid-transaction
+ *  can land inside that open transaction and get rolled back with it if it later fails.
+ *  Every screen's top-level write call site should go through this. Do not call it from
+ *  inside a function that's already running as a queued task -- it would wait on itself
+ *  and deadlock. */
+export function serializeWrite<T>(task: () => Promise<T>): Promise<T> {
+  const result = writeQueue.then(task, task);
+  writeQueue = result.then(
+    () => undefined,
+    () => undefined
+  );
+  return result;
+}
 
 type DailyEntryRow = {
   date: string;
@@ -31,6 +65,11 @@ function rowToDailyEntry(row: DailyEntryRow): DailyEntry {
 export async function getDailyEntry(db: SQLiteDatabase, date: string): Promise<DailyEntry | null> {
   const row = await db.getFirstAsync<DailyEntryRow>('SELECT * FROM daily_entries WHERE date = ?', date);
   return row ? rowToDailyEntry(row) : null;
+}
+
+export async function getFirstEntryDate(db: SQLiteDatabase): Promise<string | null> {
+  const row = await db.getFirstAsync<{ date: string | null }>('SELECT MIN(date) as date FROM daily_entries');
+  return row?.date ?? null;
 }
 
 export async function listDailyEntries(db: SQLiteDatabase, limit?: number): Promise<DailyEntry[]> {
@@ -68,12 +107,12 @@ export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): P
        notes = excluded.notes`,
     [
       entry.date,
-      entry.weight,
-      entry.calories,
-      entry.protein,
-      entry.water,
-      entry.sleepHours,
-      entry.steps,
+      toSqlNumber(entry.weight),
+      toSqlNumber(entry.calories),
+      toSqlNumber(entry.protein),
+      toSqlNumber(entry.water),
+      toSqlNumber(entry.sleepHours),
+      toSqlNumber(entry.steps),
       entry.workoutType,
       entry.notes,
     ]
@@ -111,7 +150,13 @@ export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
 export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings, 'id'>): Promise<void> {
   await db.runAsync(
     `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, calorie_target = ?, protein_target = ? WHERE id = 1`,
-    [settings.startWeight, settings.goalWeight, settings.heightInches, settings.calorieTarget, settings.proteinTarget]
+    [
+      toSqlNumber(settings.startWeight),
+      toSqlNumber(settings.goalWeight),
+      toSqlNumber(settings.heightInches),
+      toSqlNumber(settings.calorieTarget),
+      toSqlNumber(settings.proteinTarget),
+    ]
   );
 }
 
@@ -170,8 +215,12 @@ export async function upsertLiftEntry(
        weight = excluded.weight,
        reps = excluded.reps,
        day_type = excluded.day_type`,
-    [entry.date, entry.dayType, entry.exerciseName, entry.weight, entry.reps]
+    [entry.date, entry.dayType, entry.exerciseName, toSqlNumber(entry.weight), entry.reps]
   );
+}
+
+export async function deleteLiftEntry(db: SQLiteDatabase, date: string, exerciseName: string): Promise<void> {
+  await db.runAsync('DELETE FROM lift_entries WHERE date = ? AND exercise_name = ?', [date, exerciseName]);
 }
 
 export async function resetAllData(db: SQLiteDatabase): Promise<void> {
