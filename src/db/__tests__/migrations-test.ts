@@ -2,6 +2,7 @@ import {
   deleteLiftEntry,
   getDailyEntry,
   getPreviousLiftEntry,
+  listAllLiftEntries,
   listLiftDatesInRange,
   setHealthSyncEnabled,
   getSettings,
@@ -363,6 +364,42 @@ describe('queries round-trip on the migrated schema', () => {
 
     // Two exercises on the 3rd collapse to one date; the 20th is outside the range.
     expect(await listLiftDatesInRange(db, '2026-08-01', '2026-08-09')).toEqual(['2026-08-03', '2026-08-06']);
+  });
+
+  it('lists every lift entry for the export, across dates and exercises', async () => {
+    // The export must reach rows no screen ever asks for: the other list queries are all
+    // scoped to one date or one exercise, so an unscoped read is its own thing to get right.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertLiftEntry(db, {
+      date: '2026-08-03',
+      dayType: 'Upper 1',
+      exerciseName: 'Barbell Bench Press',
+      weight: 185,
+      reps: '8,8,7',
+    });
+    await upsertLiftEntry(db, {
+      date: '2026-08-06',
+      dayType: 'Lower 1',
+      exerciseName: 'Back Squat',
+      weight: 245,
+      reps: '5,5,5',
+    });
+
+    const all = await listAllLiftEntries(db);
+    expect(all).toHaveLength(2);
+    expect(all).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ date: '2026-08-03', dayType: 'Upper 1', exerciseName: 'Barbell Bench Press', weight: 185, reps: '8,8,7' }),
+        expect.objectContaining({ date: '2026-08-06', dayType: 'Lower 1', exerciseName: 'Back Squat', weight: 245, reps: '5,5,5' }),
+      ])
+    );
+  });
+
+  it('lists no lift entries when none have been logged', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    expect(await listAllLiftEntries(db)).toEqual([]);
   });
 
   it('finds the previous session for an exercise, ignoring the current date', async () => {

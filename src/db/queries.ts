@@ -230,6 +230,15 @@ export async function listLiftEntriesForDate(
   return rows.map(rowToLiftEntry);
 }
 
+/** Every lift ever logged. Only the CSV export wants this -- the screens all read a single
+ *  date or a single exercise, so nothing else should reach for an unbounded query. */
+export async function listAllLiftEntries(db: SQLiteDatabase): Promise<LiftEntry[]> {
+  const rows = await db.getAllAsync<LiftEntryRow>(
+    'SELECT * FROM lift_entries ORDER BY date ASC, exercise_name ASC'
+  );
+  return rows.map(rowToLiftEntry);
+}
+
 /** Distinct dates that have any lift logged, within an inclusive range. Used by the weekly
  *  review so a session logged on the Lifting screen counts as a completed workout. */
 export async function listLiftDatesInRange(
