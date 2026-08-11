@@ -1,0 +1,100 @@
+import type { DailyEntry, LiftEntry } from '@/db/schema';
+
+/**
+ * CSV generation for the data export. Pure and native-free so it is fully testable;
+ * the file writing and share sheet live in `export-file.ts`.
+ *
+ * Follows RFC 4180: CRLF line endings, and a field is quoted only when it contains a
+ * comma, a quote or a line break, with embedded quotes doubled. Values are written
+ * verbatim otherwise -- this is a backup, so fidelity beats tidiness.
+ */
+
+/**
+ * Byte order mark, prepended to every export.
+ *
+ * Excel assumes the system legacy encoding for a .csv unless a BOM says otherwise, which
+ * mangles any accent or emoji in a note. Numbers and Google Sheets skip it silently.
+ */
+export const UTF8_BOM = '﻿';
+
+/** RFC 4180 says CRLF. Excel is the fussiest consumer here and this is what it expects. */
+const LINE_END = '\r\n';
+
+const NEEDS_QUOTING = /[",\r\n]/;
+
+/** Escapes one value. Null becomes an empty field, never the text "null". */
+export function csvField(value: string | number | null): string {
+  if (value == null) return '';
+  const text = String(value);
+  if (!NEEDS_QUOTING.test(text)) return text;
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+/**
+ * Formats a number for the file.
+ *
+ * Rounds to two decimals to strip binary float noise (228.8 + 0.4 is 229.20000000000002),
+ * then drops the trailing zeros so whole numbers stay whole. Non-finite values become
+ * empty rather than the text "NaN", matching how null reads.
+ */
+export function csvNumber(value: number | null): string {
+  if (value == null || !Number.isFinite(value)) return '';
+  return String(Number(value.toFixed(2)));
+}
+
+function toCsv(headers: readonly string[], rows: readonly (string | number | null)[][]): string {
+  const lines = [headers.join(','), ...rows.map((row) => row.map(csvField).join(','))];
+  return UTF8_BOM + lines.join(LINE_END);
+}
+
+export const DAILY_HEADERS = [
+  'Date',
+  'Weight (lb)',
+  'Calories',
+  'Protein (g)',
+  'Water (oz)',
+  'Sleep (hours)',
+  'Steps',
+  'Energy (1-5)',
+  'Workout',
+  'Notes',
+] as const;
+
+export const LIFT_HEADERS = ['Date', 'Day type', 'Exercise', 'Weight (lb)', 'Reps'] as const;
+
+/** Every daily entry, oldest first. The builder owns the order rather than trusting its
+ *  caller -- screens list newest-first, but a file read top to bottom should run forwards
+ *  in time. Sorts a copy so the caller's array is untouched. */
+export function buildDailyEntriesCsv(entries: readonly DailyEntry[]): string {
+  const rows = [...entries]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((e) => [
+      e.date,
+      csvNumber(e.weight),
+      csvNumber(e.calories),
+      csvNumber(e.protein),
+      csvNumber(e.water),
+      csvNumber(e.sleepHours),
+      csvNumber(e.steps),
+      csvNumber(e.energyRating),
+      e.workoutType,
+      e.notes,
+    ]);
+  return toCsv(DAILY_HEADERS, rows);
+}
+
+/** Every logged lift, oldest first and grouped by exercise within a day, so a session
+ *  reads as a block. `reps` is stored comma-separated ("8,8,7,6") and so is always quoted
+ *  by csvField -- without that, one column would become four and shift every column after. */
+export function buildLiftEntriesCsv(entries: readonly LiftEntry[]): string {
+  const rows = [...entries]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.exerciseName.localeCompare(b.exerciseName))
+    .map((e) => [e.date, e.dayType, e.exerciseName, csvNumber(e.weight), e.reps]);
+  return toCsv(LIFT_HEADERS, rows);
+}
+
+/** e.g. `regymin-daily-2026-08-10.csv`. Dated so successive exports sit alongside each
+ *  other in Files rather than overwriting, and sort chronologically. */
+export function exportFileName(kind: 'daily' | 'lifts', date: string): string {
+  return `regymin-${kind}-${date}.csv`;
+}

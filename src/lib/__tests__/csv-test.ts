@@ -1,0 +1,227 @@
+import type { LiftEntry } from '@/db/schema';
+import {
+  buildDailyEntriesCsv,
+  buildLiftEntriesCsv,
+  csvField,
+  csvNumber,
+  exportFileName,
+  DAILY_HEADERS,
+  LIFT_HEADERS,
+  UTF8_BOM,
+} from '@/lib/csv';
+
+import { makeEntry } from './fixtures';
+
+/** Rows of a built CSV, BOM stripped, split on the RFC 4180 line ending. */
+function lines(csv: string): string[] {
+  expect(csv.startsWith(UTF8_BOM)).toBe(true);
+  return csv.slice(UTF8_BOM.length).split('\r\n');
+}
+
+function makeLift(over: Partial<LiftEntry> = {}): LiftEntry {
+  return {
+    id: 1,
+    date: '2026-08-10',
+    dayType: 'Upper 1',
+    exerciseName: 'Bench Press',
+    weight: 185,
+    reps: '8,8,7,6',
+    ...over,
+  };
+}
+
+describe('csvField', () => {
+  it('leaves an ordinary value unquoted', () => {
+    expect(csvField('Upper 1')).toBe('Upper 1');
+  });
+
+  it('writes null as an empty field, not the text "null"', () => {
+    // A missing weight must read as a gap in a spreadsheet, not as data.
+    expect(csvField(null)).toBe('');
+  });
+
+  it('quotes a value containing a comma', () => {
+    // Reps are stored as "8,8,7,6". Unquoted, one column becomes four and every
+    // column after it shifts -- the export would look fine and be silently wrong.
+    expect(csvField('8,8,7,6')).toBe('"8,8,7,6"');
+  });
+
+  it('quotes and doubles an embedded quote', () => {
+    expect(csvField('felt "strong"')).toBe('"felt ""strong"""');
+  });
+
+  it('quotes a value containing a newline', () => {
+    // Notes are free text off a phone keyboard; a return key press is one field,
+    // not the end of the row.
+    expect(csvField('line one\nline two')).toBe('"line one\nline two"');
+  });
+
+  it('quotes a value containing a carriage return', () => {
+    expect(csvField('line one\r\nline two')).toBe('"line one\r\nline two"');
+  });
+
+  it('preserves leading and trailing spaces', () => {
+    expect(csvField(' padded ')).toBe(' padded ');
+  });
+
+  it('writes a number without quoting it', () => {
+    expect(csvField(229.2)).toBe('229.2');
+  });
+});
+
+describe('csvNumber', () => {
+  it('writes a whole number without a decimal point', () => {
+    expect(csvNumber(2450)).toBe('2450');
+  });
+
+  it('keeps a genuine decimal', () => {
+    expect(csvNumber(229.2)).toBe('229.2');
+  });
+
+  it('strips binary float noise', () => {
+    // 228.8 + 0.4 lands on 229.20000000000002. That artifact was already fixed on
+    // screen; it must not reappear in the file you keep.
+    expect(csvNumber(228.8 + 0.4)).toBe('229.2');
+  });
+
+  it('keeps a real zero', () => {
+    expect(csvNumber(0)).toBe('0');
+  });
+
+  it('writes null as empty', () => {
+    expect(csvNumber(null)).toBe('');
+  });
+
+  it('writes a non-finite number as empty rather than "NaN"', () => {
+    expect(csvNumber(NaN)).toBe('');
+    expect(csvNumber(Infinity)).toBe('');
+  });
+});
+
+describe('buildDailyEntriesCsv', () => {
+  it('starts with a UTF-8 BOM', () => {
+    // Without it, Excel decodes the file as the system legacy encoding and mangles
+    // any accent or emoji in a note.
+    expect(buildDailyEntriesCsv([]).startsWith(UTF8_BOM)).toBe(true);
+  });
+
+  it('writes a header row even with no entries', () => {
+    // An empty export is still a successful one; a zero-byte file looks like failure.
+    expect(lines(buildDailyEntriesCsv([]))).toEqual([DAILY_HEADERS.join(',')]);
+  });
+
+  it('writes one row per entry', () => {
+    const csv = lines(buildDailyEntriesCsv([makeEntry('2026-08-09'), makeEntry('2026-08-10')]));
+    expect(csv).toHaveLength(3); // header + 2
+  });
+
+  it('writes every column in header order', () => {
+    const entry = makeEntry('2026-08-10', {
+      weight: 229.2,
+      calories: 2380,
+      protein: 198,
+      water: 96,
+      sleepHours: 7.2,
+      steps: 9100,
+      energyRating: 4,
+      workoutType: 'Upper 1',
+      notes: 'felt strong',
+    });
+    expect(lines(buildDailyEntriesCsv([entry]))[1]).toBe(
+      '2026-08-10,229.2,2380,198,96,7.2,9100,4,Upper 1,felt strong'
+    );
+  });
+
+  it('has one header per column it writes', () => {
+    const entry = makeEntry('2026-08-10', { weight: 229.2, notes: 'x' });
+    expect(lines(buildDailyEntriesCsv([entry]))[1].split(',')).toHaveLength(DAILY_HEADERS.length);
+  });
+
+  it('leaves unlogged fields empty', () => {
+    expect(lines(buildDailyEntriesCsv([makeEntry('2026-08-10')]))[1]).toBe('2026-08-10,,,,,,,,,');
+  });
+
+  it('sorts oldest first regardless of input order', () => {
+    // Screens list newest-first; a file you read top to bottom should run forwards
+    // in time, so the builder owns the order rather than trusting its caller.
+    const csv = lines(buildDailyEntriesCsv([makeEntry('2026-08-10'), makeEntry('2026-08-08'), makeEntry('2026-08-09')]));
+    expect(csv.slice(1)).toEqual(['2026-08-08,,,,,,,,,', '2026-08-09,,,,,,,,,', '2026-08-10,,,,,,,,,']);
+  });
+
+  it('does not mutate the array it was given', () => {
+    const entries = [makeEntry('2026-08-10'), makeEntry('2026-08-08')];
+    buildDailyEntriesCsv(entries);
+    expect(entries.map((e) => e.date)).toEqual(['2026-08-10', '2026-08-08']);
+  });
+
+  it('escapes a note containing a comma', () => {
+    const csv = lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { notes: 'tired, but lifted' })]));
+    expect(csv[1]).toBe('2026-08-10,,,,,,,,,"tired, but lifted"');
+  });
+
+  it('keeps a note with a newline on one row', () => {
+    const csv = buildDailyEntriesCsv([makeEntry('2026-08-10', { notes: 'a\nb' })]);
+    // Three physical lines (header, and a row split across two), but still one record:
+    // the newline lives inside quotes.
+    expect(lines(csv)[1]).toBe('2026-08-10,,,,,,,,,"a\nb"');
+  });
+
+  it('does not round a weight away', () => {
+    expect(lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { weight: 229.2 })]))[1]).toContain('229.2');
+  });
+});
+
+describe('buildLiftEntriesCsv', () => {
+  it('writes a header row even with no lifts', () => {
+    expect(lines(buildLiftEntriesCsv([]))).toEqual([LIFT_HEADERS.join(',')]);
+  });
+
+  it('writes every column in header order', () => {
+    expect(lines(buildLiftEntriesCsv([makeLift()]))[1]).toBe('2026-08-10,Upper 1,Bench Press,185,"8,8,7,6"');
+  });
+
+  it('has one header per column it writes', () => {
+    expect(lines(buildLiftEntriesCsv([makeLift({ reps: '8' })]))[1].split(',')).toHaveLength(LIFT_HEADERS.length);
+  });
+
+  it('quotes reps so a set list stays in one column', () => {
+    expect(lines(buildLiftEntriesCsv([makeLift({ reps: '10,10,9' })]))[1]).toContain('"10,10,9"');
+  });
+
+  it('leaves an unlogged weight or reps empty', () => {
+    expect(lines(buildLiftEntriesCsv([makeLift({ weight: null, reps: null })]))[1]).toBe(
+      '2026-08-10,Upper 1,Bench Press,,'
+    );
+  });
+
+  it('sorts by date, then exercise within a date', () => {
+    const rows = lines(
+      buildLiftEntriesCsv([
+        makeLift({ id: 1, date: '2026-08-10', exerciseName: 'Row' }),
+        makeLift({ id: 2, date: '2026-08-08', exerciseName: 'Squat' }),
+        makeLift({ id: 3, date: '2026-08-10', exerciseName: 'Bench Press' }),
+      ])
+    ).slice(1);
+    expect(rows.map((r) => r.split(',').slice(0, 3).join(' '))).toEqual([
+      '2026-08-08 Upper 1 Squat',
+      '2026-08-10 Upper 1 Bench Press',
+      '2026-08-10 Upper 1 Row',
+    ]);
+  });
+
+  it('does not mutate the array it was given', () => {
+    const lifts = [makeLift({ id: 1, date: '2026-08-10' }), makeLift({ id: 2, date: '2026-08-08' })];
+    buildLiftEntriesCsv(lifts);
+    expect(lifts.map((l) => l.date)).toEqual(['2026-08-10', '2026-08-08']);
+  });
+});
+
+describe('exportFileName', () => {
+  it('names the file for its contents and the day it was taken', () => {
+    expect(exportFileName('daily', '2026-08-10')).toBe('regymin-daily-2026-08-10.csv');
+  });
+
+  it('distinguishes the two exports', () => {
+    expect(exportFileName('lifts', '2026-08-10')).toBe('regymin-lifts-2026-08-10.csv');
+  });
+});
