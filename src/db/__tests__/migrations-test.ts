@@ -1,6 +1,8 @@
 import {
   deleteLiftEntry,
   getDailyEntry,
+  getPreviousLiftEntry,
+  listLiftDatesInRange,
   getSettings,
   listDailyEntries,
   listLiftEntriesForDate,
@@ -269,6 +271,38 @@ describe('queries round-trip on the migrated schema', () => {
     await deleteLiftEntry(db, '2026-08-05', 'Barbell Bench Press');
     rows = await listLiftEntriesForDate(db, '2026-08-05', 'Upper 1');
     expect(rows).toHaveLength(0);
+  });
+
+  it('lists distinct lift dates within a range', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const lift = { dayType: 'Upper 1' as const, weight: 185, reps: '8,8' };
+    await upsertLiftEntry(db, { ...lift, date: '2026-08-03', exerciseName: 'Barbell Bench Press' });
+    await upsertLiftEntry(db, { ...lift, date: '2026-08-03', exerciseName: 'Bent Over DB Row' });
+    await upsertLiftEntry(db, { ...lift, date: '2026-08-06', exerciseName: 'Barbell Bench Press' });
+    await upsertLiftEntry(db, { ...lift, date: '2026-08-20', exerciseName: 'Barbell Bench Press' });
+
+    // Two exercises on the 3rd collapse to one date; the 20th is outside the range.
+    expect(await listLiftDatesInRange(db, '2026-08-01', '2026-08-09')).toEqual(['2026-08-03', '2026-08-06']);
+  });
+
+  it('finds the previous session for an exercise, ignoring the current date', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const base = { dayType: 'Upper 1' as const, exerciseName: 'Barbell Bench Press' };
+    await upsertLiftEntry(db, { ...base, date: '2026-07-27', weight: 175, reps: '8,8,8' });
+    await upsertLiftEntry(db, { ...base, date: '2026-08-03', weight: 185, reps: '8,8,7' });
+    await upsertLiftEntry(db, { ...base, date: '2026-08-10', weight: 190, reps: '6,6,6' });
+
+    // Strictly before, so today's own entry never shows as "last time".
+    const prev = await getPreviousLiftEntry(db, 'Barbell Bench Press', '2026-08-10');
+    expect(prev).toMatchObject({ date: '2026-08-03', weight: 185, reps: '8,8,7' });
+  });
+
+  it('has no previous session for an exercise never logged', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    expect(await getPreviousLiftEntry(db, 'Barbell Bench Press', '2026-08-10')).toBeNull();
   });
 
   it('resets all data but keeps a usable deficit', async () => {

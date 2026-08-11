@@ -38,3 +38,18 @@ export const EXERCISES_BY_DAY: Record<DayType, ExerciseSpec[]> = {
 };
 
 export const DAY_TYPES: DayType[] = ['Upper 1', 'Lower 1', 'Upper 2', 'Lower 2'];
+
+/** Weekday -> the split day scheduled for it, mirroring WORKOUT_CYCLE in calculations.ts.
+ *  Rest days have no lifting day, so the Lifting screen keeps whatever was last selected
+ *  rather than jumping to an arbitrary one. */
+const LIFT_DAY_BY_WEEKDAY: Partial<Record<number, DayType>> = {
+  1: 'Upper 1', // Monday
+  2: 'Lower 1', // Tuesday
+  4: 'Upper 2', // Thursday
+  5: 'Lower 2', // Friday
+};
+
+/** The split day scheduled for `date`, or null on a rest day. */
+export function liftDayForDate(date: string): DayType | null {
+  return LIFT_DAY_BY_WEEKDAY[new Date(`${date}T00:00:00`).getDay()] ?? null;
+}

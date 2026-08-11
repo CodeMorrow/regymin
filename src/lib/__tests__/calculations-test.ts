@@ -14,6 +14,8 @@ import {
   WORKOUT_TYPE_OPTIONS,
 } from '@/lib/calculations';
 
+import { liftDayForDate } from '@/constants/exercises';
+
 import { makeEntry, WEEK_A, WEEK_B, WEEK_C } from './fixtures';
 
 describe('input parsing', () => {
@@ -149,6 +151,23 @@ describe('workout cycle', () => {
 
   it('de-duplicates repeated labels', () => {
     expect(WORKOUT_TYPE_OPTIONS.filter((o) => o === 'Rest/Walk')).toHaveLength(1);
+  });
+});
+
+describe('liftDayForDate', () => {
+  it('maps each training weekday to its split day', () => {
+    expect(liftDayForDate('2026-08-03')).toBe('Upper 1'); // Monday
+    expect(liftDayForDate('2026-08-04')).toBe('Lower 1'); // Tuesday
+    expect(liftDayForDate('2026-08-06')).toBe('Upper 2'); // Thursday
+    expect(liftDayForDate('2026-08-07')).toBe('Lower 2'); // Friday
+  });
+
+  it('returns null on rest days rather than inventing a session', () => {
+    // Wednesday, Saturday and Sunday are rest/walk/golf in the split. Snapping the
+    // picker to some arbitrary day would invite logging under the wrong one.
+    expect(liftDayForDate('2026-08-05')).toBeNull();
+    expect(liftDayForDate('2026-08-08')).toBeNull();
+    expect(liftDayForDate('2026-08-09')).toBeNull();
   });
 });
 

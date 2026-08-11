@@ -94,6 +94,45 @@ describe('buildWeeklyReview', () => {
     expect(review.workouts).toEqual({ logged: 2, planned: 4, pct: 50 });
   });
 
+  it('counts a session logged on the Lifting screen even when the day was never tagged', () => {
+    // Logging weights and reps for an exercise IS doing the workout. Counting only the
+    // Log tab's workout-type tag reported real sessions as missed, and that number feeds
+    // the suggestion engine's adherence picture.
+    const entries = [...fullWeek(WEEK_B, { weight: 230 }), ...fullWeek(WEEK_C, { weight: 229 })];
+    const review = buildWeeklyReview(entries, {
+      asOfDate: AS_OF,
+      firstEntryDate: WEEK_B,
+      liftDates: [WEEK_C, '2026-08-04', '2026-08-06'],
+      ...PROFILE,
+    })!;
+    expect(review.workouts.logged).toBe(3);
+  });
+
+  it('does not double count a day that is both tagged and lifted', () => {
+    const entries = [
+      ...fullWeek(WEEK_B, { weight: 230 }),
+      ...fullWeek(WEEK_C, { weight: 229 }).map((e, i) => (i === 0 ? { ...e, workoutType: 'Upper 1' } : e)),
+    ];
+    const review = buildWeeklyReview(entries, {
+      asOfDate: AS_OF,
+      firstEntryDate: WEEK_B,
+      liftDates: [WEEK_C],
+      ...PROFILE,
+    })!;
+    expect(review.workouts.logged).toBe(1);
+  });
+
+  it('ignores lift dates outside the reviewed week', () => {
+    const entries = [...fullWeek(WEEK_B, { weight: 230 }), ...fullWeek(WEEK_C, { weight: 229 })];
+    const review = buildWeeklyReview(entries, {
+      asOfDate: AS_OF,
+      firstEntryDate: WEEK_B,
+      liftDates: [WEEK_B, '2026-08-10'],
+      ...PROFILE,
+    })!;
+    expect(review.workouts.logged).toBe(0);
+  });
+
   it('still reviews the week when the profile is incomplete', () => {
     // No height/age means no targets and no adherence, but weight trend still works --
     // the review must not vanish just because the profile was never filled in.

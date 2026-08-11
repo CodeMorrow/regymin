@@ -11,11 +11,17 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { DAY_TYPES, EXERCISES_BY_DAY } from '@/constants/exercises';
-import { deleteLiftEntry, listLiftEntriesForDate, serializeWrite, upsertLiftEntry } from '@/db/queries';
-import type { DayType } from '@/db/schema';
+import { DAY_TYPES, EXERCISES_BY_DAY, liftDayForDate } from '@/constants/exercises';
+import {
+  deleteLiftEntry,
+  getPreviousLiftEntry,
+  listLiftEntriesForDate,
+  serializeWrite,
+  upsertLiftEntry,
+} from '@/db/queries';
+import type { DayType, LiftEntry } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
-import { parseNumberInput, toDateKey } from '@/lib/calculations';
+import { formatWeight, parseNumberInput, toDateKey } from '@/lib/calculations';
 
 type ExerciseInputs = Record<string, { weight: string; reps: string }>;
 
@@ -29,9 +35,16 @@ function emptyInputsFor(dayType: DayType): ExerciseInputs {
 
 export default function LiftingScreen() {
   const db = useSQLiteContext();
-  const [dayType, setDayType] = useState<DayType>('Upper 1');
-  const [date, setDate] = useState(toDateKey(new Date()));
-  const [inputs, setInputs] = useState<ExerciseInputs>(emptyInputsFor('Upper 1'));
+  const today = toDateKey(new Date());
+  // Opens on the day the split actually schedules, instead of always Upper 1 -- on a
+  // Friday that saved a tap and, more importantly, saved logging Lower 2 under the wrong
+  // day. Falls back to Upper 1 on rest days, which have no scheduled lift.
+  const initialDay = liftDayForDate(today) ?? 'Upper 1';
+  const [dayType, setDayType] = useState<DayType>(initialDay);
+  const [date, setDate] = useState(today);
+  const [inputs, setInputs] = useState<ExerciseInputs>(emptyInputsFor(initialDay));
+  /** Previous session per exercise, so you can see what to beat without leaving the screen. */
+  const [previous, setPrevious] = useState<Record<string, LiftEntry | null>>({});
   const [saved, setSaved] = useState(false);
   const { isBusy: isSaving, run } = useAsyncAction();
   // Tracks whether `inputs` has caught up to the current date/dayType. Save must wait
@@ -55,6 +68,16 @@ export default function LiftingScreen() {
           };
         }
         setInputs(base);
+
+        // Fetched per exercise rather than in one query: each needs its own most-recent
+        // session, which may be a different date for each.
+        const prevPairs = await Promise.all(
+          EXERCISES_BY_DAY[dayType].map(
+            async (ex) => [ex.name, await getPreviousLiftEntry(db, ex.name, date)] as const
+          )
+        );
+        if (cancelled) return;
+        setPrevious(Object.fromEntries(prevPairs));
         setSaved(false);
       } catch (error) {
         console.error('Failed to load lifting entries:', error);
@@ -126,6 +149,12 @@ export default function LiftingScreen() {
             </ThemedText>
           </ThemedView>
 
+          {/* The number you actually need mid-set. Without it the only way to find last
+              week's load was to date-step backwards through the screen. */}
+          <ThemedText type="small" themeColor={previous[ex.name] ? 'accent' : 'textMuted'}>
+            {describePrevious(previous[ex.name])}
+          </ThemedText>
+
           <ThemedView style={styles.inputsRow}>
             <ThemedView style={styles.weightCol}>
               <ThemedText type="sectionTitle" themeColor="textSecondary">
@@ -165,6 +194,16 @@ export default function LiftingScreen() {
       ))}
     </Screen>
   );
+}
+
+/** "Last: 185 lb × 8,8,7 (Aug 4)", or a nudge when there is nothing to beat yet. */
+function describePrevious(entry: LiftEntry | null | undefined): string {
+  if (!entry) return 'No previous session logged';
+  const parts = [entry.weight != null ? `${formatWeight(entry.weight)} lb` : null, entry.reps ? `× ${entry.reps}` : null]
+    .filter(Boolean)
+    .join(' ');
+  const when = new Date(`${entry.date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return `Last: ${parts || '—'} (${when})`;
 }
 
 const styles = StyleSheet.create({

@@ -208,6 +208,34 @@ export async function listLiftEntriesForDate(
   return rows.map(rowToLiftEntry);
 }
 
+/** Distinct dates that have any lift logged, within an inclusive range. Used by the weekly
+ *  review so a session logged on the Lifting screen counts as a completed workout. */
+export async function listLiftDatesInRange(
+  db: SQLiteDatabase,
+  startDate: string,
+  endDate: string
+): Promise<string[]> {
+  const rows = await db.getAllAsync<{ date: string }>(
+    'SELECT DISTINCT date FROM lift_entries WHERE date >= ? AND date <= ? ORDER BY date ASC',
+    [startDate, endDate]
+  );
+  return rows.map((r) => r.date);
+}
+
+/** The most recent session logged for an exercise *before* `beforeDate`, for showing
+ *  "last time" alongside today's inputs. */
+export async function getPreviousLiftEntry(
+  db: SQLiteDatabase,
+  exerciseName: string,
+  beforeDate: string
+): Promise<LiftEntry | null> {
+  const row = await db.getFirstAsync<LiftEntryRow>(
+    'SELECT * FROM lift_entries WHERE exercise_name = ? AND date < ? ORDER BY date DESC LIMIT 1',
+    [exerciseName, beforeDate]
+  );
+  return row ? rowToLiftEntry(row) : null;
+}
+
 export async function upsertLiftEntry(
   db: SQLiteDatabase,
   entry: Omit<LiftEntry, 'id'>

@@ -304,20 +304,36 @@ export function proteinAdherencePct(
   return Math.round((hits / 7) * 100);
 }
 
-/** Lifting days actually tagged in the week, against the split's planned lift days. */
+/**
+ * Training days completed in the week, against the split's planned lift days.
+ *
+ * A day counts if it was tagged with a lifting day type on the Log screen *or* has lift
+ * entries recorded on the Lifting screen. Counting only the tag reported real sessions as
+ * missed -- you can log every set and rep for an exercise without ever touching the Log
+ * tab's workout picker, and that undercount feeds the weekly review and the adherence
+ * picture behind the calorie suggestion.
+ */
 export function workoutCompletion(
   entries: DailyEntry[],
-  weekStart: string
+  weekStart: string,
+  liftDates: readonly string[] = []
 ): { logged: number; planned: number; pct: number } {
   const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
+  const inWeek = (date: string) => date >= weekStart && date <= weekEnd;
   const planned = DAY_TYPES.length;
-  const logged = entries.filter(
-    (e) =>
-      e.date >= weekStart &&
-      e.date <= weekEnd &&
-      e.workoutType != null &&
-      (DAY_TYPES as string[]).includes(e.workoutType)
-  ).length;
+
+  // A Set of dates, so a day that is both tagged and lifted counts once.
+  const trainedDates = new Set<string>();
+  for (const e of entries) {
+    if (inWeek(e.date) && e.workoutType != null && (DAY_TYPES as string[]).includes(e.workoutType)) {
+      trainedDates.add(e.date);
+    }
+  }
+  for (const date of liftDates) {
+    if (inWeek(date)) trainedDates.add(date);
+  }
+
+  const logged = trainedDates.size;
   return { logged, planned, pct: Math.round((Math.min(logged, planned) / planned) * 100) };
 }
 
@@ -360,6 +376,9 @@ export interface WeeklyReviewInputs {
   age: number | null;
   deficitCalories: number | null;
   startWeight: number | null;
+  /** Dates with lift entries, so a logged session counts as a completed workout even if
+   *  the day was never tagged on the Log screen. */
+  liftDates?: readonly string[];
 }
 
 export interface WeeklyReview {
@@ -407,7 +426,7 @@ export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInp
     adherencePct,
     lowEnergyDays,
     currentTargets,
-    workouts: workoutCompletion(entries, week.weekStart),
+    workouts: workoutCompletion(entries, week.weekStart, inputs.liftDates ?? []),
     suggestion: suggestCalorieAdjustment(weeks, { adherencePct, lowEnergyDays }),
   };
 }

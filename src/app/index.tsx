@@ -11,7 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { hasWeightChartData, WeightChart } from '@/components/weight-chart';
 import { Spacing } from '@/constants/theme';
-import { getFirstEntryDate, getSettings, listDailyEntriesInRange } from '@/db/queries';
+import { getFirstEntryDate, getSettings, listDailyEntriesInRange, listLiftDatesInRange } from '@/db/queries';
 import type { DailyEntry, Settings } from '@/db/schema';
 import {
   bmi,
@@ -51,6 +51,7 @@ export default function DashboardScreen() {
   const [entries, setEntries] = useState<DailyEntry[]>([]);
   const [firstEntryDate, setFirstEntryDate] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [liftDates, setLiftDates] = useState<string[]>([]);
 
   useFocusEffect(
     useCallback(() => {
@@ -58,15 +59,17 @@ export default function DashboardScreen() {
       (async () => {
         const today = new Date();
         const rangeStart = toDateKey(subDays(today, FETCH_WINDOW_DAYS - 1));
-        const [windowEntries, first, s] = await Promise.all([
+        const [windowEntries, first, s, lifts] = await Promise.all([
           listDailyEntriesInRange(db, rangeStart, toDateKey(today)),
           getFirstEntryDate(db),
           getSettings(db),
+          listLiftDatesInRange(db, rangeStart, toDateKey(today)),
         ]);
         if (cancelled) return;
         setEntries(windowEntries);
         setFirstEntryDate(first);
         setSettings(s);
+        setLiftDates(lifts);
       })();
       return () => {
         cancelled = true;
@@ -89,8 +92,9 @@ export default function DashboardScreen() {
         age: settings?.age ?? null,
         deficitCalories: settings?.deficitTarget ?? null,
         startWeight: settings?.startWeight ?? null,
+        liftDates,
       }),
-    [entries, firstEntryDate, settings, today]
+    [entries, firstEntryDate, settings, today, liftDates]
   );
 
   const toGo = settings ? lbsToGoal(currentAvg, settings.goalWeight) : null;
