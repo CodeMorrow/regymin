@@ -20,6 +20,26 @@ npx expo start
 
 Scan the QR code with Expo Go on your phone, or press `i` / `a` for the iOS/Android simulator.
 
+## Apple Health
+
+Optional and off by default. Turn it on in Settings; the permission prompt appears then,
+not on first launch. It **reads only** — weight, steps, sleep, dietary energy, protein and
+water — and fills *blank* fields on the Log screen. Anything you type always wins, and only
+`null` counts as blank, so a deliberate `0` is never overwritten.
+
+Nutrition depends on MyFitnessPal exporting to Health (its Settings → Apps & Devices →
+Apple Health), and only appears once you've logged food that day.
+
+Two things worth knowing when something looks wrong:
+
+- **iOS never tells an app whether a *read* permission was denied.** A refused type returns
+  no samples, identical to a day with no data. Nothing in the UI claims to be "connected"
+  because the app genuinely cannot know. Settings → **Check Health now** reads today and
+  reports what came back, which is the only way to tell denied from empty.
+- The native module is absent in Expo Go, so Health is feature-detected via
+  `expo-constants` *before* the module is required. Requiring it there resolves fine and
+  then throws from a property getter, which escapes a try/catch and crashes the render.
+
 ## Tests
 
 ```bash
