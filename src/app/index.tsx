@@ -154,6 +154,16 @@ export default function DashboardScreen() {
 
 function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; deficit: number }) {
   const change = review.week.changeFromPriorWeek;
+  const waist = review.week.avgWaist;
+  const waistChange = review.week.waistChangeFromPriorWeek;
+  const signed = (n: number, decimals: number) => `${n > 0 ? '+' : ''}${String(Number(n.toFixed(decimals)))}`;
+  const trend = [
+    change != null ? `weight ${signed(change, 1)} lb` : null,
+    // Two decimals: waist moves in quarter inches, so a tenth would round 0.25 to 0.3.
+    waistChange != null ? `waist ${signed(waistChange, 2)} in` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <>
@@ -167,7 +177,7 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
             label="Avg weight"
             value={review.week.avgWeight != null ? formatWeight(review.week.avgWeight) : EMPTY}
           />
-          <GridStat label="vs prior" value={change != null ? `${change > 0 ? '+' : ''}${change.toFixed(1)}` : EMPTY} />
+          <GridStat label="Waist" value={waist != null ? `${formatWeight(waist)}"` : EMPTY} />
           <GridStat label="Protein" value={review.adherencePct != null ? `${review.adherencePct}%` : EMPTY} />
           <GridStat label="Workouts" value={`${review.workouts.logged}/${review.workouts.planned}`} />
           <GridStat
@@ -179,6 +189,14 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
             value={review.week.avgEnergy != null ? `${review.week.avgEnergy.toFixed(1)}/5` : EMPTY}
           />
         </ThemedView>
+        {/* Both changes read as one sentence rather than as two more grid cells. Two cells
+            each labelled "vs prior" landed in different rows once waist was added, so
+            neither was anchored to the metric it described. */}
+        {trend && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {trend}
+          </ThemedText>
+        )}
       </Card>
 
       <Card style={styles.reviewCard}>

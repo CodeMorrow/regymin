@@ -26,10 +26,11 @@ import {
   WORKOUT_TYPE_OPTIONS,
 } from '@/lib/calculations';
 
-type FieldKey = 'weight' | 'calories' | 'protein' | 'water' | 'sleepHours' | 'steps';
+type FieldKey = 'weight' | 'waistInches' | 'calories' | 'protein' | 'water' | 'sleepHours' | 'steps';
 
 const FIELDS: { key: FieldKey; label: string; unit: string; keyboard: 'decimal-pad' | 'number-pad' }[] = [
   { key: 'weight', label: 'Weight', unit: 'lb', keyboard: 'decimal-pad' },
+  { key: 'waistInches', label: 'Waist', unit: 'in', keyboard: 'decimal-pad' },
   { key: 'calories', label: 'Calories', unit: 'kcal', keyboard: 'number-pad' },
   { key: 'protein', label: 'Protein', unit: 'g', keyboard: 'number-pad' },
   { key: 'water', label: 'Water', unit: 'oz', keyboard: 'number-pad' },
@@ -37,12 +38,13 @@ const FIELDS: { key: FieldKey; label: string; unit: string; keyboard: 'decimal-p
   { key: 'steps', label: 'Steps', unit: '', keyboard: 'number-pad' },
 ];
 
-const FIELD_KEYS = ['weight', 'calories', 'protein', 'water', 'sleepHours', 'steps'] as const;
+const FIELD_KEYS = ['weight', 'waistInches', 'calories', 'protein', 'water', 'sleepHours', 'steps'] as const;
 
 /** FieldKey -> the DailyEntry property it maps to. Only `protein` and `water` differ in
  *  name, but going through a map keeps the provenance check honest if that changes. */
 const STORED_KEY: Record<FieldKey, keyof DailyEntry> = {
   weight: 'weight',
+  waistInches: 'waistInches',
   calories: 'calories',
   protein: 'protein',
   water: 'water',
@@ -52,6 +54,7 @@ const STORED_KEY: Record<FieldKey, keyof DailyEntry> = {
 
 const emptyValues: Record<FieldKey, string> = {
   weight: '',
+  waistInches: '',
   calories: '',
   protein: '',
   water: '',
@@ -100,6 +103,7 @@ export default function LogScreen() {
         const stored: DailyEntry = existing ?? {
           date,
           weight: null,
+          waistInches: null,
           calories: null,
           protein: null,
           water: null,
@@ -124,6 +128,7 @@ export default function LogScreen() {
 
         setValues({
           weight: entry.weight?.toString() ?? '',
+          waistInches: entry.waistInches?.toString() ?? '',
           calories: entry.calories?.toString() ?? '',
           protein: entry.protein?.toString() ?? '',
           water: entry.water?.toString() ?? '',
@@ -156,6 +161,7 @@ export default function LogScreen() {
     const entry: DailyEntry = {
       date,
       weight: parseNumberInput(values.weight),
+      waistInches: parseNumberInput(values.waistInches),
       calories: parseIntInput(values.calories),
       protein: parseIntInput(values.protein),
       water: parseNumberInput(values.water),
