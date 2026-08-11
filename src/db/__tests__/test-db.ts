@@ -1,0 +1,96 @@
+import { DatabaseSync } from 'node:sqlite';
+
+import type { SQLiteDatabase } from 'expo-sqlite';
+
+/**
+ * Backs an in-memory `node:sqlite` database with the slice of expo-sqlite's async API that
+ * this app actually calls, so tests exercise the real `migrateDbIfNeeded` and the real
+ * query functions rather than a re-typed copy of their SQL.
+ *
+ * `node:sqlite` ships with Node 22+, so this needs no extra dependency and no native build.
+ * It is the same SQLite engine underneath; what differs is only the async wrapper shape.
+ */
+export function createTestDb(): SQLiteDatabase & { __raw: DatabaseSync } {
+  const raw = new DatabaseSync(':memory:');
+
+  // expo-sqlite accepts both `fn(sql, a, b)` and `fn(sql, [a, b])`; queries.ts uses both.
+  const normalize = (params: unknown[]): unknown[] =>
+    params.length === 1 && Array.isArray(params[0]) ? (params[0] as unknown[]) : params;
+
+  const db = {
+    __raw: raw,
+
+    async execAsync(sql: string) {
+      raw.exec(sql);
+    },
+
+    async getFirstAsync<T>(sql: string, ...params: unknown[]): Promise<T | null> {
+      // node:sqlite returns undefined for no rows; expo-sqlite returns null.
+      return (raw.prepare(sql).get(...(normalize(params) as never[])) as T) ?? null;
+    },
+
+    async getAllAsync<T>(sql: string, ...params: unknown[]): Promise<T[]> {
+      return raw.prepare(sql).all(...(normalize(params) as never[])) as T[];
+    },
+
+    async runAsync(sql: string, ...params: unknown[]) {
+      const r = raw.prepare(sql).run(...(normalize(params) as never[]));
+      return { changes: Number(r.changes), lastInsertRowId: Number(r.lastInsertRowid) };
+    },
+
+    async withTransactionAsync(task: () => Promise<unknown>) {
+      raw.exec('BEGIN');
+      try {
+        await task();
+        raw.exec('COMMIT');
+      } catch (e) {
+        raw.exec('ROLLBACK');
+        throw e;
+      }
+    },
+  };
+
+  return db as unknown as SQLiteDatabase & { __raw: DatabaseSync };
+}
+
+/** Column names currently on a table, for asserting a migration's shape. */
+export function columnsOf(db: SQLiteDatabase & { __raw: DatabaseSync }, table: string): string[] {
+  return (db.__raw.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+}
+
+export function userVersion(db: SQLiteDatabase & { __raw: DatabaseSync }): number {
+  return (db.__raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+}
+
+/**
+ * The v1 schema exactly as it shipped, for testing upgrades from a database created by that
+ * build. Hand-written on purpose: it is a historical record, so it must not be refactored to
+ * follow the current schema, or the upgrade path stops being tested.
+ */
+export function seedV1Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  db.__raw.exec(`
+    CREATE TABLE daily_entries (
+      date TEXT PRIMARY KEY, weight REAL, calories INTEGER, protein INTEGER,
+      water REAL, sleep_hours REAL, steps INTEGER, workout_type TEXT, notes TEXT
+    );
+    CREATE TABLE lift_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, day_type TEXT NOT NULL,
+      exercise_name TEXT NOT NULL, weight REAL, reps TEXT, UNIQUE(date, exercise_name)
+    );
+    CREATE TABLE settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1), start_weight REAL, goal_weight REAL,
+      height_inches REAL, calorie_target INTEGER, protein_target INTEGER
+    );
+    INSERT INTO settings (id, goal_weight, calorie_target, protein_target) VALUES (1, NULL, NULL, NULL);
+    PRAGMA user_version = 1;
+  `);
+}
+
+/** The v2 schema: v1 plus the energy_rating column. */
+export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV1Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE daily_entries ADD COLUMN energy_rating INTEGER;
+    PRAGMA user_version = 2;
+  `);
+}

@@ -1,0 +1,260 @@
+import {
+  calculateTargets,
+  CALORIE_FLOOR,
+  completedWeeks,
+  DEFAULT_DEFICIT_CALORIES,
+  lowEnergyDayCount,
+  proteinAdherencePct,
+  suggestCalorieAdjustment,
+  weightForTargets,
+} from '@/lib/calculations';
+
+import { makeEntry, makeWeek, WEEK_A, WEEK_B, WEEK_C } from './fixtures';
+
+/** The blueprint's own worked example, so drift from the published plan fails the build. */
+const BLUEPRINT = { weightLb: 230, heightInches: 74, age: 37, deficitCalories: 500 };
+
+describe('calculateTargets', () => {
+  it('reproduces the blueprint numbers', () => {
+    const t = calculateTargets(BLUEPRINT)!;
+    expect(t.bmr).toBe(2038); // blueprint: ~2,038
+    expect(t.tdee).toBe(2955); // blueprint: ~2,955
+    expect(t.proteinTarget).toBe(207); // blueprint: 207g
+    // The blueprint prints 2,450, but 2955 - 500 = 2455, which rounds to 2460 at the
+    // nearest 10. The 10-cal gap is the doc rounding down in prose; the formula is the
+    // authority here, so this asserts the computed value rather than the printed one.
+    expect(t.calorieTarget).toBe(2460);
+    expect(t.fatTarget).toBe(77); // blueprint: 76g, off by one from the 10-cal difference
+    expect(t.carbTarget).toBe(235); // blueprint: ~234g
+    expect(t.isBelowFloor).toBe(false);
+  });
+
+  it('lowers both calories and protein as weight drops', () => {
+    const heavy = calculateTargets(BLUEPRINT)!;
+    const light = calculateTargets({ ...BLUEPRINT, weightLb: 210 })!;
+    expect(light.calorieTarget).toBeLessThan(heavy.calorieTarget);
+    expect(light.proteinTarget).toBeLessThan(heavy.proteinTarget);
+  });
+
+  it('keeps macro calories consistent with the calorie target', () => {
+    const t = calculateTargets(BLUEPRINT)!;
+    const fromMacros = t.proteinTarget * 4 + t.carbTarget * 4 + t.fatTarget * 9;
+    // Within rounding of the individual gram targets.
+    expect(Math.abs(fromMacros - t.calorieTarget)).toBeLessThanOrEqual(10);
+  });
+
+  it('returns null instead of a confident wrong number when an input is missing', () => {
+    expect(calculateTargets({ ...BLUEPRINT, heightInches: null })).toBeNull();
+    expect(calculateTargets({ ...BLUEPRINT, age: null })).toBeNull();
+    expect(calculateTargets({ ...BLUEPRINT, weightLb: null })).toBeNull();
+  });
+
+  it('rejects nonsense inputs rather than producing a target from them', () => {
+    expect(calculateTargets({ ...BLUEPRINT, weightLb: 0 })).toBeNull();
+    expect(calculateTargets({ ...BLUEPRINT, heightInches: -5 })).toBeNull();
+    expect(calculateTargets({ ...BLUEPRINT, age: 0 })).toBeNull();
+  });
+
+  it('falls back to the default deficit when none is set', () => {
+    expect(calculateTargets({ ...BLUEPRINT, deficitCalories: null })!.calorieTarget).toBe(
+      calculateTargets({ ...BLUEPRINT, deficitCalories: DEFAULT_DEFICIT_CALORIES })!.calorieTarget
+    );
+  });
+
+  it('flags but does not clamp an aggressive deficit', () => {
+    const t = calculateTargets({ ...BLUEPRINT, weightLb: 210, deficitCalories: 900 })!;
+    expect(t.isBelowFloor).toBe(true);
+    // Still reports the number actually requested -- the warning is the UI's job.
+    expect(t.calorieTarget).toBeLessThan(CALORIE_FLOOR);
+  });
+});
+
+describe('weightForTargets', () => {
+  const sevenDays = [225, 226, 224, 227, 225, 223, 224].map((w, i) =>
+    makeEntry(`2026-08-0${i + 3}`, { weight: w })
+  );
+
+  it('prefers the 7-day rolling average over the latest weigh-in', () => {
+    // Guards the whole point of the app: a single noisy morning must not move targets.
+    const result = weightForTargets(sevenDays, '2026-08-09', '2026-08-03', 230);
+    expect(result).toBeCloseTo(224.857, 2);
+    expect(result).not.toBe(224); // not simply the most recent number
+  });
+
+  it('falls back to the latest weigh-in before 7 days of history exist', () => {
+    const sparse = [makeEntry('2026-08-08', { weight: 231.5 }), makeEntry('2026-08-09', { weight: 225 })];
+    expect(weightForTargets(sparse, '2026-08-09', '2026-08-08', 230)).toBe(225);
+  });
+
+  it('ignores weigh-ins after the as-of date', () => {
+    const entries = [makeEntry('2026-08-05', { weight: 228 }), makeEntry('2026-08-20', { weight: 200 })];
+    expect(weightForTargets(entries, '2026-08-09', '2026-08-05', 230)).toBe(228);
+  });
+
+  it('falls back to starting weight, then null, when nothing is logged', () => {
+    expect(weightForTargets([], '2026-08-09', null, 230)).toBe(230);
+    expect(weightForTargets([], '2026-08-09', null, null)).toBeNull();
+  });
+});
+
+describe('completedWeeks', () => {
+  it('excludes the in-progress week', () => {
+    // A partial week's average is built from however many days happen to be logged,
+    // which reads as a swing that never happened. As of Mon Aug 10, the week starting
+    // Aug 10 is the live one; the Aug 3 week (Aug 3-9) has finished and counts.
+    const weeks = [makeWeek('2026-08-10', 0), makeWeek(WEEK_C, 0), makeWeek(WEEK_B, 0), makeWeek(WEEK_A, 0)];
+    expect(completedWeeks(weeks, '2026-08-10').map((w) => w.weekStart)).toEqual([WEEK_C, WEEK_B, WEEK_A]);
+  });
+
+  it('does not treat a week as complete on its own final day', () => {
+    expect(completedWeeks([makeWeek(WEEK_C, 0)], '2026-08-09')).toEqual([]);
+  });
+
+  it('treats a week as complete the day after it ends', () => {
+    expect(completedWeeks([makeWeek(WEEK_C, 0)], '2026-08-10')).toHaveLength(1);
+  });
+});
+
+describe('proteinAdherencePct', () => {
+  it('is denominated by all 7 days, not by days logged', () => {
+    // Otherwise logging only your two best days shows 100% adherence.
+    const entries = [
+      makeEntry(WEEK_C, { protein: 210 }),
+      makeEntry('2026-08-04', { protein: 220 }),
+    ];
+    expect(proteinAdherencePct(entries, WEEK_C, 205)).toBe(29); // 2/7
+  });
+
+  it('counts a day exactly on target as a hit', () => {
+    expect(proteinAdherencePct([makeEntry(WEEK_C, { protein: 205 })], WEEK_C, 205)).toBe(14);
+  });
+
+  it('does not count days under target', () => {
+    expect(proteinAdherencePct([makeEntry(WEEK_C, { protein: 204 })], WEEK_C, 205)).toBe(0);
+  });
+
+  it('ignores days outside the week', () => {
+    const entries = [makeEntry('2026-08-02', { protein: 300 }), makeEntry('2026-08-10', { protein: 300 })];
+    expect(proteinAdherencePct(entries, WEEK_C, 205)).toBe(0);
+  });
+
+  it('returns null when there is no target to judge against', () => {
+    expect(proteinAdherencePct([makeEntry(WEEK_C, { protein: 210 })], WEEK_C, null)).toBeNull();
+    expect(proteinAdherencePct([makeEntry(WEEK_C, { protein: 210 })], WEEK_C, 0)).toBeNull();
+  });
+});
+
+describe('lowEnergyDayCount', () => {
+  it('counts only days rated below 3', () => {
+    const entries = [
+      makeEntry(WEEK_C, { energyRating: 1 }),
+      makeEntry('2026-08-04', { energyRating: 2 }),
+      makeEntry('2026-08-05', { energyRating: 3 }),
+      makeEntry('2026-08-06', { energyRating: 5 }),
+    ];
+    expect(lowEnergyDayCount(entries, WEEK_C)).toBe(2);
+  });
+
+  it('does not treat an unrated day as a low day', () => {
+    expect(lowEnergyDayCount([makeEntry(WEEK_C), makeEntry('2026-08-04')], WEEK_C)).toBe(0);
+  });
+
+  it('ignores days outside the week', () => {
+    expect(lowEnergyDayCount([makeEntry('2026-08-02', { energyRating: 1 })], WEEK_C)).toBe(0);
+  });
+});
+
+describe('suggestCalorieAdjustment', () => {
+  const FLAT = [makeWeek(WEEK_B, -0.2), makeWeek(WEEK_A, 0.3)];
+  const FAST = [makeWeek(WEEK_B, -2.0), makeWeek(WEEK_A, -1.8)];
+  const STEADY = [makeWeek(WEEK_B, -1.0), makeWeek(WEEK_A, -1.1)];
+  const ctx = (adherencePct: number | null, lowEnergyDays = 0) => ({ adherencePct, lowEnergyDays });
+
+  it('needs two weeks of change before saying anything', () => {
+    expect(suggestCalorieAdjustment([makeWeek(WEEK_B, -0.2)], ctx(90)).kind).toBe('insufficient-data');
+    expect(suggestCalorieAdjustment([], ctx(90)).kind).toBe('insufficient-data');
+  });
+
+  it('ignores weeks with no prior-week comparison', () => {
+    expect(suggestCalorieAdjustment([makeWeek(WEEK_B, -0.2), makeWeek(WEEK_A, null)], ctx(90)).kind).toBe(
+      'insufficient-data'
+    );
+  });
+
+  it('suggests a cut when flat for two weeks with solid adherence', () => {
+    const s = suggestCalorieAdjustment(FLAT, ctx(90));
+    expect(s.kind).toBe('cut');
+    expect(s.deltaRange).toEqual([-150, -100]);
+  });
+
+  it('holds instead of cutting when adherence was below 5 of 7 days', () => {
+    // 4/7 = 57%. The stall is an adherence problem; cutting would be treating the wrong cause.
+    const s = suggestCalorieAdjustment(FLAT, ctx(57));
+    expect(s.kind).toBe('hold');
+    expect(s.deltaRange).toBeNull();
+    expect(s.rationale).toMatch(/fewer than 5 of 7/);
+  });
+
+  it('accepts exactly 5 of 7 days as solid', () => {
+    expect(suggestCalorieAdjustment(FLAT, ctx(71)).kind).toBe('cut');
+  });
+
+  it('still cuts when adherence is unknown', () => {
+    expect(suggestCalorieAdjustment(FLAT, ctx(null)).kind).toBe('cut');
+  });
+
+  it('adds calories back when losing faster than 1.5 lb/week', () => {
+    const s = suggestCalorieAdjustment(FAST, ctx(95));
+    expect(s.kind).toBe('add');
+    expect(s.deltaRange).toEqual([100, 150]);
+  });
+
+  it('treats exactly 1.5 lb/week as too fast', () => {
+    expect(suggestCalorieAdjustment([makeWeek(WEEK_B, -1.5), makeWeek(WEEK_A, -1.5)], ctx(95)).kind).toBe('add');
+  });
+
+  it('holds when losing at a healthy pace', () => {
+    const s = suggestCalorieAdjustment(STEADY, ctx(95));
+    expect(s.kind).toBe('hold');
+    expect(s.deltaRange).toBeNull();
+  });
+
+  describe('low-energy gate', () => {
+    it('blocks a cut after 3 low-energy days even with perfect adherence', () => {
+      // Cutting into a sleep problem makes it worse; this is the rule that protects
+      // someone running on broken sleep from being told to eat less.
+      const s = suggestCalorieAdjustment(FLAT, ctx(100, 3));
+      expect(s.kind).toBe('hold');
+      expect(s.deltaRange).toBeNull();
+      expect(s.rationale).toMatch(/sleep and stress/);
+    });
+
+    it('does not trigger on 2 low-energy days', () => {
+      expect(suggestCalorieAdjustment(FLAT, ctx(100, 2)).kind).toBe('cut');
+    });
+
+    it('never blocks adding calories back when losing too fast', () => {
+      // Losing too fast AND wiped out is exactly when eating more is the right answer.
+      expect(suggestCalorieAdjustment(FAST, ctx(100, 5)).kind).toBe('add');
+    });
+  });
+
+  it('always explains itself', () => {
+    for (const s of [
+      suggestCalorieAdjustment(FLAT, ctx(90)),
+      suggestCalorieAdjustment(FAST, ctx(90)),
+      suggestCalorieAdjustment(STEADY, ctx(90)),
+      suggestCalorieAdjustment(FLAT, ctx(100, 3)),
+      suggestCalorieAdjustment([], ctx(90)),
+    ]) {
+      expect(s.headline.length).toBeGreaterThan(0);
+      expect(s.rationale.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('only ever attaches a delta to an actionable suggestion', () => {
+    expect(suggestCalorieAdjustment(STEADY, ctx(90)).deltaRange).toBeNull();
+    expect(suggestCalorieAdjustment([], ctx(90)).deltaRange).toBeNull();
+    expect(suggestCalorieAdjustment(FLAT, ctx(90)).deltaRange).not.toBeNull();
+  });
+});

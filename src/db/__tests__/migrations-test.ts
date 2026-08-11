@@ -1,0 +1,306 @@
+import {
+  deleteLiftEntry,
+  getDailyEntry,
+  getSettings,
+  listDailyEntries,
+  listLiftEntriesForDate,
+  resetAllData,
+  updateSettings,
+  upsertDailyEntry,
+  upsertLiftEntry,
+} from '@/db/queries';
+import { migrateDbIfNeeded } from '@/db/schema';
+
+import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, userVersion } from './test-db';
+
+const CURRENT_VERSION = 3;
+
+describe('migrateDbIfNeeded — fresh install', () => {
+  it('creates every table at the current version', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    expect(columnsOf(db, 'daily_entries')).toContain('energy_rating');
+    expect(columnsOf(db, 'settings')).toEqual(
+      expect.arrayContaining(['start_weight', 'goal_weight', 'height_inches', 'age', 'deficit_target'])
+    );
+    expect(columnsOf(db, 'lift_entries')).toEqual(
+      expect.arrayContaining(['date', 'day_type', 'exercise_name', 'weight', 'reps'])
+    );
+  });
+
+  it('does not carry the superseded target columns into a new install', async () => {
+    // A fresh install runs v0 (which still creates them) then falls through to v3's drop.
+    // Both paths must converge on the same shape.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    expect(columnsOf(db, 'settings')).not.toContain('calorie_target');
+    expect(columnsOf(db, 'settings')).not.toContain('protein_target');
+  });
+
+  it('seeds exactly one settings row', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const rows = await db.getAllAsync<{ id: number }>('SELECT id FROM settings');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe(1);
+  });
+});
+
+describe('migrateDbIfNeeded — upgrade from v1', () => {
+  it('preserves logged data and leaves new columns null', async () => {
+    const db = createTestDb();
+    seedV1Schema(db);
+    db.__raw.exec(`
+      INSERT INTO daily_entries (date, weight, calories, protein, workout_type, notes)
+      VALUES ('2026-08-01', 228.4, 2400, 200, 'Upper 1', 'felt strong');
+      INSERT INTO lift_entries (date, day_type, exercise_name, weight, reps)
+      VALUES ('2026-08-01', 'Upper 1', 'Barbell Bench Press', 185, '8,8,7');
+      UPDATE settings SET start_weight = 230, goal_weight = 210, height_inches = 74;
+    `);
+
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+
+    const entry = await getDailyEntry(db, '2026-08-01');
+    expect(entry).toMatchObject({ weight: 228.4, calories: 2400, protein: 200, workoutType: 'Upper 1' });
+    expect(entry!.energyRating).toBeNull(); // not recorded, not zero
+
+    const lifts = await listLiftEntriesForDate(db, '2026-08-01', 'Upper 1');
+    expect(lifts).toHaveLength(1);
+    expect(lifts[0]).toMatchObject({ exerciseName: 'Barbell Bench Press', weight: 185, reps: '8,8,7' });
+
+    const settings = await getSettings(db);
+    expect(settings).toMatchObject({ startWeight: 230, goalWeight: 210, heightInches: 74 });
+  });
+
+  it('backfills the deficit so an upgraded install still computes targets', async () => {
+    // Without the backfill, everyone upgrading would silently get a null deficit.
+    const db = createTestDb();
+    seedV1Schema(db);
+    await migrateDbIfNeeded(db);
+    expect((await getSettings(db)).deficitTarget).toBe(500);
+  });
+});
+
+describe('migrateDbIfNeeded — upgrade from v2', () => {
+  it('preserves energy ratings recorded before the upgrade', async () => {
+    const db = createTestDb();
+    seedV2Schema(db);
+    db.__raw.exec(`
+      INSERT INTO daily_entries (date, weight, energy_rating) VALUES ('2026-08-05', 226.0, 4);
+      UPDATE settings SET calorie_target = 2450, protein_target = 205, height_inches = 74;
+    `);
+
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    expect((await getDailyEntry(db, '2026-08-05'))!.energyRating).toBe(4);
+    // The stored targets are gone, but the inputs needed to derive them survive.
+    expect(columnsOf(db, 'settings')).not.toContain('calorie_target');
+    expect((await getSettings(db)).heightInches).toBe(74);
+  });
+});
+
+describe('migrateDbIfNeeded — safety', () => {
+  it('is idempotent when run repeatedly', async () => {
+    // The provider calls this on every launch, so a second run must be a no-op.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertDailyEntry(db, {
+      date: '2026-08-05',
+      weight: 226,
+      calories: null,
+      protein: null,
+      water: null,
+      sleepHours: null,
+      steps: null,
+      energyRating: 3,
+      workoutType: null,
+      notes: null,
+    });
+
+    await expect(migrateDbIfNeeded(db)).resolves.not.toThrow();
+    await expect(migrateDbIfNeeded(db)).resolves.not.toThrow();
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    expect((await getDailyEntry(db, '2026-08-05'))!.energyRating).toBe(3);
+  });
+
+  it('leaves an already-current database untouched', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const before = columnsOf(db, 'settings');
+    await migrateDbIfNeeded(db);
+    expect(columnsOf(db, 'settings')).toEqual(before);
+  });
+
+  it('reaches the same schema whether installed fresh or upgraded from v1', async () => {
+    // The strongest guarantee: no user ends up on a different shape than any other.
+    const fresh = createTestDb();
+    await migrateDbIfNeeded(fresh);
+
+    const upgraded = createTestDb();
+    seedV1Schema(upgraded);
+    await migrateDbIfNeeded(upgraded);
+
+    expect(columnsOf(upgraded, 'daily_entries')).toEqual(columnsOf(fresh, 'daily_entries'));
+    expect(columnsOf(upgraded, 'settings')).toEqual(columnsOf(fresh, 'settings'));
+    expect(userVersion(upgraded)).toBe(userVersion(fresh));
+  });
+});
+
+describe('queries round-trip on the migrated schema', () => {
+  const blank = {
+    weight: null,
+    calories: null,
+    protein: null,
+    water: null,
+    sleepHours: null,
+    steps: null,
+    energyRating: null,
+    workoutType: null,
+    notes: null,
+  };
+
+  it('writes and reads back every daily field', async () => {
+    // Guards the INSERT column list against drifting out of sync with the value list.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const entry = {
+      date: '2026-08-05',
+      weight: 226.5,
+      calories: 2400,
+      protein: 205,
+      water: 115,
+      sleepHours: 7.5,
+      steps: 8200,
+      energyRating: 4,
+      workoutType: 'Upper 1',
+      notes: 'good session',
+    };
+
+    await upsertDailyEntry(db, entry);
+    expect(await getDailyEntry(db, '2026-08-05')).toEqual(entry);
+  });
+
+  it('updates every column in place on a repeated date instead of duplicating', async () => {
+    // Every field carries a distinct value on both writes. That matters: with mostly-null
+    // fixtures, a cross-wired ON CONFLICT assignment (e.g. `sleep_hours = excluded.steps`)
+    // writes null over null and passes unnoticed. Distinct values make it fail loudly.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+
+    await upsertDailyEntry(db, {
+      date: '2026-08-05',
+      weight: 226.5,
+      calories: 2400,
+      protein: 205,
+      water: 115,
+      sleepHours: 7.5,
+      steps: 8200,
+      energyRating: 4,
+      workoutType: 'Upper 1',
+      notes: 'first',
+    });
+
+    const updated = {
+      date: '2026-08-05',
+      weight: 225.25,
+      calories: 2310,
+      protein: 198,
+      water: 96,
+      sleepHours: 6.25,
+      steps: 7100,
+      energyRating: 2,
+      workoutType: 'Lower 1',
+      notes: 'second',
+    };
+    await upsertDailyEntry(db, updated);
+
+    const all = await listDailyEntries(db);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toEqual(updated);
+  });
+
+  it('clears a previously set value back to null', async () => {
+    // Un-rating a day must actually erase it, not leave the old rating behind.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertDailyEntry(db, { ...blank, date: '2026-08-05', energyRating: 2 });
+    await upsertDailyEntry(db, { ...blank, date: '2026-08-05', energyRating: null });
+    expect((await getDailyEntry(db, '2026-08-05'))!.energyRating).toBeNull();
+  });
+
+  it('round-trips settings', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await updateSettings(db, {
+      startWeight: 230,
+      goalWeight: 210,
+      heightInches: 74,
+      age: 37,
+      deficitTarget: 500,
+    });
+    expect(await getSettings(db)).toEqual({
+      id: 1,
+      startWeight: 230,
+      goalWeight: 210,
+      heightInches: 74,
+      age: 37,
+      deficitTarget: 500,
+    });
+  });
+
+  it('upserts and deletes lift entries by date + exercise', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const lift = { date: '2026-08-05', dayType: 'Upper 1' as const, exerciseName: 'Barbell Bench Press' };
+
+    await upsertLiftEntry(db, { ...lift, weight: 185, reps: '8,8,7' });
+    await upsertLiftEntry(db, { ...lift, weight: 190, reps: '8,8,8' });
+
+    let rows = await listLiftEntriesForDate(db, '2026-08-05', 'Upper 1');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ weight: 190, reps: '8,8,8' });
+
+    await deleteLiftEntry(db, '2026-08-05', 'Barbell Bench Press');
+    rows = await listLiftEntriesForDate(db, '2026-08-05', 'Upper 1');
+    expect(rows).toHaveLength(0);
+  });
+
+  it('resets all data but keeps a usable deficit', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertDailyEntry(db, { ...blank, date: '2026-08-05', weight: 226 });
+    await updateSettings(db, {
+      startWeight: 230,
+      goalWeight: 210,
+      heightInches: 74,
+      age: 37,
+      deficitTarget: 600,
+    });
+
+    await resetAllData(db);
+
+    expect(await listDailyEntries(db)).toHaveLength(0);
+    const settings = await getSettings(db);
+    expect(settings.startWeight).toBeNull();
+    expect(settings.age).toBeNull();
+    // Reset to the default rather than null, so targets keep working after a wipe.
+    expect(settings.deficitTarget).toBe(500);
+  });
+
+  it('coerces a non-finite number to null instead of writing NaN', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await upsertDailyEntry(db, { ...blank, date: '2026-08-05', weight: NaN });
+    expect((await getDailyEntry(db, '2026-08-05'))!.weight).toBeNull();
+
+    jest.restoreAllMocks();
+  });
+});
