@@ -2,15 +2,15 @@ import { useCallback, useMemo, useState } from 'react';
 import { subDays } from 'date-fns';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { hasWeightChartData, WeightChart } from '@/components/weight-chart';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { getFirstEntryDate, getSettings, listDailyEntriesInRange } from '@/db/queries';
 import type { DailyEntry, Settings } from '@/db/schema';
 import { bmi, lbsLost, lbsToGoal, rolling7DayAvg, ROLLING_AVG_WINDOW_DAYS, toDateKey } from '@/lib/calculations';
@@ -61,67 +61,72 @@ export default function DashboardScreen() {
   const currentBmi = settings?.heightInches && currentAvg ? bmi(currentAvg, settings.heightInches) : null;
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.eyebrow}>
-            7-DAY AVERAGE
-          </ThemedText>
-          {currentAvg != null ? (
-            <ThemedText type="title" style={styles.bigNumber}>
-              {currentAvg.toFixed(1)}
-              <ThemedText type="subtitle" themeColor="textSecondary">
-                {' '}
-                lb
-              </ThemedText>
+    <Screen>
+      <ThemedView style={styles.hero}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          7-DAY AVERAGE
+        </ThemedText>
+        {currentAvg != null ? (
+          <ThemedView style={styles.metricRow}>
+            <ThemedText type="metric">{currentAvg.toFixed(1)}</ThemedText>
+            <ThemedText type="subtitle" themeColor="textSecondary">
+              lb
             </ThemedText>
-          ) : (
-            <Card style={styles.emptyState}>
-              <ThemedText themeColor="textSecondary">
-                Log weight for 7 days to see your rolling average.
-              </ThemedText>
-            </Card>
-          )}
-
-          <ThemedView style={styles.statsRow}>
-            <StatTile label="Lost so far" value={lost != null ? `${lost.toFixed(1)} lb` : '—'} />
-            <StatTile label="To go" value={toGo != null ? `${toGo.toFixed(1)} lb` : '—'} />
-            <StatTile label="BMI" value={currentBmi != null ? currentBmi.toFixed(1) : '—'} />
           </ThemedView>
+        ) : (
+          <ThemedText themeColor="textSecondary">
+            Log your weight for 7 days and your trend line starts here.
+          </ThemedText>
+        )}
+      </ThemedView>
 
-          {chartHasData && (
-            <Card style={styles.chartCard}>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.chartLabel}>
-                LAST {CHART_WINDOW_DAYS} DAYS
-              </ThemedText>
-              <WeightChart
-                entries={entries}
-                firstEntryDate={firstEntryDate}
-                windowDays={CHART_WINDOW_DAYS}
-                asOfDate={today}
-              />
-            </Card>
-          )}
+      <ThemedView style={styles.statsRow}>
+        <StatTile label="Lost" value={lost != null ? lost.toFixed(1) : EMPTY} unit="lb" />
+        <StatTile label="To go" value={toGo != null ? toGo.toFixed(1) : EMPTY} unit="lb" />
+        <StatTile label="BMI" value={currentBmi != null ? currentBmi.toFixed(1) : EMPTY} />
+      </ThemedView>
 
-          <Button label="+ Log Today" onPress={() => router.push('/log')} />
-          {/* Review is intentionally not a tab: Android's native tab bar caps at 5, and
-              the five existing tabs are the daily-use surfaces. This is a weekly stop. */}
-          <Pressable onPress={() => router.push('/review')} style={styles.reviewLink}>
-            <ThemedText type="small" themeColor="accent">
-              Weekly Review ›
-            </ThemedText>
-          </Pressable>
-        </ScrollView>
-      </SafeAreaView>
-    </ThemedView>
+      {chartHasData && (
+        <Card style={styles.chartCard}>
+          <ThemedText type="sectionTitle" themeColor="textSecondary">
+            LAST {CHART_WINDOW_DAYS} DAYS
+          </ThemedText>
+          <WeightChart entries={entries} firstEntryDate={firstEntryDate} windowDays={CHART_WINDOW_DAYS} asOfDate={today} />
+        </Card>
+      )}
+
+      <Button label="Log today" onPress={() => router.push('/log')} />
+
+      {/* Review is intentionally not a tab: the native tab bar caps at 5 on Android and
+          the five existing tabs are the daily-use surfaces. This is a weekly stop. */}
+      <Pressable
+        onPress={() => router.push('/review')}
+        style={({ pressed }) => [styles.reviewLink, pressed && styles.pressed]}
+        accessibilityRole="button">
+        <ThemedText type="defaultBold" themeColor="accent">
+          Weekly review ›
+        </ThemedText>
+      </Pressable>
+    </Screen>
   );
 }
 
-function StatTile({ label, value }: { label: string; value: string }) {
+const EMPTY = '—';
+
+function StatTile({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
     <Card style={styles.statTile}>
-      <ThemedText type="smallBold">{value}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
+      <ThemedView style={styles.statValueRow}>
+        <ThemedText type="subtitle">{value}</ThemedText>
+        {/* Suppressed while empty: "— lb" reads like a broken value, where a bare dash
+            reads as "nothing logged yet", which is what it means. */}
+        {unit && value !== EMPTY ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {unit}
+          </ThemedText>
+        ) : null}
+      </ThemedView>
+      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
         {label}
       </ThemedText>
     </Card>
@@ -129,30 +134,11 @@ function StatTile({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  scroll: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.four,
-    paddingBottom: BottomTabInset + Spacing.four,
-    gap: Spacing.three,
-  },
-  eyebrow: {
-    letterSpacing: 1,
-  },
-  bigNumber: {
-    fontSize: 64,
-    lineHeight: 68,
-  },
-  emptyState: {
-    padding: Spacing.four,
+  hero: { gap: Spacing.one },
+  metricRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: Spacing.two,
   },
   statsRow: {
     flexDirection: 'row',
@@ -160,16 +146,20 @@ const styles = StyleSheet.create({
   },
   statTile: {
     flex: 1,
+    minWidth: 0,
     gap: Spacing.half,
   },
-  chartCard: {
-    gap: Spacing.two,
+  statValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: Spacing.half,
+    backgroundColor: 'transparent',
   },
-  chartLabel: {
-    letterSpacing: 1,
-  },
+  chartCard: { gap: Spacing.two },
   reviewLink: {
     alignItems: 'center',
-    paddingVertical: Spacing.two,
+    minHeight: 44,
+    justifyContent: 'center',
   },
+  pressed: { opacity: 0.7 },
 });

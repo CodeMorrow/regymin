@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { DateStepper } from '@/components/date-stepper';
+import { Field } from '@/components/field';
+import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { getDailyEntry, serializeWrite, upsertDailyEntry } from '@/db/queries';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import type { DailyEntry } from '@/db/schema';
@@ -32,7 +33,7 @@ const FIELDS: { key: FieldKey; label: string; unit: string; keyboard: 'decimal-p
   { key: 'protein', label: 'Protein', unit: 'g', keyboard: 'number-pad' },
   { key: 'water', label: 'Water', unit: 'oz', keyboard: 'number-pad' },
   { key: 'sleepHours', label: 'Sleep', unit: 'hrs', keyboard: 'decimal-pad' },
-  { key: 'steps', label: 'Steps', unit: 'steps', keyboard: 'number-pad' },
+  { key: 'steps', label: 'Steps', unit: '', keyboard: 'number-pad' },
 ];
 
 const emptyValues: Record<FieldKey, string> = {
@@ -140,118 +141,96 @@ export default function LogScreen() {
   };
 
   return (
-    <ThemedView style={styles.container}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <SafeAreaView style={styles.safeArea}>
-          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-            <DateStepper date={date} onChange={setDate} disabled={isSaving || isLoading} />
+    <Screen
+      avoidKeyboard
+      header={<DateStepper date={date} onChange={setDate} disabled={isSaving || isLoading} />}
+      footer={
+        <Button
+          label={isSaving ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
+          onPress={handleSave}
+          disabled={isSaving || isLoading}
+        />
+      }>
+      <Card style={styles.groupCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          WORKOUT
+        </ThemedText>
+        <SegmentedControl
+          options={workoutOptions}
+          value={workoutType}
+          onChange={setWorkoutType}
+          wrap
+          disabled={isSaving || isLoading}
+        />
+      </Card>
 
-            <Card style={styles.workoutCard}>
-              <ThemedText type="small" themeColor="textSecondary">
-                WORKOUT
-              </ThemedText>
-              <SegmentedControl
-                options={workoutOptions}
-                value={workoutType}
-                onChange={setWorkoutType}
-                wrap
-                disabled={isSaving || isLoading}
-              />
-            </Card>
-
-            <ThemedView style={styles.fieldGrid}>
-              {FIELDS.map((f) => (
-                <Card key={f.key} style={styles.fieldTile}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {f.label} ({f.unit})
-                  </ThemedText>
-                  <ThemedTextInput
-                    value={values[f.key]}
-                    onChangeText={(text) => setValues((prev) => ({ ...prev, [f.key]: text }))}
-                    keyboardType={f.keyboard}
-                    style={styles.fieldInput}
-                    placeholder="—"
-                    editable={!isLoading}
-                  />
-                </Card>
-              ))}
-            </ThemedView>
-
-            <Card style={styles.workoutCard}>
-              <ThemedText type="small" themeColor="textSecondary">
-                ENERGY (1 = drained, 5 = great)
-              </ThemedText>
-              <SegmentedControl
-                options={ENERGY_RATING_OPTIONS}
-                value={energy}
-                // Re-tapping the selected rating clears it back to unrated -- without this
-                // there's no way to undo a mis-tap on a field that's legitimately optional.
-                onChange={(v) => setEnergy((prev) => (prev === v ? '' : v))}
-                disabled={isSaving || isLoading}
-              />
-            </Card>
-
-            <Card style={styles.notesCard}>
-              <ThemedText type="small" themeColor="textSecondary">
-                NOTES
-              </ThemedText>
-              <ThemedTextInput
-                value={notes}
-                onChangeText={setNotes}
-                multiline
-                style={styles.notesInput}
-                editable={!isLoading}
-              />
-            </Card>
-
-            <Button
-              label={isSaving ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
-              onPress={handleSave}
-              disabled={isSaving || isLoading}
+      <ThemedView style={styles.fieldGrid}>
+        {FIELDS.map((f) => (
+          <ThemedView key={f.key} style={styles.fieldCell}>
+            <Field
+              label={f.label}
+              unit={f.unit}
+              value={values[f.key]}
+              onChangeText={(text) => setValues((prev) => ({ ...prev, [f.key]: text }))}
+              keyboardType={f.keyboard}
+              editable={!isLoading}
             />
-          </ScrollView>
-        </SafeAreaView>
-      </KeyboardAvoidingView>
-    </ThemedView>
+          </ThemedView>
+        ))}
+      </ThemedView>
+
+      <Card style={styles.groupCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          ENERGY
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          1 = drained · 5 = great
+        </ThemedText>
+        <SegmentedControl
+          options={ENERGY_RATING_OPTIONS}
+          value={energy}
+          // Re-tapping the selected rating clears it back to unrated -- without this
+          // there's no way to undo a mis-tap on a field that's legitimately optional.
+          onChange={(v) => setEnergy((prev) => (prev === v ? '' : v))}
+          disabled={isSaving || isLoading}
+        />
+      </Card>
+
+      <Card style={styles.groupCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          NOTES
+        </ThemedText>
+        <ThemedTextInput
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          style={styles.notesInput}
+          placeholder="Anything worth remembering about today"
+          editable={!isLoading}
+        />
+      </Card>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  flex: { flex: 1 },
-  safeArea: { flex: 1, alignItems: 'center' },
-  scroll: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.four,
-    paddingBottom: BottomTabInset + Spacing.four,
-    gap: Spacing.three,
-  },
-  workoutCard: {
-    gap: Spacing.two,
-  },
+  groupCard: { gap: Spacing.two },
   fieldGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.two,
   },
-  fieldTile: {
-    flexBasis: '47%',
+  // Two per row on a phone. minWidth:0 is what stops a long value from widening the cell
+  // and pushing the row past the screen edge.
+  fieldCell: {
+    flexBasis: '48%',
     flexGrow: 1,
-    gap: Spacing.one,
-  },
-  fieldInput: {
-    fontSize: 24,
-    fontWeight: '600',
-    paddingVertical: Spacing.one,
-  },
-  notesCard: {
-    gap: Spacing.one,
+    minWidth: 0,
   },
   notesInput: {
     fontSize: 16,
-    minHeight: 60,
+    lineHeight: 22,
+    minHeight: 80,
     textAlignVertical: 'top',
   },
 });

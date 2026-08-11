@@ -8,13 +8,22 @@ interface ButtonProps {
   label: string;
   onPress: () => void;
   disabled?: boolean;
+  /** Quieter styling for a secondary action next to a primary one. */
+  variant?: 'primary' | 'secondary';
 }
 
-export function Button({ label, onPress, disabled }: ButtonProps) {
+export function Button({ label, onPress, disabled, variant = 'primary' }: ButtonProps) {
   return (
-    <Pressable onPress={onPress} disabled={disabled} style={disabled ? styles.disabled : undefined}>
-      <ThemedView type="accent" style={styles.button}>
-        <ThemedText type="subtitle" themeColor="accentText">
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      // Pressed feedback matters more on touch than hover ever did on desktop: it is the
+      // only confirmation the tap registered before the async work finishes.
+      style={({ pressed }) => [disabled && styles.disabled, pressed && styles.pressed]}>
+      <ThemedView
+        type={variant === 'primary' ? 'accent' : 'backgroundElement'}
+        style={styles.button}>
+        <ThemedText type="defaultBold" themeColor={variant === 'primary' ? 'accentText' : 'text'}>
           {label}
         </ThemedText>
       </ThemedView>
@@ -24,12 +33,17 @@ export function Button({ label, onPress, disabled }: ButtonProps) {
 
 const styles = StyleSheet.create({
   button: {
-    padding: Spacing.four,
+    // 52 clears Apple's 44pt minimum with room for a primary action to feel primary.
+    minHeight: 52,
+    paddingHorizontal: Spacing.four,
     borderRadius: Spacing.three,
     alignItems: 'center',
-    marginTop: Spacing.two,
+    justifyContent: 'center',
   },
   disabled: {
-    opacity: 0.5,
+    opacity: 0.4,
+  },
+  pressed: {
+    opacity: 0.75,
   },
 });

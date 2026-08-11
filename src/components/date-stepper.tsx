@@ -3,7 +3,6 @@ import { Pressable, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
 import { toDateKey } from '@/lib/calculations';
 
 interface DateStepperProps {
@@ -19,16 +18,32 @@ export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
     onChange(toDateKey(addDays(parseISO(date), deltaDays)));
   };
 
+  const nextDisabled = isToday || disabled;
+
   return (
     <ThemedView style={styles.row}>
-      <Pressable onPress={() => shift(-1)} hitSlop={12} disabled={disabled}>
-        <ThemedText type="subtitle" themeColor={disabled ? 'backgroundSelected' : 'text'}>
+      <Pressable
+        onPress={() => shift(-1)}
+        disabled={disabled}
+        style={({ pressed }) => [styles.arrow, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel="Previous day">
+        <ThemedText style={[styles.chevron, disabled && styles.chevronDisabled]} themeColor="text">
           ‹
         </ThemedText>
       </Pressable>
-      <ThemedText type="smallBold">{isToday ? 'Today' : date}</ThemedText>
-      <Pressable onPress={() => shift(1)} hitSlop={12} disabled={isToday || disabled}>
-        <ThemedText type="subtitle" themeColor={isToday || disabled ? 'backgroundSelected' : 'text'}>
+
+      <ThemedText type="defaultBold" style={styles.label} numberOfLines={1}>
+        {isToday ? 'Today' : formatLabel(date)}
+      </ThemedText>
+
+      <Pressable
+        onPress={() => shift(1)}
+        disabled={nextDisabled}
+        style={({ pressed }) => [styles.arrow, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel="Next day">
+        <ThemedText style={[styles.chevron, nextDisabled && styles.chevronDisabled]} themeColor="text">
           ›
         </ThemedText>
       </Pressable>
@@ -36,11 +51,31 @@ export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
   );
 }
 
+/** "Mon, Aug 3" reads faster than a bare ISO date when stepping through days. */
+function formatLabel(date: string): string {
+  return parseISO(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.four,
+    justifyContent: 'space-between',
+    backgroundColor: 'transparent',
   },
+  // Square 44pt targets at the row's outer edges: reachable one-handed, and far enough
+  // apart that stepping days is hard to mis-tap.
+  arrow: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chevron: { fontSize: 28, lineHeight: 34 },
+  // Dimmed rather than recoloured: the old disabled colour was the element background,
+  // which made the arrow vanish entirely and left the row looking broken rather than
+  // deliberately unavailable (you can't step past today).
+  chevronDisabled: { opacity: 0.25 },
+  label: { flex: 1, textAlign: 'center' },
+  pressed: { opacity: 0.6 },
 });

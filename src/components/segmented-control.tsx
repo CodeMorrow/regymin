@@ -21,21 +21,29 @@ interface SegmentedControlProps<T extends string> {
 export function SegmentedControl<T extends string>({ options, value, onChange, wrap, disabled, bold }: SegmentedControlProps<T>) {
   return (
     <ThemedView style={[styles.row, wrap && styles.rowWrap]}>
-      {options.map((option) => (
-        <Pressable
-          key={option}
-          style={wrap ? undefined : styles.segmentPressable}
-          onPress={() => onChange(option)}
-          disabled={disabled}>
-          <ThemedView
-            type={value === option ? 'backgroundSelected' : 'backgroundElement'}
-            style={[styles.segment, wrap && styles.chip, disabled && styles.disabled]}>
-            <ThemedText type={bold ? 'smallBold' : 'small'} themeColor={value === option ? 'text' : 'textSecondary'}>
-              {option}
-            </ThemedText>
-          </ThemedView>
-        </Pressable>
-      ))}
+      {options.map((option) => {
+        const selected = value === option;
+        return (
+          <Pressable
+            key={option}
+            style={({ pressed }) => [wrap ? styles.chipPressable : styles.segmentPressable, pressed && styles.pressed]}
+            onPress={() => onChange(option)}
+            disabled={disabled}
+            accessibilityRole="button"
+            accessibilityState={{ selected, disabled: !!disabled }}>
+            <ThemedView
+              type={selected ? 'accent' : 'backgroundElement'}
+              style={[styles.segment, wrap && styles.chip, disabled && styles.disabled]}>
+              <ThemedText
+                type={bold || selected ? 'smallBold' : 'small'}
+                themeColor={selected ? 'accentText' : 'textSecondary'}
+                numberOfLines={1}>
+                {option}
+              </ThemedText>
+            </ThemedView>
+          </Pressable>
+        );
+      })}
     </ThemedView>
   );
 }
@@ -43,22 +51,33 @@ export function SegmentedControl<T extends string>({ options, value, onChange, w
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    gap: Spacing.two,
+    gap: Spacing.one,
+    backgroundColor: 'transparent',
   },
   rowWrap: {
     flexWrap: 'wrap',
+    gap: Spacing.two,
   },
-  segmentPressable: { flex: 1 },
+  // minWidth:0 lets a flexed segment shrink below its text width instead of forcing the
+  // row wider than the screen -- the label truncates via numberOfLines rather than
+  // pushing the whole layout off the edge.
+  segmentPressable: { flex: 1, minWidth: 0 },
+  chipPressable: { flexShrink: 1 },
   segment: {
-    paddingVertical: Spacing.two,
+    minHeight: 44, // Apple HIG minimum touch target
+    paddingHorizontal: Spacing.two,
     borderRadius: Spacing.three,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   chip: {
     paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.four,
+    borderRadius: Spacing.five,
   },
   disabled: {
-    opacity: 0.5,
+    opacity: 0.4,
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });

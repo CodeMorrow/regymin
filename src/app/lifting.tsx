@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { DateStepper } from '@/components/date-stepper';
+import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { DAY_TYPES, EXERCISES_BY_DAY } from '@/constants/exercises';
 import { deleteLiftEntry, listLiftEntriesForDate, serializeWrite, upsertLiftEntry } from '@/db/queries';
 import type { DayType } from '@/db/schema';
@@ -100,97 +100,97 @@ export default function LiftingScreen() {
   };
 
   return (
-    <ThemedView style={styles.container}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <SafeAreaView style={styles.safeArea}>
-          <ThemedView style={styles.header}>
-            <SegmentedControl options={DAY_TYPES} value={dayType} onChange={setDayType} disabled={isSaving} />
-            <DateStepper date={date} onChange={setDate} disabled={isSaving} />
+    <Screen
+      avoidKeyboard
+      header={
+        <ThemedView style={styles.header}>
+          <SegmentedControl options={DAY_TYPES} value={dayType} onChange={setDayType} disabled={isSaving} />
+          <DateStepper date={date} onChange={setDate} disabled={isSaving} />
+        </ThemedView>
+      }
+      footer={
+        <Button
+          label={isSaving ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
+          onPress={handleSave}
+          disabled={isSaving || isLoading}
+        />
+      }>
+      {EXERCISES_BY_DAY[dayType].map((ex) => (
+        <Card key={ex.name} style={styles.exerciseCard}>
+          <ThemedView style={styles.exerciseHeading}>
+            <ThemedText type="defaultBold" style={styles.exerciseName}>
+              {ex.name}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {ex.targetSets} × {ex.targetReps}
+            </ThemedText>
           </ThemedView>
 
-          <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-            {EXERCISES_BY_DAY[dayType].map((ex) => (
-              <Card key={ex.name} style={styles.exerciseCard}>
-                <ThemedText type="smallBold">{ex.name}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Target: {ex.targetSets}x{ex.targetReps}
-                </ThemedText>
-                <ThemedView style={styles.exerciseInputsRow}>
-                  <ThemedView style={styles.exerciseInputCol}>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      Weight (lb)
-                    </ThemedText>
-                    <ThemedTextInput
-                      value={inputs[ex.name]?.weight ?? ''}
-                      onChangeText={(text) =>
-                        setInputs((prev) => ({ ...prev, [ex.name]: { ...prev[ex.name], weight: text } }))
-                      }
-                      keyboardType="decimal-pad"
-                      style={styles.input}
-                      placeholder="—"
-                      editable={!isLoading}
-                    />
-                  </ThemedView>
-                  <ThemedView style={styles.exerciseInputCol}>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      Reps (e.g. 8,8,7,6)
-                    </ThemedText>
-                    <ThemedTextInput
-                      value={inputs[ex.name]?.reps ?? ''}
-                      onChangeText={(text) =>
-                        setInputs((prev) => ({ ...prev, [ex.name]: { ...prev[ex.name], reps: text } }))
-                      }
-                      style={styles.input}
-                      placeholder="—"
-                      editable={!isLoading}
-                    />
-                  </ThemedView>
-                </ThemedView>
-              </Card>
-            ))}
-
-            <Button
-              label={isSaving ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
-              onPress={handleSave}
-              disabled={isSaving || isLoading}
-            />
-          </ScrollView>
-        </SafeAreaView>
-      </KeyboardAvoidingView>
-    </ThemedView>
+          <ThemedView style={styles.inputsRow}>
+            <ThemedView style={styles.weightCol}>
+              <ThemedText type="sectionTitle" themeColor="textSecondary">
+                LB
+              </ThemedText>
+              <ThemedTextInput
+                value={inputs[ex.name]?.weight ?? ''}
+                onChangeText={(text) =>
+                  setInputs((prev) => ({ ...prev, [ex.name]: { ...prev[ex.name], weight: text } }))
+                }
+                keyboardType="decimal-pad"
+                inputMode="decimal"
+                style={styles.input}
+                placeholder="—"
+                editable={!isLoading}
+              />
+            </ThemedView>
+            <ThemedView style={styles.repsCol}>
+              <ThemedText type="sectionTitle" themeColor="textSecondary">
+                REPS
+              </ThemedText>
+              <ThemedTextInput
+                value={inputs[ex.name]?.reps ?? ''}
+                onChangeText={(text) => setInputs((prev) => ({ ...prev, [ex.name]: { ...prev[ex.name], reps: text } }))}
+                style={styles.input}
+                placeholder="8,8,7,6"
+                editable={!isLoading}
+              />
+            </ThemedView>
+          </ThemedView>
+        </Card>
+      ))}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  flex: { flex: 1 },
-  safeArea: { flex: 1, alignItems: 'center', width: '100%' },
-  header: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.three,
-    gap: Spacing.two,
-  },
-  scroll: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    paddingHorizontal: Spacing.four,
-    paddingBottom: BottomTabInset + Spacing.four,
-    gap: Spacing.two,
-  },
+  header: { gap: Spacing.two },
   exerciseCard: {
-    gap: Spacing.one,
+    gap: Spacing.two,
   },
-  exerciseInputsRow: {
+  exerciseHeading: {
     flexDirection: 'row',
-    gap: Spacing.three,
-    marginTop: Spacing.one,
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
   },
-  exerciseInputCol: { flex: 1, gap: Spacing.half },
+  // Shrinkable so a long exercise name wraps instead of shoving the target off the row.
+  exerciseName: { flexShrink: 1 },
+  inputsRow: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  // Weight is a short number, reps is a comma list -- splitting the row 1:2 instead of
+  // 1:1 is what stops the old "Reps (e.g. 8,8,7,6)" label from wrapping onto three lines.
+  weightCol: { flex: 1, minWidth: 0, gap: Spacing.half, backgroundColor: 'transparent' },
+  repsCol: { flex: 2, minWidth: 0, gap: Spacing.half, backgroundColor: 'transparent' },
   input: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    minHeight: 44,
     paddingVertical: Spacing.one,
   },
 });

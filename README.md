@@ -1,6 +1,8 @@
 # Regymin
 
-A personal, continuous health tracker: weight (with a 7-day rolling average, not daily noise), BMI, calories, protein, water, sleep, and a 4-day upper/lower lifting split. Single user, fully local — no backend, no login, no cloud sync.
+A personal, continuous health tracker: weight (with a 7-day rolling average, not daily noise), BMI, calories, protein, water, sleep, energy, and a 4-day upper/lower lifting split. Single user, fully local — no backend, no login, no cloud sync.
+
+Calorie and protein targets are **derived from your current weight**, not stored, so they recalculate on their own as the trend moves. A weekly review reads the last completed week and suggests calorie adjustments for you to approve — it never changes anything by itself.
 
 ## Stack
 
@@ -18,23 +20,55 @@ npx expo start
 
 Scan the QR code with Expo Go on your phone, or press `i` / `a` for the iOS/Android simulator.
 
+## Tests
+
+```bash
+npm test          # once
+npm run test:watch
+```
+
+Covers the domain rules in `src/lib/calculations.ts` and the SQLite migrations. Migration tests run the real `migrateDbIfNeeded` against an in-memory `node:sqlite` database (built into Node 22+, so no extra dependency), including upgrades from every prior schema version.
+
+The `seedV1Schema`/`seedV2Schema` helpers in `src/db/__tests__/test-db.ts` are historical records of shipped schemas. Do not "tidy" them toward the current schema — that leaves the upgrade path untested while still passing.
+
+## Installing on a device
+
+`eas.json` has a `preview` profile for ad hoc internal distribution:
+
+```bash
+npx eas init
+npx eas device:create   # register the device BEFORE building
+npx eas build -p ios --profile preview
+```
+
+iOS ad hoc needs a paid Apple Developer account. The provisioning profile bakes in the device allow-list at build time, so a device registered afterwards cannot install that build.
+
 ## Project structure
 
 ```text
 src/
   app/            # Expo Router screens (file-based routing)
-  components/     # Shared UI (ThemedText, ThemedView, WeightChart, tab bar)
+  components/     # Shared UI (Screen, Card, Field, ThemedText, WeightChart, tab bar)
   constants/      # Theme (colors/spacing) and fixed exercise reference lists
   db/             # SQLite schema + queries
   hooks/          # useTheme, useColorScheme
-  lib/            # Core calculations (rolling average, BMI, weekly summaries)
+  lib/            # Core calculations (rolling average, BMI, targets, weekly summaries)
 ```
+
+Every screen sits on `components/screen.tsx`. Use it rather than hand-rolling a
+`SafeAreaView` + `ScrollView`: a parent with `alignItems: 'center'` makes a child ScrollView
+size to its content instead of the viewport, and `width: '100%'` on the content container
+then resolves against that, silently pushing the layout off the screen edge. `Screen` solves
+that once — the scroller always stretches, and the max-width cap lives on an inner column.
 
 ## Data model
 
-- `daily_entries` — one row per date: weight, calories, protein, water, sleep, steps, workout type, notes
+- `daily_entries` — one row per date: weight, calories, protein, water, sleep, steps, energy rating, workout type, notes
 - `lift_entries` — one row per date + exercise: weight, reps
-- `settings` — goal weight, optional starting weight, height (for BMI), calorie/protein targets
+- `settings` — goal weight, optional starting weight, height, age, daily calorie deficit
+
+Calorie/protein targets are deliberately **not** stored. They are computed from current
+weight by `calculateTargets`; the deficit is the single user-controlled calorie lever.
 
 ## Notes
 

@@ -1,15 +1,15 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, Pressable, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { Field } from '@/components/field';
+import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { getFirstEntryDate, getSettings, listDailyEntries, resetAllData, serializeWrite, updateSettings } from '@/db/queries';
 import type { DailyEntry, Settings } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
@@ -33,7 +33,7 @@ const FIELDS: { key: FieldKey; label: string; hint: string }[] = [
   {
     key: 'deficitTarget',
     label: 'Daily calorie deficit',
-    hint: `Default ${DEFAULT_DEFICIT_CALORIES} — roughly 1 lb/week. This is the calorie knob; targets below follow from it.`,
+    hint: `Default ${DEFAULT_DEFICIT_CALORIES} — roughly 1 lb/week. This is the calorie knob; your targets above follow from it.`,
   },
 ];
 
@@ -163,87 +163,78 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <ThemedText type="title" style={styles.title}>
-            Settings
+    <Screen avoidKeyboard>
+      <ThemedText type="title">Settings</ThemedText>
+
+      <Card style={styles.targetsCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          YOUR TARGETS
+        </ThemedText>
+        {targets == null ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Set your height and age below, and log a weight, to see your daily targets.
           </ThemedText>
-
-          {FIELDS.map((f) => (
-            <Card key={f.key} style={styles.fieldCard}>
-              <ThemedText type="small" themeColor="textSecondary">
-                {f.label.toUpperCase()}
-              </ThemedText>
-              <ThemedTextInput
-                value={values[f.key]}
-                onChangeText={(text) => setValues((prev) => ({ ...prev, [f.key]: text }))}
-                keyboardType="decimal-pad"
-                style={styles.input}
-                placeholder="—"
-                editable={!isBusy && !isLoading}
-              />
-              {f.hint ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {f.hint}
-                </ThemedText>
-              ) : null}
-            </Card>
-          ))}
-
-          <Button
-            label={isBusy ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
-            onPress={handleSave}
-            disabled={isBusy || isLoading}
-          />
-
-          <Card style={styles.targetsCard}>
+        ) : (
+          <>
+            <ThemedView style={styles.targetsRow}>
+              <TargetStat label="Cal" value={`${targets.calorieTarget}`} />
+              <TargetStat label="Protein" value={`${targets.proteinTarget}g`} />
+              <TargetStat label="Fat" value={`${targets.fatTarget}g`} />
+              <TargetStat label="Carbs" value={`${targets.carbTarget}g`} />
+            </ThemedView>
             <ThemedText type="small" themeColor="textSecondary">
-              YOUR TARGETS
+              Maintenance ~{targets.tdee} cal/day at {currentWeight?.toFixed(1)} lb, minus your{' '}
+              {settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} cal deficit. These recalculate on their own as your
+              7-day average weight changes — there is nothing to update by hand.
             </ThemedText>
-            {targets == null ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                Set your height and age above, and log a weight, to see your daily targets.
+            {targets.isBelowFloor && (
+              <ThemedText type="smallBold">
+                ⚠ Under {CALORIE_FLOOR} cal/day, which the plan avoids — it risks muscle loss and rebound. Consider a
+                smaller deficit.
               </ThemedText>
-            ) : (
-              <>
-                <ThemedView style={styles.targetsRow}>
-                  <TargetStat label="Calories" value={`${targets.calorieTarget}`} />
-                  <TargetStat label="Protein" value={`${targets.proteinTarget}g`} />
-                  <TargetStat label="Fat" value={`${targets.fatTarget}g`} />
-                  <TargetStat label="Carbs" value={`${targets.carbTarget}g`} />
-                </ThemedView>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Maintenance ~{targets.tdee} cal/day at {currentWeight?.toFixed(1)} lb, minus your{' '}
-                  {settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} cal deficit. These recalculate on their own as
-                  your 7-day average weight changes — there is nothing to update by hand.
-                </ThemedText>
-                {targets.isBelowFloor && (
-                  <ThemedText type="smallBold">
-                    ⚠ This is under {CALORIE_FLOOR} cal/day, which the plan avoids — it risks muscle loss and
-                    rebound. Consider a smaller deficit.
-                  </ThemedText>
-                )}
-              </>
             )}
-          </Card>
+          </>
+        )}
+      </Card>
 
-          <Pressable onPress={handleReset} disabled={isBusy || isLoading} style={styles.resetPressable}>
-            <ThemedText themeColor="text" type="smallBold">
-              Reset all data
-            </ThemedText>
-          </Pressable>
-        </ScrollView>
-      </SafeAreaView>
-    </ThemedView>
+      {FIELDS.map((f) => (
+        <Field
+          key={f.key}
+          label={f.label}
+          hint={f.hint || undefined}
+          value={values[f.key]}
+          onChangeText={(text) => setValues((prev) => ({ ...prev, [f.key]: text }))}
+          keyboardType="decimal-pad"
+          editable={!isBusy && !isLoading}
+        />
+      ))}
+
+      <Button
+        label={isBusy ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
+        onPress={handleSave}
+        disabled={isBusy || isLoading}
+      />
+
+      <Pressable
+        onPress={handleReset}
+        disabled={isBusy || isLoading}
+        style={({ pressed }) => [styles.resetPressable, pressed && styles.pressed]}
+        accessibilityRole="button">
+        <ThemedText themeColor="danger" type="defaultBold">
+          Reset all data
+        </ThemedText>
+      </Pressable>
+    </Screen>
   );
 }
 
 function TargetStat({ label, value }: { label: string; value: string }) {
   return (
     <ThemedView style={styles.targetStat}>
-      <ThemedText type="smallBold">{value}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
+      <ThemedText type="defaultBold" numberOfLines={1}>
+        {value}
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
         {label}
       </ThemedText>
     </ThemedView>
@@ -251,42 +242,24 @@ function TargetStat({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: { flex: 1, alignItems: 'center', width: '100%' },
-  scroll: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.four,
-    paddingBottom: BottomTabInset + Spacing.four,
-    gap: Spacing.three,
-  },
-  title: { fontSize: 32, lineHeight: 36 },
-  fieldCard: {
-    gap: Spacing.one,
-  },
-  input: {
-    fontSize: 20,
-    fontWeight: '600',
-    paddingVertical: Spacing.one,
-  },
   resetPressable: {
     alignItems: 'center',
-    paddingVertical: Spacing.three,
+    justifyContent: 'center',
+    minHeight: 44,
   },
-  targetsCard: {
-    gap: Spacing.two,
-    marginTop: Spacing.two,
-  },
+  pressed: { opacity: 0.7 },
+  targetsCard: { gap: Spacing.two },
   targetsRow: {
     flexDirection: 'row',
     gap: Spacing.two,
     backgroundColor: 'transparent',
   },
   // Transparent so the Card surface shows through -- ThemedView paints an opaque
-  // background by default, which would tile over the card it sits on.
+  // background by default, which would tile over the card it sits on. minWidth:0 lets a
+  // four-across row shrink on a narrow phone instead of overflowing.
   targetStat: {
     flex: 1,
+    minWidth: 0,
     gap: Spacing.half,
     backgroundColor: 'transparent',
   },

@@ -1,14 +1,14 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { getFirstEntryDate, getSettings, listDailyEntries } from '@/db/queries';
 import type { DailyEntry, Settings } from '@/db/schema';
 import {
@@ -91,105 +91,101 @@ export default function ReviewScreen() {
   const goBack = () => (router.canGoBack() ? router.back() : router.push('/'));
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-          <Pressable onPress={goBack} hitSlop={Spacing.two}>
-            <ThemedText type="small" themeColor="accent">
-              ‹ Dashboard
+    <Screen>
+      <Pressable
+        onPress={goBack}
+        hitSlop={12}
+        style={({ pressed }) => [styles.backLink, pressed && styles.pressed]}
+        accessibilityRole="button">
+        <ThemedText type="defaultBold" themeColor="accent">
+          ‹ Dashboard
+        </ThemedText>
+      </Pressable>
+
+      <ThemedText type="title">Weekly review</ThemedText>
+
+      {review == null ? (
+        <Card>
+          <ThemedText themeColor="textSecondary">
+            Your review appears once a full Monday-Sunday week has finished. The week in progress is left out on
+            purpose — a partial week reads as a swing that isn&apos;t real.
+          </ThemedText>
+        </Card>
+      ) : (
+        <>
+          <ThemedText type="sectionTitle" themeColor="textSecondary">
+            WEEK OF {review.week.weekStart}
+          </ThemedText>
+
+          <Card style={styles.statCard}>
+            <ThemedView style={styles.statGrid}>
+              <Stat
+                label="Avg weight"
+                value={review.week.avgWeight != null ? `${review.week.avgWeight.toFixed(1)}` : '—'}
+              />
+              <Stat
+                label="vs prior"
+                value={
+                  review.week.changeFromPriorWeek != null
+                    ? `${review.week.changeFromPriorWeek > 0 ? '+' : ''}${review.week.changeFromPriorWeek.toFixed(1)}`
+                    : '—'
+                }
+              />
+              <Stat label="Protein" value={review.adherence != null ? `${review.adherence}%` : '—'} />
+              <Stat label="Workouts" value={`${review.workouts.logged}/${review.workouts.planned}`} />
+              <Stat
+                label="Sleep"
+                value={review.week.avgSleepHours != null ? `${review.week.avgSleepHours.toFixed(1)}h` : '—'}
+              />
+              <Stat
+                label="Energy"
+                value={review.week.avgEnergy != null ? `${review.week.avgEnergy.toFixed(1)}/5` : '—'}
+              />
+            </ThemedView>
+          </Card>
+
+          <Card style={styles.suggestionCard}>
+            <ThemedText type="sectionTitle" themeColor="textSecondary">
+              SUGGESTION
             </ThemedText>
-          </Pressable>
+            <ThemedText type="subtitle">{review.suggestion.headline}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {review.suggestion.rationale}
+            </ThemedText>
 
-          <ThemedText type="subtitle">Weekly Review</ThemedText>
-
-          {review == null ? (
-            <Card style={styles.emptyState}>
-              <ThemedText themeColor="textSecondary">
-                Your review appears once a full Monday-Sunday week has finished. The week in progress is left
-                out on purpose — a partial week reads as a swing that isn&apos;t real.
-              </ThemedText>
-            </Card>
-          ) : (
-            <>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.eyebrow}>
-                WEEK OF {review.week.weekStart}
-              </ThemedText>
-
-              <Card style={styles.statCard}>
-                <ThemedView style={styles.statsRow}>
-                  <Stat
-                    label="Avg weight"
-                    value={review.week.avgWeight != null ? `${review.week.avgWeight.toFixed(1)} lb` : '—'}
-                  />
-                  <Stat
-                    label="vs prior week"
-                    value={
-                      review.week.changeFromPriorWeek != null
-                        ? `${review.week.changeFromPriorWeek > 0 ? '+' : ''}${review.week.changeFromPriorWeek.toFixed(1)} lb`
-                        : '—'
-                    }
-                  />
-                </ThemedView>
-                <ThemedView style={styles.statsRow}>
-                  <Stat label="Protein adherence" value={review.adherence != null ? `${review.adherence}%` : '—'} />
-                  <Stat label="Workouts" value={`${review.workouts.logged}/${review.workouts.planned}`} />
-                </ThemedView>
-                <ThemedView style={styles.statsRow}>
-                  <Stat
-                    label="Avg sleep"
-                    value={review.week.avgSleepHours != null ? `${review.week.avgSleepHours.toFixed(1)}h` : '—'}
-                  />
-                  <Stat
-                    label="Avg energy"
-                    value={review.week.avgEnergy != null ? `${review.week.avgEnergy.toFixed(1)}/5` : '—'}
-                  />
-                </ThemedView>
-              </Card>
-
-              <Card style={styles.suggestionCard}>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.eyebrow}>
-                  SUGGESTION
-                </ThemedText>
-                <ThemedText type="smallBold">{review.suggestion.headline}</ThemedText>
-                <ThemedText themeColor="textSecondary" style={styles.rationale}>
-                  {review.suggestion.rationale}
-                </ThemedText>
-
-                {review.suggestion.deltaRange && (
-                  <ThemedText type="small">
-                    {formatTargetChange(
-                      review.currentTargets?.calorieTarget ?? null,
-                      settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES,
-                      review.suggestion.deltaRange
-                    )}
-                  </ThemedText>
+            {review.suggestion.deltaRange && (
+              <ThemedText type="defaultBold">
+                {formatTargetChange(
+                  review.currentTargets?.calorieTarget ?? null,
+                  settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES,
+                  review.suggestion.deltaRange
                 )}
-              </Card>
+              </ThemedText>
+            )}
+          </Card>
 
-              {review.suggestion.deltaRange && (
-                <>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.footnote}>
-                    Nothing changes on its own — update your deficit in Settings if you agree with it.
-                  </ThemedText>
-                  <Button label="Adjust deficit in Settings" onPress={() => router.push('/settings')} />
-                </>
-              )}
-
-              <Card style={styles.suggestionCard}>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.eyebrow}>
-                  ASK YOURSELF
-                </ThemedText>
-                {REFLECTION_QUESTIONS.map((q) => (
-                  <ThemedText key={q} type="small" themeColor="textSecondary">
-                    · {q}
-                  </ThemedText>
-                ))}
-              </Card>
+          {review.suggestion.deltaRange && (
+            <>
+              <ThemedText type="small" themeColor="textSecondary">
+                Nothing changes on its own — update your deficit in Settings if you agree with it.
+              </ThemedText>
+              <Button label="Adjust deficit in Settings" onPress={() => router.push('/settings')} />
             </>
           )}
-        </ScrollView>
-      </SafeAreaView>
-    </ThemedView>
+
+          <Card style={styles.suggestionCard}>
+            <ThemedText type="sectionTitle" themeColor="textSecondary">
+              ASK YOURSELF
+            </ThemedText>
+            {REFLECTION_QUESTIONS.map((q) => (
+              <ThemedText key={q} type="small" themeColor="textSecondary">
+                · {q}
+              </ThemedText>
+            ))}
+          </Card>
+        </>
+      )}
+    </Screen>
   );
 }
 
@@ -216,8 +212,10 @@ function formatTargetChange(
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <ThemedView style={styles.stat}>
-      <ThemedText type="smallBold">{value}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
+      <ThemedText type="subtitle" numberOfLines={1}>
+        {value}
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
         {label}
       </ThemedText>
     </ThemedView>
@@ -225,32 +223,24 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: { flex: 1, alignItems: 'center', width: '100%' },
-  scroll: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.four,
-    paddingBottom: BottomTabInset + Spacing.four,
-    gap: Spacing.three,
-  },
-  eyebrow: { letterSpacing: 1 },
-  emptyState: { padding: Spacing.four },
-  statCard: { gap: Spacing.three },
-  statsRow: {
+  backLink: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
+  pressed: { opacity: 0.7 },
+  statCard: { gap: Spacing.two },
+  // Three across on a phone, wrapping to a second row -- fits six stats without the
+  // stacked two-per-row layout that made this card unnecessarily tall.
+  statGrid: {
     flexDirection: 'row',
-    gap: Spacing.two,
+    flexWrap: 'wrap',
+    rowGap: Spacing.three,
     backgroundColor: 'transparent',
   },
   // Transparent so the Card's surface shows through -- ThemedView paints an opaque
   // background by default, which would otherwise tile over the card it sits on.
   stat: {
-    flex: 1,
+    flexBasis: '33%',
+    minWidth: 0,
     gap: Spacing.half,
     backgroundColor: 'transparent',
   },
   suggestionCard: { gap: Spacing.two },
-  rationale: { fontSize: 14, lineHeight: 20 },
-  footnote: { marginTop: Spacing.one },
 });

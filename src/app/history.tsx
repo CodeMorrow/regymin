@@ -2,9 +2,9 @@ import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { FlatList, Pressable, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Card } from '@/components/card';
+import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -45,86 +45,100 @@ export default function HistoryScreen() {
   );
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.header}>
-          <SegmentedControl options={MODES} value={mode} onChange={setMode} bold />
-        </ThemedView>
-
-        {mode === 'Daily' ? (
-          <FlatList
-            data={entries}
-            keyExtractor={(item) => item.date}
-            contentContainerStyle={styles.listContent}
-            ListEmptyComponent={
-              <ThemedText themeColor="textSecondary" style={styles.emptyText}>
-                No entries logged yet.
-              </ThemedText>
-            }
-            renderItem={({ item }) => (
-              <Pressable onPress={() => router.push({ pathname: '/log', params: { date: item.date } })}>
-                <Card style={styles.row}>
-                  <ThemedView style={styles.rowLeft}>
-                    <ThemedText type="smallBold">{item.date}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {item.workoutType ?? '—'}
-                    </ThemedText>
-                  </ThemedView>
-                  <ThemedText type="subtitle">{item.weight != null ? `${item.weight} lb` : '—'}</ThemedText>
-                </Card>
-              </Pressable>
-            )}
-          />
-        ) : (
-          <FlatList
-            data={weeks}
-            keyExtractor={(item) => item.weekStart}
-            contentContainerStyle={styles.listContent}
-            ListEmptyComponent={
-              <ThemedText themeColor="textSecondary" style={styles.emptyText}>
-                No entries logged yet.
-              </ThemedText>
-            }
-            renderItem={({ item }) => (
-              <Card style={styles.weekRow}>
-                <ThemedText type="smallBold">Week of {item.weekStart}</ThemedText>
-                <ThemedView style={styles.weekStatsRow}>
-                  <WeekStat label="Avg weight" value={item.avgWeight != null ? `${item.avgWeight.toFixed(1)} lb` : '—'} />
-                  <WeekStat
-                    label="Change"
-                    value={
-                      item.changeFromPriorWeek != null
-                        ? `${item.changeFromPriorWeek > 0 ? '+' : ''}${item.changeFromPriorWeek.toFixed(1)} lb`
-                        : '—'
-                    }
-                  />
+    <Screen scroll={false} header={<SegmentedControl options={MODES} value={mode} onChange={setMode} bold />}>
+      {mode === 'Daily' ? (
+        <FlatList
+          data={entries}
+          keyExtractor={(item) => item.date}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={<Empty message="Nothing logged yet. Your first entry starts the trend." />}
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => router.push({ pathname: '/log', params: { date: item.date } })}
+              style={({ pressed }) => pressed && styles.pressed}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${item.date}`}>
+              <Card style={styles.row}>
+                <ThemedView style={styles.rowLeft}>
+                  <ThemedText type="defaultBold">{formatDayLabel(item.date)}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                    {item.workoutType ?? 'No workout logged'}
+                  </ThemedText>
                 </ThemedView>
-                <ThemedView style={styles.weekStatsRow}>
-                  <WeekStat label="Avg cal" value={item.avgCalories != null ? item.avgCalories.toFixed(0) : '—'} />
-                  <WeekStat label="Avg protein" value={item.avgProtein != null ? `${item.avgProtein.toFixed(0)}g` : '—'} />
-                </ThemedView>
-                <ThemedView style={styles.weekStatsRow}>
-                  <WeekStat label="Avg water" value={item.avgWater != null ? `${item.avgWater.toFixed(0)}oz` : '—'} />
-                  <WeekStat label="Avg sleep" value={item.avgSleepHours != null ? `${item.avgSleepHours.toFixed(1)}h` : '—'} />
-                  <WeekStat label="Avg steps" value={item.avgSteps != null ? item.avgSteps.toFixed(0) : '—'} />
-                </ThemedView>
-                <ThemedView style={styles.weekStatsRow}>
-                  <WeekStat label="Avg energy" value={item.avgEnergy != null ? `${item.avgEnergy.toFixed(1)}/5` : '—'} />
+                <ThemedView style={styles.rowRight}>
+                  <ThemedText type="defaultBold" numberOfLines={1}>
+                    {item.weight != null ? `${item.weight}` : '—'}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {item.weight != null ? 'lb' : ''}
+                  </ThemedText>
                 </ThemedView>
               </Card>
-            )}
-          />
-        )}
-      </SafeAreaView>
-    </ThemedView>
+            </Pressable>
+          )}
+        />
+      ) : (
+        <FlatList
+          data={weeks}
+          keyExtractor={(item) => item.weekStart}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={<Empty message="Nothing logged yet." />}
+          renderItem={({ item }) => (
+            <Card style={styles.weekCard}>
+              <ThemedView style={styles.weekHeading}>
+                <ThemedText type="defaultBold">Week of {formatDayLabel(item.weekStart)}</ThemedText>
+                <ThemedText
+                  type="smallBold"
+                  themeColor={
+                    item.changeFromPriorWeek == null ? 'textSecondary' : item.changeFromPriorWeek > 0 ? 'danger' : 'accent'
+                  }>
+                  {item.changeFromPriorWeek != null
+                    ? `${item.changeFromPriorWeek > 0 ? '+' : ''}${item.changeFromPriorWeek.toFixed(1)} lb`
+                    : '—'}
+                </ThemedText>
+              </ThemedView>
+              <ThemedView style={styles.weekGrid}>
+                <WeekStat label="Avg weight" value={item.avgWeight != null ? `${item.avgWeight.toFixed(1)}` : '—'} />
+                <WeekStat label="Avg cal" value={item.avgCalories != null ? item.avgCalories.toFixed(0) : '—'} />
+                <WeekStat label="Protein" value={item.avgProtein != null ? `${item.avgProtein.toFixed(0)}g` : '—'} />
+                <WeekStat label="Water" value={item.avgWater != null ? `${item.avgWater.toFixed(0)}oz` : '—'} />
+                <WeekStat label="Sleep" value={item.avgSleepHours != null ? `${item.avgSleepHours.toFixed(1)}h` : '—'} />
+                <WeekStat label="Energy" value={item.avgEnergy != null ? `${item.avgEnergy.toFixed(1)}/5` : '—'} />
+              </ThemedView>
+            </Card>
+          )}
+        />
+      )}
+    </Screen>
+  );
+}
+
+/** "Mon, Aug 3" -- a bare ISO string is hard to place at a glance while scrolling. */
+function formatDayLabel(date: string): string {
+  return new Date(`${date}T00:00:00`).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function Empty({ message }: { message: string }) {
+  return (
+    <ThemedText themeColor="textSecondary" style={styles.emptyText}>
+      {message}
+    </ThemedText>
   );
 }
 
 function WeekStat({ label, value }: { label: string; value: string }) {
   return (
     <ThemedView style={styles.weekStat}>
-      <ThemedText type="small">{value}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
+      <ThemedText type="defaultBold" numberOfLines={1}>
+        {value}
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
         {label}
       </ThemedText>
     </ThemedView>
@@ -132,39 +146,51 @@ function WeekStat({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: { flex: 1, alignItems: 'center', width: '100%' },
-  header: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.three,
-    paddingBottom: Spacing.two,
-  },
   listContent: {
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
     paddingHorizontal: Spacing.four,
-    paddingBottom: BottomTabInset + Spacing.four,
+    paddingBottom: BottomTabInset + Spacing.five,
     gap: Spacing.two,
   },
   emptyText: {
     textAlign: 'center',
     paddingTop: Spacing.five,
+    paddingHorizontal: Spacing.four,
   },
+  pressed: { opacity: 0.7 },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-  },
-  rowLeft: { gap: Spacing.half },
-  weekRow: {
     gap: Spacing.two,
+    minHeight: 60,
   },
-  weekStatsRow: {
+  // Shrinkable so a long workout label truncates rather than pushing the weight off-row.
+  rowLeft: { gap: Spacing.half, flexShrink: 1, minWidth: 0, backgroundColor: 'transparent' },
+  rowRight: {
     flexDirection: 'row',
-    gap: Spacing.four,
+    alignItems: 'baseline',
+    gap: Spacing.half,
+    flexShrink: 0,
+    backgroundColor: 'transparent',
   },
-  weekStat: { gap: Spacing.half },
+  weekCard: { gap: Spacing.three },
+  weekHeading: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  // A wrapping grid instead of fixed rows: three across on a phone, and it reflows
+  // rather than overflowing when a value runs long.
+  weekGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: Spacing.three,
+    backgroundColor: 'transparent',
+  },
+  weekStat: { flexBasis: '33%', minWidth: 0, gap: Spacing.half, backgroundColor: 'transparent' },
 });
