@@ -50,6 +50,7 @@ function toCsv(headers: readonly string[], rows: readonly (string | number | nul
 export const DAILY_HEADERS = [
   'Date',
   'Weight (lb)',
+  'Waist (in)',
   'Calories',
   'Protein (g)',
   'Water (oz)',
@@ -71,6 +72,7 @@ export function buildDailyEntriesCsv(entries: readonly DailyEntry[]): string {
     .map((e) => [
       e.date,
       csvNumber(e.weight),
+      csvNumber(e.waistInches),
       csvNumber(e.calories),
       csvNumber(e.protein),
       csvNumber(e.water),
