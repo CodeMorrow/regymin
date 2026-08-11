@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, Pressable, StyleSheet } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
@@ -13,6 +13,8 @@ import { Spacing } from '@/constants/theme';
 import { getFirstEntryDate, getSettings, listDailyEntries, resetAllData, serializeWrite, updateSettings } from '@/db/queries';
 import type { DailyEntry, Settings } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
+import { useTheme } from '@/hooks/use-theme';
+import { isHealthAvailable, requestHealthAccess } from '@/lib/health-source';
 import {
   calculateTargets,
   CALORIE_FLOOR,
@@ -47,6 +49,9 @@ export default function SettingsScreen() {
     deficitTarget: '',
   });
   const [saved, setSaved] = useState(false);
+  const [healthSyncEnabled, setHealthSyncEnabled] = useState(false);
+  const theme = useTheme();
+  const healthAvailable = isHealthAvailable();
   // Persisted settings + weight history, kept alongside the text fields so the derived
   // targets below reflect what's saved rather than half-typed input.
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -79,6 +84,7 @@ export default function SettingsScreen() {
             deficitTarget: s.deficitTarget?.toString() ?? '',
           });
           setSettings(s);
+          setHealthSyncEnabled(s.healthSyncEnabled);
           setSaved(false);
         } catch (error) {
           console.error('Failed to load settings:', error);
@@ -102,6 +108,7 @@ export default function SettingsScreen() {
             heightInches: parseNumberInput(values.heightInches),
             age: parseIntInput(values.age),
             deficitTarget: parseIntInput(values.deficitTarget),
+            healthSyncEnabled,
           })
         );
         // Re-read so the derived targets below reflect what was actually persisted rather
@@ -151,6 +158,7 @@ export default function SettingsScreen() {
                 });
                 setEntries([]);
                 setFirstEntryDate(null);
+                setHealthSyncEnabled(false);
                 setSettings(await getSettings(db));
                 setSaved(false);
               },
@@ -215,6 +223,35 @@ export default function SettingsScreen() {
         disabled={isBusy || isLoading}
       />
 
+      {healthAvailable && (
+        <Card style={styles.healthCard}>
+          <ThemedView style={styles.healthRow}>
+            <ThemedText type="defaultBold">Apple Health</ThemedText>
+            <Switch
+              value={healthSyncEnabled}
+              onValueChange={async (next) => {
+                // Ask for access at the moment you turn it on, not on first launch --
+                // a permission prompt before you have any reason to trust the app is the
+                // fastest way to get permanently denied.
+                if (next) await requestHealthAccess();
+                setHealthSyncEnabled(next);
+              }}
+              disabled={isBusy || isLoading}
+              trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+            />
+          </ThemedView>
+          <ThemedText type="small" themeColor="textSecondary">
+            Fills blank fields on the Log screen from Health — weight, steps, sleep, and
+            nutrition if MyFitnessPal writes it there. Anything you type yourself always wins.
+            Remember to Save below.
+          </ThemedText>
+          <ThemedText type="small" themeColor="textMuted">
+            iOS never tells an app whether health access was granted, so if values stay blank,
+            check Settings › Privacy › Health › Regymin.
+          </ThemedText>
+        </Card>
+      )}
+
       <Pressable
         onPress={handleReset}
         disabled={isBusy || isLoading}
@@ -252,6 +289,14 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   targetsCard: { gap: Spacing.two },
+  healthCard: { gap: Spacing.two },
+  healthRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
   targetsRow: {
     flexDirection: 'row',
     gap: Spacing.two,

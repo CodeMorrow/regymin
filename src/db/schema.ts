@@ -37,12 +37,15 @@ export interface Settings {
   heightInches: number | null;
   age: number | null;
   deficitTarget: number | null; // cal/day below maintenance
+  /** Opt-in to reading Apple Health. Off until you turn it on, so the app never prompts
+   *  for health permissions on first launch. */
+  healthSyncEnabled: boolean;
 }
 
 /** Bump this and add a matching `if (version === N)` block below for every schema change.
  *  Blocks run in sequence and each one advances `version`, so a database created at any
  *  older version catches up by replaying only the migrations it hasn't seen yet. */
-const DATABASE_VERSION = 3;
+const DATABASE_VERSION = 4;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
@@ -114,6 +117,13 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     ALTER TABLE settings DROP COLUMN protein_target;
     `);
     version = 3;
+  }
+
+  if (version === 3) {
+    // Defaults to off: a health-permission prompt on first launch, before you have any
+    // reason to trust the app with it, is the fastest way to get permanently denied.
+    await db.execAsync(`ALTER TABLE settings ADD COLUMN health_sync_enabled INTEGER NOT NULL DEFAULT 0;`);
+    version = 4;
   }
 
   await db.execAsync(`PRAGMA user_version = ${version};`);

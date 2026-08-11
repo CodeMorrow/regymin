@@ -86,6 +86,19 @@ export function seedV1Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   `);
 }
 
+/** The v3 schema: v2 plus derived-target settings, minus the stored targets. */
+export function seedV3Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV2Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE settings ADD COLUMN age INTEGER;
+    ALTER TABLE settings ADD COLUMN deficit_target INTEGER;
+    UPDATE settings SET deficit_target = 500 WHERE deficit_target IS NULL;
+    ALTER TABLE settings DROP COLUMN calorie_target;
+    ALTER TABLE settings DROP COLUMN protein_target;
+    PRAGMA user_version = 3;
+  `);
+}
+
 /** The v2 schema: v1 plus the energy_rating column. */
 export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   seedV1Schema(db);

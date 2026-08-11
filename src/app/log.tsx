@@ -13,9 +13,10 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { getDailyEntry, serializeWrite, upsertDailyEntry } from '@/db/queries';
+import { getDailyEntry, getSettings, serializeWrite, upsertDailyEntry } from '@/db/queries';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import type { DailyEntry } from '@/db/schema';
+import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
 import {
   ENERGY_RATING_OPTIONS,
   getWorkoutTypeForDate,
@@ -36,6 +37,19 @@ const FIELDS: { key: FieldKey; label: string; unit: string; keyboard: 'decimal-p
   { key: 'steps', label: 'Steps', unit: '', keyboard: 'number-pad' },
 ];
 
+const FIELD_KEYS = ['weight', 'calories', 'protein', 'water', 'sleepHours', 'steps'] as const;
+
+/** FieldKey -> the DailyEntry property it maps to. Only `protein` and `water` differ in
+ *  name, but going through a map keeps the provenance check honest if that changes. */
+const STORED_KEY: Record<FieldKey, keyof DailyEntry> = {
+  weight: 'weight',
+  calories: 'calories',
+  protein: 'protein',
+  water: 'water',
+  sleepHours: 'sleepHours',
+  steps: 'steps',
+};
+
 const emptyValues: Record<FieldKey, string> = {
   weight: '',
   calories: '',
@@ -55,6 +69,8 @@ export default function LogScreen() {
   // Empty string means "not rated" -- no option is selected, and it saves as null.
   const [energy, setEnergy] = useState('');
   const [notes, setNotes] = useState('');
+  /** Fields filled from Health rather than typed, so the screen can say where they came from. */
+  const [fromHealth, setFromHealth] = useState<Set<FieldKey>>(new Set());
   const [saved, setSaved] = useState(false);
   const { isBusy: isSaving, run } = useAsyncAction();
   // Tracks whether values/workoutType/notes have caught up to the current `date`.
@@ -78,26 +94,46 @@ export default function LogScreen() {
     (async () => {
       setIsLoading(true);
       try {
-        const existing = await getDailyEntry(db, date);
+        const [existing, settings] = await Promise.all([getDailyEntry(db, date), getSettings(db)]);
         if (cancelled) return;
-        if (existing) {
-          setValues({
-            weight: existing.weight?.toString() ?? '',
-            calories: existing.calories?.toString() ?? '',
-            protein: existing.protein?.toString() ?? '',
-            water: existing.water?.toString() ?? '',
-            sleepHours: existing.sleepHours?.toString() ?? '',
-            steps: existing.steps?.toString() ?? '',
-          });
-          setWorkoutType(existing.workoutType ?? getWorkoutTypeForDate(date));
-          setEnergy(existing.energyRating?.toString() ?? '');
-          setNotes(existing.notes ?? '');
-        } else {
-          setValues(emptyValues);
-          setWorkoutType(getWorkoutTypeForDate(date));
-          setEnergy('');
-          setNotes('');
+
+        const stored: DailyEntry = existing ?? {
+          date,
+          weight: null,
+          calories: null,
+          protein: null,
+          water: null,
+          sleepHours: null,
+          steps: null,
+          energyRating: null,
+          workoutType: null,
+          notes: null,
+        };
+
+        // Health only ever fills blanks, so a value you typed is never replaced.
+        let entry = stored;
+        const filled = new Set<FieldKey>();
+        if (settings.healthSyncEnabled) {
+          const health = await readHealthDay(date);
+          if (cancelled) return;
+          entry = mergeHealthIntoEntry(stored, health);
+          for (const key of FIELD_KEYS) {
+            if (stored[STORED_KEY[key]] == null && entry[STORED_KEY[key]] != null) filled.add(key);
+          }
         }
+
+        setValues({
+          weight: entry.weight?.toString() ?? '',
+          calories: entry.calories?.toString() ?? '',
+          protein: entry.protein?.toString() ?? '',
+          water: entry.water?.toString() ?? '',
+          sleepHours: entry.sleepHours?.toString() ?? '',
+          steps: entry.steps?.toString() ?? '',
+        });
+        setFromHealth(filled);
+        setWorkoutType(entry.workoutType ?? getWorkoutTypeForDate(date));
+        setEnergy(entry.energyRating?.toString() ?? '');
+        setNotes(entry.notes ?? '');
         setSaved(false);
       } catch (error) {
         console.error('Failed to load daily entry:', error);
@@ -171,8 +207,18 @@ export default function LogScreen() {
               label={f.label}
               unit={f.unit}
               value={values[f.key]}
-              onChangeText={(text) => setValues((prev) => ({ ...prev, [f.key]: text }))}
+              onChangeText={(text) => {
+                setValues((prev) => ({ ...prev, [f.key]: text }));
+                // Editing makes the value yours; drop the "from Health" note.
+                setFromHealth((prev) => {
+                  if (!prev.has(f.key)) return prev;
+                  const next = new Set(prev);
+                  next.delete(f.key);
+                  return next;
+                });
+              }}
               keyboardType={f.keyboard}
+              hint={fromHealth.has(f.key) ? 'From Health' : undefined}
               editable={!isLoading}
             />
           </ThemedView>

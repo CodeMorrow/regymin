@@ -13,9 +13,9 @@ import {
 } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 
-import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, userVersion } from './test-db';
+import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, userVersion } from './test-db';
 
-const CURRENT_VERSION = 3;
+const CURRENT_VERSION = 4;
 
 describe('migrateDbIfNeeded — fresh install', () => {
   it('creates every table at the current version', async () => {
@@ -25,7 +25,14 @@ describe('migrateDbIfNeeded — fresh install', () => {
     expect(userVersion(db)).toBe(CURRENT_VERSION);
     expect(columnsOf(db, 'daily_entries')).toContain('energy_rating');
     expect(columnsOf(db, 'settings')).toEqual(
-      expect.arrayContaining(['start_weight', 'goal_weight', 'height_inches', 'age', 'deficit_target'])
+      expect.arrayContaining([
+        'start_weight',
+        'goal_weight',
+        'height_inches',
+        'age',
+        'deficit_target',
+        'health_sync_enabled',
+      ])
     );
     expect(columnsOf(db, 'lift_entries')).toEqual(
       expect.arrayContaining(['date', 'day_type', 'exercise_name', 'weight', 'reps'])
@@ -103,6 +110,32 @@ describe('migrateDbIfNeeded — upgrade from v2', () => {
     // The stored targets are gone, but the inputs needed to derive them survive.
     expect(columnsOf(db, 'settings')).not.toContain('calorie_target');
     expect((await getSettings(db)).heightInches).toBe(74);
+  });
+});
+
+describe('migrateDbIfNeeded — upgrade from v3', () => {
+  it('adds the health opt-in, defaulted off, without disturbing settings', async () => {
+    const db = createTestDb();
+    seedV3Schema(db);
+    db.__raw.exec(`UPDATE settings SET start_weight = 230, height_inches = 74, age = 37, deficit_target = 600;`);
+
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    const settings = await getSettings(db);
+    // Off by default: prompting for health permission before you asked for it is how an
+    // app gets permanently denied.
+    expect(settings.healthSyncEnabled).toBe(false);
+    expect(settings).toMatchObject({ startWeight: 230, heightInches: 74, age: 37, deficitTarget: 600 });
+  });
+
+  it('reaches the same schema from v3 as from a fresh install', async () => {
+    const fresh = createTestDb();
+    await migrateDbIfNeeded(fresh);
+    const upgraded = createTestDb();
+    seedV3Schema(upgraded);
+    await migrateDbIfNeeded(upgraded);
+    expect(columnsOf(upgraded, 'settings')).toEqual(columnsOf(fresh, 'settings'));
   });
 });
 
@@ -236,6 +269,20 @@ describe('queries round-trip on the migrated schema', () => {
     expect((await getDailyEntry(db, '2026-08-05'))!.energyRating).toBeNull();
   });
 
+  it('round-trips the health opt-in', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await updateSettings(db, {
+      startWeight: null,
+      goalWeight: null,
+      heightInches: null,
+      age: null,
+      deficitTarget: 500,
+      healthSyncEnabled: true,
+    });
+    expect((await getSettings(db)).healthSyncEnabled).toBe(true);
+  });
+
   it('round-trips settings', async () => {
     const db = createTestDb();
     await migrateDbIfNeeded(db);
@@ -245,6 +292,7 @@ describe('queries round-trip on the migrated schema', () => {
       heightInches: 74,
       age: 37,
       deficitTarget: 500,
+      healthSyncEnabled: false,
     });
     expect(await getSettings(db)).toEqual({
       id: 1,
@@ -253,6 +301,7 @@ describe('queries round-trip on the migrated schema', () => {
       heightInches: 74,
       age: 37,
       deficitTarget: 500,
+      healthSyncEnabled: false,
     });
   });
 
@@ -315,6 +364,7 @@ describe('queries round-trip on the migrated schema', () => {
       heightInches: 74,
       age: 37,
       deficitTarget: 600,
+      healthSyncEnabled: true,
     });
 
     await resetAllData(db);

@@ -130,6 +130,7 @@ type SettingsRow = {
   height_inches: number | null;
   age: number | null;
   deficit_target: number | null;
+  health_sync_enabled: number;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -140,26 +141,38 @@ function rowToSettings(row: SettingsRow): Settings {
     heightInches: row.height_inches,
     age: row.age,
     deficitTarget: row.deficit_target,
+    // SQLite has no boolean type; stored as 0/1.
+    healthSyncEnabled: row.health_sync_enabled === 1,
   };
 }
 
 export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
   const row = await db.getFirstAsync<SettingsRow>('SELECT * FROM settings WHERE id = 1');
   if (!row) {
-    return { id: 1, startWeight: null, goalWeight: null, heightInches: null, age: null, deficitTarget: null };
+    return {
+      id: 1,
+      startWeight: null,
+      goalWeight: null,
+      heightInches: null,
+      age: null,
+      deficitTarget: null,
+      healthSyncEnabled: false,
+    };
   }
   return rowToSettings(row);
 }
 
 export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings, 'id'>): Promise<void> {
   await db.runAsync(
-    `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, age = ?, deficit_target = ? WHERE id = 1`,
+    `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, age = ?, deficit_target = ?,
+       health_sync_enabled = ? WHERE id = 1`,
     [
       toSqlNumber(settings.startWeight),
       toSqlNumber(settings.goalWeight),
       toSqlNumber(settings.heightInches),
       toSqlNumber(settings.age),
       toSqlNumber(settings.deficitTarget),
+      settings.healthSyncEnabled ? 1 : 0,
     ]
   );
 }
@@ -265,7 +278,7 @@ export async function resetAllData(db: SQLiteDatabase): Promise<void> {
       DELETE FROM daily_entries;
       DELETE FROM lift_entries;
       UPDATE settings SET start_weight = NULL, goal_weight = NULL, height_inches = NULL, age = NULL,
-        deficit_target = ${DEFAULT_DEFICIT_CALORIES} WHERE id = 1;
+        deficit_target = ${DEFAULT_DEFICIT_CALORIES}, health_sync_enabled = 0 WHERE id = 1;
     `);
   });
 }
