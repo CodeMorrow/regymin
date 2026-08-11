@@ -1,0 +1,135 @@
+import { latestQuantity, mergeHealthIntoEntry, sumQuantity, totalSleepHours, type HealthDay } from '@/lib/health';
+
+import { makeEntry } from './fixtures';
+
+const EMPTY_HEALTH: HealthDay = {
+  weightLb: null,
+  steps: null,
+  sleepHours: null,
+  calories: null,
+  proteinG: null,
+  waterOz: null,
+};
+
+describe('sumQuantity', () => {
+  it('adds every sample in the day', () => {
+    // Steps and nutrition arrive as many samples, not one daily total.
+    expect(sumQuantity([{ quantity: 2100 }, { quantity: 3400 }, { quantity: 900 }])).toBe(6400);
+  });
+
+  it('returns null for no samples rather than zero', () => {
+    // "No data" and "genuinely zero" must stay distinguishable: a null leaves the field
+    // blank for you to fill, where a 0 would look like a logged day of eating nothing.
+    expect(sumQuantity([])).toBeNull();
+  });
+
+  it('keeps a real zero', () => {
+    expect(sumQuantity([{ quantity: 0 }])).toBe(0);
+  });
+});
+
+describe('latestQuantity', () => {
+  it('takes the most recent sample, not a sum or average', () => {
+    // Weighing twice in a morning should read as the last value, not their total.
+    const samples = [
+      { quantity: 229.4, date: '2026-08-10T06:10:00Z' },
+      { quantity: 228.6, date: '2026-08-10T07:30:00Z' },
+      { quantity: 229.0, date: '2026-08-10T06:50:00Z' },
+    ];
+    expect(latestQuantity(samples)).toBe(228.6);
+  });
+
+  it('returns null with no samples', () => {
+    expect(latestQuantity([])).toBeNull();
+  });
+});
+
+describe('totalSleepHours', () => {
+  it('counts only asleep samples, not time in bed', () => {
+    // HealthKit records "in bed" alongside the asleep stages. Counting both would inflate
+    // sleep by however long you read before falling asleep.
+    const samples = [
+      { start: '2026-08-09T22:00:00Z', end: '2026-08-10T06:00:00Z', asleep: false }, // in bed
+      { start: '2026-08-09T22:30:00Z', end: '2026-08-10T05:30:00Z', asleep: true },
+    ];
+    expect(totalSleepHours(samples)).toBe(7);
+  });
+
+  it('merges overlapping samples instead of double counting', () => {
+    // An Apple Watch and an iPhone both writing sleep for the same night is normal, and
+    // naive summing would report 12 hours for a 7 hour night.
+    const samples = [
+      { start: '2026-08-09T22:30:00Z', end: '2026-08-10T03:00:00Z', asleep: true },
+      { start: '2026-08-09T23:00:00Z', end: '2026-08-10T05:30:00Z', asleep: true },
+    ];
+    expect(totalSleepHours(samples)).toBe(7);
+  });
+
+  it('adds genuinely separate stretches', () => {
+    // Waking in the night splits sleep into segments that should still total correctly.
+    const samples = [
+      { start: '2026-08-09T22:00:00Z', end: '2026-08-10T01:00:00Z', asleep: true },
+      { start: '2026-08-10T02:00:00Z', end: '2026-08-10T06:00:00Z', asleep: true },
+    ];
+    expect(totalSleepHours(samples)).toBe(7);
+  });
+
+  it('rounds to one decimal', () => {
+    const samples = [{ start: '2026-08-09T22:00:00Z', end: '2026-08-10T05:20:00Z', asleep: true }];
+    expect(totalSleepHours(samples)).toBe(7.3);
+  });
+
+  it('returns null when nothing was recorded', () => {
+    expect(totalSleepHours([])).toBeNull();
+    expect(totalSleepHours([{ start: '2026-08-09T22:00:00Z', end: '2026-08-10T06:00:00Z', asleep: false }])).toBeNull();
+  });
+});
+
+describe('mergeHealthIntoEntry', () => {
+  const health: HealthDay = {
+    weightLb: 228.6,
+    steps: 9100,
+    sleepHours: 7.2,
+    calories: 2380,
+    proteinG: 198,
+    waterOz: 96,
+  };
+
+  it('fills fields you have not entered', () => {
+    const merged = mergeHealthIntoEntry(makeEntry('2026-08-10'), health);
+    expect(merged).toMatchObject({ weight: 228.6, steps: 9100, sleepHours: 7.2, calories: 2380, protein: 198, water: 96 });
+  });
+
+  it('never overwrites a value you entered', () => {
+    // The whole point of being able to type a number is that it wins. Health is a
+    // convenience, not an authority -- if you corrected a bad scale reading, it stands.
+    const stored = makeEntry('2026-08-10', { weight: 231, calories: 2600 });
+    const merged = mergeHealthIntoEntry(stored, health);
+    expect(merged.weight).toBe(231);
+    expect(merged.calories).toBe(2600);
+    // Untouched fields still fill in.
+    expect(merged.steps).toBe(9100);
+  });
+
+  it('treats a stored zero as a real entry, not a blank', () => {
+    // Zero water logged is a statement; it must not be replaced by Health's number.
+    const merged = mergeHealthIntoEntry(makeEntry('2026-08-10', { water: 0 }), health);
+    expect(merged.water).toBe(0);
+  });
+
+  it('leaves the entry untouched when Health has nothing', () => {
+    const stored = makeEntry('2026-08-10', { weight: 230 });
+    expect(mergeHealthIntoEntry(stored, EMPTY_HEALTH)).toEqual(stored);
+  });
+
+  it('never touches fields Health does not provide', () => {
+    // Energy rating, workout type and notes only ever come from you.
+    const stored = makeEntry('2026-08-10', { energyRating: 4, workoutType: 'Upper 1', notes: 'felt strong' });
+    const merged = mergeHealthIntoEntry(stored, health);
+    expect(merged).toMatchObject({ energyRating: 4, workoutType: 'Upper 1', notes: 'felt strong' });
+  });
+
+  it('keeps the date it was given', () => {
+    expect(mergeHealthIntoEntry(makeEntry('2026-08-10'), health).date).toBe('2026-08-10');
+  });
+});
