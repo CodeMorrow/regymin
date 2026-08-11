@@ -26,8 +26,15 @@ export const Colors = {
     textSecondary: '#56616B',
     // Lighter than textSecondary, for placeholders only. Sharing textSecondary made a
     // placeholder in a large bold input (e.g. reps "8,8,7,6") read as real entered data.
-    textMuted: '#98A2AB',
-    accent: '#0A8F8E',
+    // Dark enough to clear 4.5:1 on the card surface -- placeholders are text, so 1.4.3
+    // applies to them like anything else.
+    textMuted: '#646D75',
+    // Boundary for interactive surfaces (input fields, chart axis rules). Meets 3:1
+    // against both the page background and the card fill, per WCAG 1.4.11.
+    border: '#767F88',
+    // Deepened further than a "readable on white" eyeball would suggest: it has to clear
+    // 4.5:1 twice over -- as link text on the card, and as a button fill under white text.
+    accent: '#077271',
     accentText: '#ffffff',
     danger: '#C62B2E',
   },
@@ -39,7 +46,12 @@ export const Colors = {
     backgroundElement: '#141B21',
     backgroundSelected: '#1E272E',
     textSecondary: '#9AA7B1',
-    textMuted: '#6B7681',
+    // 4.55:1 on the card surface. Still dimmer than textSecondary (7.06:1), so a
+    // placeholder stays visibly a placeholder rather than reading as entered data.
+    textMuted: '#788490',
+    // One token for input boundaries and chart axis rules: 3.65:1 against the black
+    // background and 3.02:1 against the card, so it satisfies 1.4.11 on both edges.
+    border: '#50697B',
     accent: '#0FD1D0',
     // Near-black rather than pure black: still ~11:1 on the accent, but carries a hint of
     // the brand rather than reading as a flat cut-out.

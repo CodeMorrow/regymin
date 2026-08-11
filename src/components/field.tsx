@@ -5,6 +5,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 interface FieldProps extends TextInputProps {
   label: string;
@@ -19,10 +20,16 @@ interface FieldProps extends TextInputProps {
  * label. Numeric keyboards get `inputMode` so the phone shows the right keys.
  */
 export function Field({ label, unit, hint, style, ...rest }: FieldProps) {
+  const theme = useTheme();
   const numeric = rest.keyboardType === 'decimal-pad' || rest.keyboardType === 'number-pad';
 
   return (
-    <Card style={styles.card}>
+    // Bordered because this card *is* the input's boundary. The card fill sits at 1.21:1
+    // against the background -- effectively invisible to a low-vision user -- so without an
+    // outline there is nothing marking where the tappable field begins or ends.
+    // Read-only cards (stats, chart) stay borderless: they group content rather than being
+    // interactive components, so WCAG 1.4.11 does not apply to them the same way.
+    <Card style={[styles.card, { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: theme.border }]}>
       <ThemedText type="sectionTitle" themeColor="textSecondary">
         {label.toUpperCase()}
       </ThemedText>

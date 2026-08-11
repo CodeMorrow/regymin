@@ -87,13 +87,13 @@ export function WeightChart({
           <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
             {/* Bounds of the plotted range. The old chart drew a single line at half the
                 pixel height, which looked like a reference value but marked nothing. */}
-            <Line x1={padding} y1={padding} x2={width - padding} y2={padding} stroke={theme.backgroundSelected} strokeWidth={1} />
+            <Line x1={padding} y1={padding} x2={width - padding} y2={padding} stroke={theme.border} strokeWidth={1} />
             <Line
               x1={padding}
               y1={height - padding}
               x2={width - padding}
               y2={height - padding}
-              stroke={theme.backgroundSelected}
+              stroke={theme.border}
               strokeWidth={1}
             />
 
