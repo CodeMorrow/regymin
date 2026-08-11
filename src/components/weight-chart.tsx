@@ -66,7 +66,14 @@ export function WeightChart({
     <View style={style} {...rest}>
       {/* Axis labels live outside the SVG so they scale with the OS text size rather than
           with the viewBox, which would shrink them on a narrow phone. */}
-      <ThemedView style={styles.plotRow}>
+      {/* An SVG is opaque to a screen reader -- it announces nothing at all. Grouping the
+          plot and giving it a spoken summary is the only way this conveys anything without
+          sight. The legend and axis text below stay readable separately. */}
+      <ThemedView
+        style={styles.plotRow}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={describeChart({ windowDays, dots: dots.length, scale, hasLine: linePoints.length > 0 })}>
         <ThemedView style={styles.axis}>
           <ThemedText type="small" themeColor="textSecondary">
             {formatWeight(scale.max)}
@@ -155,6 +162,26 @@ export function WeightChart({
       </ThemedView>
     </View>
   );
+}
+
+/** Spoken description of the plot for VoiceOver, since the SVG itself conveys nothing. */
+function describeChart({
+  windowDays,
+  dots,
+  scale,
+  hasLine,
+}: {
+  windowDays: number;
+  dots: number;
+  scale: { min: number; max: number };
+  hasLine: boolean;
+}): string {
+  const trend = hasLine
+    ? 'with a seven day average line'
+    : 'no seven day average yet, log for a full week to see the trend';
+  return `Weight chart, last ${windowDays} days. ${dots} ${dots === 1 ? 'weigh-in' : 'weigh-ins'} plotted between ${formatWeight(
+    scale.min
+  )} and ${formatWeight(scale.max)} pounds, ${trend}.`;
 }
 
 const styles = StyleSheet.create({

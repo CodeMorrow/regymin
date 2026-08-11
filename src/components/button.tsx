@@ -17,6 +17,11 @@ export function Button({ label, onPress, disabled, variant = 'primary' }: Button
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      // Pressable does not imply a button trait on its own, so VoiceOver would announce
+      // the label as plain text with no hint that it is actionable.
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
       // Pressed feedback matters more on touch than hover ever did on desktop: it is the
       // only confirmation the tap registered before the async work finishes.
       style={({ pressed }) => [disabled && styles.disabled, pressed && styles.pressed]}>

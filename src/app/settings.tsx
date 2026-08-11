@@ -219,7 +219,10 @@ export default function SettingsScreen() {
         onPress={handleReset}
         disabled={isBusy || isLoading}
         style={({ pressed }) => [styles.resetPressable, pressed && styles.pressed]}
-        accessibilityRole="button">
+        accessibilityRole="button"
+        accessibilityLabel="Reset all data"
+        accessibilityHint="Permanently deletes every logged entry, lift and setting"
+        accessibilityState={{ disabled: isBusy || isLoading }}>
         <ThemedText themeColor="danger" type="defaultBold">
           Reset all data
         </ThemedText>

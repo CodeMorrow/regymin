@@ -192,6 +192,7 @@ export default function LogScreen() {
           // Re-tapping the selected rating clears it back to unrated -- without this
           // there's no way to undo a mis-tap on a field that's legitimately optional.
           onChange={(v) => setEnergy((prev) => (prev === v ? '' : v))}
+          accessibilityLabelFor={(v) => `Energy ${v} of 5`}
           disabled={isSaving || isLoading}
         />
       </Card>
@@ -206,6 +207,7 @@ export default function LogScreen() {
           multiline
           style={styles.notesInput}
           placeholder="Anything worth remembering about today"
+          accessibilityLabel="Notes for today"
           editable={!isLoading}
         />
       </Card>

@@ -16,9 +16,20 @@ interface SegmentedControlProps<T extends string> {
    *  was extracted into this shared component; other uses (lifting.tsx's day-type
    *  toggle, log.tsx's workout-type chips) already used regular weight. */
   bold?: boolean;
+  /** Spoken label for an option, when the visible text is not self-describing out of
+   *  context -- e.g. the energy scale renders "1".."5", which means nothing read alone. */
+  accessibilityLabelFor?: (option: T) => string;
 }
 
-export function SegmentedControl<T extends string>({ options, value, onChange, wrap, disabled, bold }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  wrap,
+  disabled,
+  bold,
+  accessibilityLabelFor,
+}: SegmentedControlProps<T>) {
   return (
     <ThemedView style={[styles.row, wrap && styles.rowWrap]}>
       {options.map((option) => {
@@ -30,6 +41,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, w
             onPress={() => onChange(option)}
             disabled={disabled}
             accessibilityRole="button"
+            accessibilityLabel={accessibilityLabelFor ? accessibilityLabelFor(option) : option}
             accessibilityState={{ selected, disabled: !!disabled }}>
             <ThemedView
               type={selected ? 'accent' : 'backgroundElement'}

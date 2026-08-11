@@ -34,6 +34,10 @@ export function Field({ label, unit, hint, style, ...rest }: FieldProps) {
           // Numeric pads have no return key, so the only way off the field is tapping away or
           // the keyboard's Done accessory -- Screen's interactive dismiss handles the rest.
           returnKeyType={numeric ? 'done' : undefined}
+          // The visible label is a sibling Text, which VoiceOver does not reliably associate
+          // with the input -- without this the field announces only its value, or "text field".
+          accessibilityLabel={unit ? `${label} in ${unit}` : label}
+          accessibilityHint={hint}
           {...rest}
         />
         {unit ? (

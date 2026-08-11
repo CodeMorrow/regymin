@@ -140,6 +140,9 @@ export default function LiftingScreen() {
                 inputMode="decimal"
                 style={styles.input}
                 placeholder="—"
+                // "LB" alone is meaningless out of context: VoiceOver reads controls in
+                // isolation, so each input names its exercise.
+                accessibilityLabel={`${ex.name}, weight in pounds`}
                 editable={!isLoading}
               />
             </ThemedView>
@@ -152,6 +155,8 @@ export default function LiftingScreen() {
                 onChangeText={(text) => setInputs((prev) => ({ ...prev, [ex.name]: { ...prev[ex.name], reps: text } }))}
                 style={styles.input}
                 placeholder="8,8,7,6"
+                accessibilityLabel={`${ex.name}, reps per set`}
+                accessibilityHint="Comma separated, one number per set"
                 editable={!isLoading}
               />
             </ThemedView>
