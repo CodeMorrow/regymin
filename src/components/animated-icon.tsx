@@ -5,6 +5,8 @@ import { Dimensions, StyleSheet, View } from 'react-native';
 import Animated, { Easing, Keyframe } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { Colors, SPLASH_BACKGROUND } from '@/constants/theme';
+
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
 const DURATION = 600;
 
@@ -33,7 +35,9 @@ export function AnimatedSplashOverlay() {
     },
   });
 
-  const image = <Image style={styles.image} source={require('@/assets/images/expo-logo.png')} />;
+  // The app icon itself, so the launch overlay hands off to the home-screen icon rather
+  // than flashing unrelated artwork on the way in.
+  const image = <Image style={styles.image} source={require('@/assets/images/icon.png')} />;
 
   return animate ? (
     <Animated.View
@@ -127,20 +131,25 @@ const styles = StyleSheet.create({
     height: 128,
     zIndex: 100,
   },
+  // Square, and rounded like an app icon -- the source art is the icon itself, so the old
+  // 76x71 wordmark proportions would have squashed it.
   image: {
-    width: 76,
-    height: 71,
+    width: 96,
+    height: 96,
+    borderRadius: 22,
   },
   background: {
     borderRadius: 40,
-    experimental_backgroundImage: `linear-gradient(180deg, #3C9FFE, #0274DF)`,
+    experimental_backgroundImage: `linear-gradient(180deg, ${Colors.dark.accent}, #0A8F8E)`,
     width: 128,
     height: 128,
     position: 'absolute',
   },
+  // Matches the native splash background in app.json, so the handoff from the OS splash
+  // to this overlay is invisible instead of a colour flash.
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#208AEF',
+    backgroundColor: SPLASH_BACKGROUND,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,

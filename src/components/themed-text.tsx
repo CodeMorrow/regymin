@@ -14,7 +14,6 @@ export type ThemedTextProps = TextProps & {
     | 'sectionTitle'
     | 'metric'
     | 'link'
-    | 'linkPrimary'
     | 'code';
   themeColor?: ThemeColor;
 };
@@ -35,7 +34,6 @@ export function ThemedText({ style, type = 'default', themeColor, ...rest }: The
         type === 'sectionTitle' && styles.sectionTitle,
         type === 'metric' && styles.metric,
         type === 'link' && styles.link,
-        type === 'linkPrimary' && styles.linkPrimary,
         type === 'code' && styles.code,
         style,
       ]}
@@ -94,11 +92,6 @@ const styles = StyleSheet.create({
   link: {
     lineHeight: 30,
     fontSize: 14,
-  },
-  linkPrimary: {
-    lineHeight: 30,
-    fontSize: 14,
-    color: '#3c87f7',
   },
   code: {
     fontFamily: Fonts.mono,

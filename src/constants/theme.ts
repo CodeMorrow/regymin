@@ -7,34 +7,53 @@ import '@/global.css';
 
 import { Platform } from 'react-native';
 
+/**
+ * Palette derived from the app icon: `accent` is the teal sampled straight off the mark
+ * (#0FD1D0), and the card surface is the icon's own charcoal-slate backdrop, so the app
+ * and its home-screen icon read as one thing.
+ *
+ * The app is pinned to dark via `userInterfaceStyle: "dark"` in app.json, so `light` is
+ * not rendered today. It is kept complete and coherent rather than deleted so flipping
+ * back to "automatic" is a one-line change -- but note the accent differs there on
+ * purpose: #0FD1D0 on white is ~1.9:1, unreadable, so light mode uses a deepened teal.
+ */
 export const Colors = {
   light: {
-    text: '#000000',
+    text: '#0B0F12',
     background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    backgroundElement: '#F1F4F5',
+    backgroundSelected: '#E2E7E9',
+    textSecondary: '#56616B',
     // Lighter than textSecondary, for placeholders only. Sharing textSecondary made a
     // placeholder in a large bold input (e.g. reps "8,8,7,6") read as real entered data.
-    textMuted: '#A2A8B0',
-    accent: '#208AEF',
+    textMuted: '#98A2AB',
+    accent: '#0A8F8E',
     accentText: '#ffffff',
-    danger: '#D13438',
+    danger: '#C62B2E',
   },
   dark: {
     text: '#ffffff',
     background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
-    textMuted: '#63686F',
-    accent: '#4FA8FF',
-    accentText: '#000000',
+    // Charcoal slate, sampled from the icon's backdrop. Slightly lifted off pure black so
+    // cards read as surfaces rather than dissolving into the background.
+    backgroundElement: '#141B21',
+    backgroundSelected: '#1E272E',
+    textSecondary: '#9AA7B1',
+    textMuted: '#6B7681',
+    accent: '#0FD1D0',
+    // Near-black rather than pure black: still ~11:1 on the accent, but carries a hint of
+    // the brand rather than reading as a flat cut-out.
+    accentText: '#00201F',
     danger: '#FF6B6E',
   },
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+
+/** The native splash background. Must stay in sync with the expo-splash-screen plugin's
+ *  `backgroundColor` in app.json -- the JS launch overlay paints the same colour so the
+ *  handoff between them is invisible rather than a flash. */
+export const SPLASH_BACKGROUND = '#162126';
 
 export const Fonts = Platform.select({
   ios: {
