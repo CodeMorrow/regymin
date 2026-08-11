@@ -225,6 +225,12 @@ export interface WeeklySummary {
   weekStart: string;
   avgWeight: number | null;
   changeFromPriorWeek: number | null;
+  /** Waist for the week, in inches. Usually a single measurement rather than an average --
+   *  it is measured weekly, not daily. */
+  avgWaist: number | null;
+  /** Inches gained (+) or lost (-) versus the prior week, or null if either week has no
+   *  measurement. Skipping a week must not read as a change of zero. */
+  waistChangeFromPriorWeek: number | null;
   avgCalories: number | null;
   avgProtein: number | null;
   avgWater: number | null;
@@ -252,11 +258,15 @@ export function weeklySummaryForDate(entries: DailyEntry[], date: string): Weekl
 
   const avgWeight = avgOf(thisWeek.map((e) => e.weight));
   const priorAvgWeight = avgOf(priorWeek.map((e) => e.weight));
+  const avgWaist = avgOf(thisWeek.map((e) => e.waistInches));
+  const priorAvgWaist = avgOf(priorWeek.map((e) => e.waistInches));
 
   return {
     weekStart,
     avgWeight,
     changeFromPriorWeek: avgWeight != null && priorAvgWeight != null ? avgWeight - priorAvgWeight : null,
+    avgWaist,
+    waistChangeFromPriorWeek: avgWaist != null && priorAvgWaist != null ? avgWaist - priorAvgWaist : null,
     avgCalories: avgOf(thisWeek.map((e) => e.calories)),
     avgProtein: avgOf(thisWeek.map((e) => e.protein)),
     avgWater: avgOf(thisWeek.map((e) => e.water)),
@@ -358,6 +368,14 @@ const FAST_LOSS_LB_PER_WEEK = 1.5;
  *  stays tied to that definition instead of drifting to an invented number. */
 const SOLID_ADHERENCE_DAYS = 5;
 const SOLID_ADHERENCE_PCT = Math.round((SOLID_ADHERENCE_DAYS / 7) * 100);
+/**
+ * Waist loss, in inches, big enough to be a measurement rather than tape noise.
+ *
+ * A quarter inch is about what a tape resolves on a soft edge with any repeatability.
+ * Below this the reading tells you nothing, and treating it as progress would suppress a
+ * calorie cut on the strength of how you happened to hold the tape.
+ */
+const MEANINGFUL_WAIST_LOSS_IN = 0.25;
 /** Energy/mood ratings strictly below this count as a "low" day. */
 const LOW_ENERGY_RATING = 3;
 /** This many low-energy days in a week means sleep/stress is the problem, not calories. */
@@ -460,7 +478,11 @@ export interface AdjustmentContext {
  *   2. Low energy then blocks any *cut*. Per the rules, "if energy/mood is consistently low,
  *      don't touch calories, look at sleep and stress first" -- cutting into a sleep problem
  *      makes it worse, and a stall caused by wrecked sleep won't respond to fewer calories.
- *   3. Only then does a genuine flat-two-weeks stall justify cutting.
+ *   3. A flat scale with a shrinking waist is recomposition, not a stall, and blocks the cut
+ *      too. It sits above the adherence gate deliberately: adherence is a process metric,
+ *      while the tape is the outcome that process exists to produce, so evidence of the
+ *      result outranks evidence of the effort.
+ *   4. Only then does a genuine flat-two-weeks stall justify cutting.
  *
  * Note: the rules also list "strength declining across multiple sessions" as a trigger to eat
  * more. That needs lift-history analysis and is deliberately not implemented here rather than
@@ -503,6 +525,18 @@ export function suggestCalorieAdjustment(
 
   const isFlat = changes.every((c) => Math.abs(c) <= FLAT_WEEK_LB);
   if (isFlat) {
+    // Read from the week under review, not an older one: a waist that shrank a fortnight
+    // ago says nothing about the stall being examined now.
+    const waistChange = recent[0].waistChangeFromPriorWeek;
+    if (waistChange != null && waistChange <= -MEANINGFUL_WAIST_LOSS_IN) {
+      return {
+        kind: 'hold',
+        deltaRange: null,
+        headline: 'Hold — the tape is moving',
+        rationale: `Weight is flat, but your waist is down ${String(Number(Math.abs(waistChange).toFixed(2)))} in. That is recomposition, not a stall: you are losing fat and holding muscle, which is the outcome this plan is built for. Cutting now would be treating a problem you do not have.`,
+      };
+    }
+
     if (adherencePct != null && adherencePct < SOLID_ADHERENCE_PCT) {
       return {
         kind: 'hold',

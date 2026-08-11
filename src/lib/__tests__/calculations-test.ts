@@ -222,6 +222,37 @@ describe('weeklySummaryForDate', () => {
     expect(weeklySummaryForDate([makeEntry(WEEK_C, { weight: 228 })], WEEK_C).changeFromPriorWeek).toBeNull();
   });
 
+  it('averages the waist measurements taken that week', () => {
+    const entries = [
+      makeEntry(WEEK_C, { waistInches: 39 }),
+      makeEntry('2026-08-05', { waistInches: 38.5 }),
+      makeEntry('2026-08-06', { waistInches: null }),
+    ];
+    expect(weeklySummaryForDate(entries, WEEK_C).avgWaist).toBe(38.75);
+  });
+
+  it('reports a single weekly measurement as the waist for that week', () => {
+    // Waist is measured weekly, not daily, so one value is the normal case -- an average
+    // of one must be that value rather than null.
+    const entries = [makeEntry(WEEK_C, { waistInches: 38.5 })];
+    expect(weeklySummaryForDate(entries, WEEK_C).avgWaist).toBe(38.5);
+  });
+
+  it('has no waist when none was measured', () => {
+    expect(weeklySummaryForDate([makeEntry(WEEK_C, { weight: 230 })], WEEK_C).avgWaist).toBeNull();
+  });
+
+  it('computes waist change against the prior week', () => {
+    const entries = [makeEntry(WEEK_B, { waistInches: 39 }), makeEntry(WEEK_C, { waistInches: 38.5 })];
+    expect(weeklySummaryForDate(entries, WEEK_C).waistChangeFromPriorWeek).toBe(-0.5);
+  });
+
+  it('has no waist change when only one of the two weeks was measured', () => {
+    // Skipping a week is normal and must not read as a change of zero.
+    const entries = [makeEntry(WEEK_C, { waistInches: 38.5 })];
+    expect(weeklySummaryForDate(entries, WEEK_C).waistChangeFromPriorWeek).toBeNull();
+  });
+
   it('anchors to Monday regardless of which day in the week is passed', () => {
     const entries = [makeEntry('2026-08-06', { weight: 225 })];
     // Thursday and Sunday both resolve to the same Monday-start week.

@@ -12,6 +12,7 @@ export function makeEntry(date: string, over: Partial<DailyEntry> = {}): DailyEn
   return {
     date,
     weight: null,
+    waistInches: null,
     calories: null,
     protein: null,
     water: null,
@@ -24,12 +25,19 @@ export function makeEntry(date: string, over: Partial<DailyEntry> = {}): DailyEn
   };
 }
 
-/** A weekly summary carrying only the fields the suggestion engine reads. */
-export function makeWeek(weekStart: string, changeFromPriorWeek: number | null): WeeklySummary {
+/** A weekly summary carrying only the fields the suggestion engine reads. `waistChange`
+ *  defaults to null -- most rules predate waist and must keep working without it. */
+export function makeWeek(
+  weekStart: string,
+  changeFromPriorWeek: number | null,
+  waistChangeFromPriorWeek: number | null = null
+): WeeklySummary {
   return {
     weekStart,
     avgWeight: 200,
     changeFromPriorWeek,
+    avgWaist: null,
+    waistChangeFromPriorWeek,
     avgCalories: null,
     avgProtein: null,
     avgWater: null,

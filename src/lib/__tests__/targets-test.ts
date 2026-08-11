@@ -219,6 +219,87 @@ describe('suggestCalorieAdjustment', () => {
     expect(s.deltaRange).toBeNull();
   });
 
+  describe('waist gate', () => {
+    // The reason waist is tracked at all: at a high protein intake while lifting, a flat
+    // scale with a shrinking waist is recomposition, not a stall. Without this the app
+    // would tell you to eat less precisely when the plan is working.
+    const FLAT_WAIST_SHRINKING = [makeWeek(WEEK_B, -0.2, -0.5), makeWeek(WEEK_A, 0.3, -0.25)];
+
+    it('holds instead of cutting when weight is flat but the waist is shrinking', () => {
+      const s = suggestCalorieAdjustment(FLAT_WAIST_SHRINKING, ctx(100));
+      expect(s.kind).toBe('hold');
+      expect(s.deltaRange).toBeNull();
+      expect(s.rationale).toMatch(/waist/i);
+    });
+
+    it('still cuts when the waist is flat too', () => {
+      // A real stall: neither number is moving.
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, -0.2, 0), makeWeek(WEEK_A, 0.3, 0)], ctx(100)).kind).toBe(
+        'cut'
+      );
+    });
+
+    it('still cuts when no waist was measured', () => {
+      // Waist is optional. Not measuring must not silently disable the cut rule, or
+      // skipping the tape measure would quietly change the advice.
+      expect(suggestCalorieAdjustment(FLAT, ctx(100)).kind).toBe('cut');
+    });
+
+    it('still cuts when the waist grew', () => {
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, -0.2, 0.5), makeWeek(WEEK_A, 0.3, null)], ctx(100)).kind).toBe(
+        'cut'
+      );
+    });
+
+    it('ignores a change too small to distinguish from tape noise', () => {
+      // A quarter inch is about the best a tape measure resolves on a soft edge. Anything
+      // under that is not evidence of anything.
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, -0.2, -0.1), makeWeek(WEEK_A, 0.3, null)], ctx(100)).kind).toBe(
+        'cut'
+      );
+    });
+
+    it('accepts exactly a quarter inch as real', () => {
+      expect(
+        suggestCalorieAdjustment([makeWeek(WEEK_B, -0.2, -0.25), makeWeek(WEEK_A, 0.3, null)], ctx(100)).kind
+      ).toBe('hold');
+    });
+
+    it('reads the waist of the week under review, not an older one', () => {
+      // recent[0] is the week being reviewed. A shrinking waist two weeks ago says nothing
+      // about the stall being examined now.
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, -0.2, null), makeWeek(WEEK_A, 0.3, -0.75)], ctx(100));
+      expect(s.kind).toBe('cut');
+    });
+
+    it('does not fire when weight is not flat', () => {
+      // Losing at a healthy pace is already the right answer; waist changes nothing.
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, -1.0, -0.5), makeWeek(WEEK_A, -1.1, -0.5)], ctx(95));
+      expect(s.kind).toBe('hold');
+      expect(s.rationale).toMatch(/right where it should be/);
+    });
+
+    it('never blocks adding calories back when losing too fast', () => {
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, -2.0, -0.5), makeWeek(WEEK_A, -1.8, -0.5)], ctx(95)).kind).toBe(
+        'add'
+      );
+    });
+
+    it('yields to the low-energy gate, which is more actionable', () => {
+      // Both say hold, so the only question is which explanation you get. Wrecked sleep is
+      // the thing you can act on tonight.
+      const s = suggestCalorieAdjustment(FLAT_WAIST_SHRINKING, ctx(100, 3));
+      expect(s.rationale).toMatch(/sleep and stress/);
+    });
+
+    it('takes precedence over the adherence gate', () => {
+      // Adherence is a process metric; a shrinking waist is the outcome it exists to
+      // produce. Evidence of the result outranks evidence of the effort.
+      const s = suggestCalorieAdjustment(FLAT_WAIST_SHRINKING, ctx(57));
+      expect(s.rationale).toMatch(/waist/i);
+    });
+  });
+
   describe('low-energy gate', () => {
     it('blocks a cut after 3 low-energy days even with perfect adherence', () => {
       // Cutting into a sleep problem makes it worse; this is the rule that protects
