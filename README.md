@@ -40,6 +40,27 @@ Two things worth knowing when something looks wrong:
   `expo-constants` *before* the module is required. Requiring it there resolves fine and
   then throws from a property getter, which escapes a try/catch and crashes the render.
 
+## Export
+
+Settings → **Export** writes a CSV and opens the share sheet. Two files, because daily
+entries and lifts have different columns and the share sheet takes one file at a time:
+`regymin-daily-YYYY-MM-DD.csv` and `regymin-lifts-YYYY-MM-DD.csv`.
+
+This is the only way data leaves the phone. There is no backend and no cloud sync, so
+without it the SQLite file — and whatever an iPhone backup happens to contain — is the only
+copy that exists.
+
+Details that matter for a file you may open years from now:
+
+- **RFC 4180 throughout.** Reps are stored comma-separated (`8,8,7,6`) and notes are free
+  text, so quoting is not optional — unquoted, one column becomes four and every column
+  after it shifts, which looks fine and is silently wrong.
+- **A UTF-8 BOM leads every file.** Excel otherwise decodes a `.csv` as the system legacy
+  encoding and mangles any accent or emoji in a note.
+- **Empty means empty.** A day you did not log reads as a blank cell, never `0` or `null`.
+- Files are written to the cache directory, not documents: they are a hand-off to the share
+  sheet, and exports left in documents would pile up copies of your health data forever.
+
 ## Tests
 
 ```bash
