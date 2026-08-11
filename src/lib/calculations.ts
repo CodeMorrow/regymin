@@ -48,6 +48,18 @@ export function formatWeight(lb: number): string {
   return lb.toFixed(MEASUREMENT_DECIMALS);
 }
 
+/**
+ * Renders a lift load, dropping a trailing `.0`.
+ *
+ * Deliberately different from `formatWeight`: body weight is read as a trend where the
+ * tenth carries signal, but a barbell load is a whole number nobody writes as "245.0".
+ * The half still survives, because 2.5 lb jumps are how the progression scheme works.
+ */
+export function formatLiftWeight(lb: number): string {
+  const fixed = lb.toFixed(MEASUREMENT_DECIMALS);
+  return fixed.endsWith('.0') ? fixed.slice(0, -2) : fixed;
+}
+
 /** Parses a form text field into a finite integer, or null for empty/invalid input. */
 export function parseIntInput(text: string): number | null {
   if (!text.trim()) return null;

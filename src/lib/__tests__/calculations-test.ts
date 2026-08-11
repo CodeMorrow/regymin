@@ -1,6 +1,7 @@
 import {
   allWeeklySummaries,
   bmi,
+  formatLiftWeight,
   formatWeight,
   getWorkoutTypeForDate,
   lbsLost,
@@ -68,6 +69,26 @@ describe('formatWeight', () => {
     // rounding display to whole pounds would hide changes the engine acts on.
     expect(formatWeight(228.5)).toBe('228.5');
     expect(formatWeight(229.4)).toBe('229.4');
+  });
+});
+
+describe('formatLiftWeight', () => {
+  it('drops a meaningless trailing .0', () => {
+    // Barbell loads are whole numbers in practice; "245.0 lb" is not how anyone writes
+    // down a set, and the extra digit is noise on a screen read between sets.
+    expect(formatLiftWeight(245)).toBe('245');
+    expect(formatLiftWeight(45)).toBe('45');
+  });
+
+  it('keeps a real half plate', () => {
+    // Microplates and 2.5 lb jumps are the whole point of the progression scheme.
+    expect(formatLiftWeight(137.5)).toBe('137.5');
+    expect(formatLiftWeight(2.5)).toBe('2.5');
+  });
+
+  it('leaves body weight formatting alone', () => {
+    // Body weight keeps its tenth: the trend is read at that resolution.
+    expect(formatWeight(230)).toBe('230.0');
   });
 });
 

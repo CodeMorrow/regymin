@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { StyleSheet } from 'react-native';
 
@@ -21,7 +22,7 @@ import {
 } from '@/db/queries';
 import type { DayType, LiftEntry } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
-import { formatWeight, parseNumberInput, toDateKey } from '@/lib/calculations';
+import { formatLiftWeight, parseNumberInput, toDateKey } from '@/lib/calculations';
 
 type ExerciseInputs = Record<string, { weight: string; reps: string }>;
 
@@ -53,6 +54,11 @@ export default function LiftingScreen() {
   // for the new day's exercises.
   const [isLoading, setIsLoading] = useState(false);
 
+  // Deliberately useEffect on date/dayType, NOT useFocusEffect: reloading the inputs every
+  // time the screen regains focus would discard weights typed but not yet saved when you
+  // tab away mid-workout. Lift entries are only edited here, so they cannot go stale behind
+  // your back -- the freshness a focus reload would buy is worth less than the data it
+  // would throw away.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -68,16 +74,6 @@ export default function LiftingScreen() {
           };
         }
         setInputs(base);
-
-        // Fetched per exercise rather than in one query: each needs its own most-recent
-        // session, which may be a different date for each.
-        const prevPairs = await Promise.all(
-          EXERCISES_BY_DAY[dayType].map(
-            async (ex) => [ex.name, await getPreviousLiftEntry(db, ex.name, date)] as const
-          )
-        );
-        if (cancelled) return;
-        setPrevious(Object.fromEntries(prevPairs));
         setSaved(false);
       } catch (error) {
         console.error('Failed to load lifting entries:', error);
@@ -89,6 +85,30 @@ export default function LiftingScreen() {
       cancelled = true;
     };
   }, [date, dayType, db]);
+
+  // The "Last:" line is read-only, so refreshing it on focus costs nothing and cannot
+  // discard input. Fetched per exercise rather than in one query: each needs its own most
+  // recent session, which may be a different date for each.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      (async () => {
+        try {
+          const pairs = await Promise.all(
+            EXERCISES_BY_DAY[dayType].map(
+              async (ex) => [ex.name, await getPreviousLiftEntry(db, ex.name, date)] as const
+            )
+          );
+          if (!cancelled) setPrevious(Object.fromEntries(pairs));
+        } catch (error) {
+          console.error('Failed to load previous sessions:', error);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [db, date, dayType])
+  );
 
   const handleSave = () => {
     run(
@@ -199,7 +219,7 @@ export default function LiftingScreen() {
 /** "Last: 185 lb × 8,8,7 (Aug 4)", or a nudge when there is nothing to beat yet. */
 function describePrevious(entry: LiftEntry | null | undefined): string {
   if (!entry) return 'No previous session logged';
-  const parts = [entry.weight != null ? `${formatWeight(entry.weight)} lb` : null, entry.reps ? `× ${entry.reps}` : null]
+  const parts = [entry.weight != null ? `${formatLiftWeight(entry.weight)} lb` : null, entry.reps ? `× ${entry.reps}` : null]
     .filter(Boolean)
     .join(' ');
   const when = new Date(`${entry.date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
