@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { subDays } from 'date-fns';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
@@ -13,13 +13,36 @@ import { hasWeightChartData, WeightChart } from '@/components/weight-chart';
 import { Spacing } from '@/constants/theme';
 import { getFirstEntryDate, getSettings, listDailyEntriesInRange } from '@/db/queries';
 import type { DailyEntry, Settings } from '@/db/schema';
-import { bmi, lbsLost, lbsToGoal, rolling7DayAvg, ROLLING_AVG_WINDOW_DAYS, toDateKey } from '@/lib/calculations';
+import {
+  bmi,
+  buildWeeklyReview,
+  DEFAULT_DEFICIT_CALORIES,
+  lbsLost,
+  lbsToGoal,
+  rolling7DayAvg,
+  ROLLING_AVG_WINDOW_DAYS,
+  toDateKey,
+  type WeeklyReview,
+} from '@/lib/calculations';
 
 const CHART_WINDOW_DAYS = 30;
 // Extra days of history fetched before the display window so the trailing rolling
 // average is accurate even for the leftmost displayed/most-recent point. Derived from
 // the shared window constant so it can't silently drift out of sync with it.
 const CHART_LOOKBACK_PADDING_DAYS = ROLLING_AVG_WINDOW_DAYS - 1;
+// The review only needs the last two completed weeks, but it reads them from summaries
+// built over the fetched window. Eight weeks keeps the weeks it actually uses well clear
+// of the window's ragged leading edge, where a partly-covered week would skew a change.
+const REVIEW_WINDOW_DAYS = 56;
+const FETCH_WINDOW_DAYS = Math.max(CHART_WINDOW_DAYS + CHART_LOOKBACK_PADDING_DAYS, REVIEW_WINDOW_DAYS);
+
+/** Verbatim from the tracking system's weekly review. The rest are answered by the numbers
+ *  shown above them; these are the ones only you can answer, so they stay as prompts. */
+const REFLECTION_QUESTIONS = [
+  'What made this week harder than others, and is that likely to repeat?',
+  'Are my key lifts holding steady or improving?',
+  'Am I still finding this sustainable, or does something need to change before it becomes a problem?',
+];
 
 export default function DashboardScreen() {
   const db = useSQLiteContext();
@@ -33,7 +56,7 @@ export default function DashboardScreen() {
       let cancelled = false;
       (async () => {
         const today = new Date();
-        const rangeStart = toDateKey(subDays(today, CHART_WINDOW_DAYS + CHART_LOOKBACK_PADDING_DAYS - 1));
+        const rangeStart = toDateKey(subDays(today, FETCH_WINDOW_DAYS - 1));
         const [windowEntries, first, s] = await Promise.all([
           listDailyEntriesInRange(db, rangeStart, toDateKey(today)),
           getFirstEntryDate(db),
@@ -56,6 +79,19 @@ export default function DashboardScreen() {
     () => hasWeightChartData(entries, firstEntryDate, CHART_WINDOW_DAYS, today),
     [entries, firstEntryDate, today]
   );
+  const review = useMemo(
+    () =>
+      buildWeeklyReview(entries, {
+        asOfDate: today,
+        firstEntryDate,
+        heightInches: settings?.heightInches ?? null,
+        age: settings?.age ?? null,
+        deficitCalories: settings?.deficitTarget ?? null,
+        startWeight: settings?.startWeight ?? null,
+      }),
+    [entries, firstEntryDate, settings, today]
+  );
+
   const toGo = settings ? lbsToGoal(currentAvg, settings.goalWeight) : null;
   const lost = settings ? lbsLost(currentAvg, settings.startWeight) : null;
   const currentBmi = settings?.heightInches && currentAvg ? bmi(currentAvg, settings.heightInches) : null;
@@ -97,18 +133,100 @@ export default function DashboardScreen() {
 
       <Button label="Log today" onPress={() => router.push('/log')} />
 
-      {/* Review is intentionally not a tab: the native tab bar caps at 5 on Android and
-          the five existing tabs are the daily-use surfaces. This is a weekly stop. */}
-      <Pressable
-        onPress={() => router.push('/review')}
-        style={({ pressed }) => [styles.reviewLink, pressed && styles.pressed]}
-        accessibilityRole="button">
-        <ThemedText type="defaultBold" themeColor="accent">
-          Weekly review ›
-        </ThemedText>
-      </Pressable>
+      {/* The review lives here rather than on its own screen: it appears only once a full
+          week has finished, so it costs nothing on a fresh install, and the dashboard is
+          already the "how am I doing" surface. */}
+      {review && <WeeklyReviewSection review={review} deficit={settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} />}
     </Screen>
   );
+}
+
+function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; deficit: number }) {
+  const change = review.week.changeFromPriorWeek;
+
+  return (
+    <>
+      <ThemedText type="sectionTitle" themeColor="textSecondary" style={styles.reviewHeading}>
+        WEEKLY REVIEW · WEEK OF {formatWeekLabel(review.week.weekStart)}
+      </ThemedText>
+
+      <Card style={styles.reviewCard}>
+        <ThemedView style={styles.statGrid}>
+          <GridStat
+            label="Avg weight"
+            value={review.week.avgWeight != null ? review.week.avgWeight.toFixed(1) : EMPTY}
+          />
+          <GridStat label="vs prior" value={change != null ? `${change > 0 ? '+' : ''}${change.toFixed(1)}` : EMPTY} />
+          <GridStat label="Protein" value={review.adherencePct != null ? `${review.adherencePct}%` : EMPTY} />
+          <GridStat label="Workouts" value={`${review.workouts.logged}/${review.workouts.planned}`} />
+          <GridStat
+            label="Sleep"
+            value={review.week.avgSleepHours != null ? `${review.week.avgSleepHours.toFixed(1)}h` : EMPTY}
+          />
+          <GridStat
+            label="Energy"
+            value={review.week.avgEnergy != null ? `${review.week.avgEnergy.toFixed(1)}/5` : EMPTY}
+          />
+        </ThemedView>
+      </Card>
+
+      <Card style={styles.reviewCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          SUGGESTION
+        </ThemedText>
+        <ThemedText type="subtitle">{review.suggestion.headline}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {review.suggestion.rationale}
+        </ThemedText>
+        {review.suggestion.deltaRange && (
+          <>
+            <ThemedText type="defaultBold">
+              {formatTargetChange(review.currentTargets?.calorieTarget ?? null, deficit, review.suggestion.deltaRange)}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              Nothing changes on its own — update your deficit in Settings if you agree with it.
+            </ThemedText>
+          </>
+        )}
+      </Card>
+
+      <Card style={styles.reviewCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          ASK YOURSELF
+        </ThemedText>
+        {REFLECTION_QUESTIONS.map((q) => (
+          <ThemedText key={q} type="small" themeColor="textSecondary">
+            · {q}
+          </ThemedText>
+        ))}
+      </Card>
+    </>
+  );
+}
+
+/** "Aug 3" -- matches how History labels dates, rather than a bare ISO string. */
+function formatWeekLabel(date: string): string {
+  return new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/**
+ * Describes the change in terms of the deficit, because that is the field you actually edit --
+ * the calorie target itself is derived from weight and can't be typed in. A suggestion to eat
+ * 100-150 fewer calories is a suggestion to raise the deficit by the same amount.
+ */
+function formatTargetChange(
+  currentTarget: number | null,
+  currentDeficit: number,
+  [lo, hi]: readonly [number, number]
+): string {
+  const asc = (a: number, b: number) => (a < b ? ([a, b] as const) : ([b, a] as const));
+  // Calories down means deficit up, hence the sign flip.
+  const [defLo, defHi] = asc(currentDeficit - lo, currentDeficit - hi);
+  const deficitPart = `deficit ${currentDeficit} → ${defLo}-${defHi} cal/day`;
+
+  if (currentTarget == null) return `Suggested: ${deficitPart}.`;
+  const [calLo, calHi] = asc(currentTarget + lo, currentTarget + hi);
+  return `${currentTarget} → ${calLo}-${calHi} cal/day (${deficitPart})`;
 }
 
 const EMPTY = '—';
@@ -130,6 +248,19 @@ function StatTile({ label, value, unit }: { label: string; value: string; unit?:
         {label}
       </ThemedText>
     </Card>
+  );
+}
+
+function GridStat({ label, value }: { label: string; value: string }) {
+  return (
+    <ThemedView style={styles.gridStat}>
+      <ThemedText type="subtitle" numberOfLines={1}>
+        {value}
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+        {label}
+      </ThemedText>
+    </ThemedView>
   );
 }
 
@@ -156,10 +287,20 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   chartCard: { gap: Spacing.two },
-  reviewLink: {
-    alignItems: 'center',
-    minHeight: 44,
-    justifyContent: 'center',
+  reviewHeading: { marginTop: Spacing.three },
+  reviewCard: { gap: Spacing.two },
+  // Three across on a phone, wrapping to a second row -- six stats without the tall
+  // stacked layout two-per-row would produce.
+  statGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: Spacing.three,
+    backgroundColor: 'transparent',
   },
-  pressed: { opacity: 0.7 },
+  gridStat: {
+    flexBasis: '33%',
+    minWidth: 0,
+    gap: Spacing.half,
+    backgroundColor: 'transparent',
+  },
 });

@@ -33,9 +33,6 @@ export default function AppTabs() {
           <TabTrigger name="lifting" href="/lifting" asChild>
             <TabButton>Lifting</TabButton>
           </TabTrigger>
-          <TabTrigger name="review" href="/review" asChild>
-            <TabButton>Review</TabButton>
-          </TabTrigger>
           <TabTrigger name="settings" href="/settings" asChild>
             <TabButton>Settings</TabButton>
           </TabTrigger>

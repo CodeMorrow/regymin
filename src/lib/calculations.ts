@@ -322,6 +322,66 @@ export interface CalorieSuggestion {
   rationale: string;
 }
 
+export interface WeeklyReviewInputs {
+  /** The day the review is being run. The week containing it is excluded as in-progress. */
+  asOfDate: string;
+  firstEntryDate: string | null;
+  heightInches: number | null;
+  age: number | null;
+  deficitCalories: number | null;
+  startWeight: number | null;
+}
+
+export interface WeeklyReview {
+  week: WeeklySummary;
+  adherencePct: number | null;
+  lowEnergyDays: number;
+  workouts: ReturnType<typeof workoutCompletion>;
+  /** Targets from today's trend weight, for showing what a suggestion would change. */
+  currentTargets: MacroTargets | null;
+  suggestion: CalorieSuggestion;
+}
+
+/**
+ * Assembles everything the weekly review shows for the most recent *completed* week, or
+ * null when no week has finished yet.
+ *
+ * Lives here rather than in the screen so the rules stay testable: which week is reviewed,
+ * which weight each target is computed from, and how the suggestion is reached are all
+ * decisions worth pinning down independently of any UI.
+ */
+export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInputs): WeeklyReview | null {
+  const weeks = completedWeeks(allWeeklySummaries(entries), inputs.asOfDate);
+  if (weeks.length === 0) return null;
+
+  const week = weeks[0];
+  const macroInputs = {
+    heightInches: inputs.heightInches,
+    age: inputs.age,
+    deficitCalories: inputs.deficitCalories,
+  };
+
+  // Adherence is judged against the protein target that applied *during that week*, which
+  // follows from that week's average weight -- not from today's, which has since moved.
+  const weekTargets = calculateTargets({ ...macroInputs, weightLb: week.avgWeight });
+  const currentTargets = calculateTargets({
+    ...macroInputs,
+    weightLb: weightForTargets(entries, inputs.asOfDate, inputs.firstEntryDate, inputs.startWeight),
+  });
+
+  const adherencePct = proteinAdherencePct(entries, week.weekStart, weekTargets?.proteinTarget ?? null);
+  const lowEnergyDays = lowEnergyDayCount(entries, week.weekStart);
+
+  return {
+    week,
+    adherencePct,
+    lowEnergyDays,
+    currentTargets,
+    workouts: workoutCompletion(entries, week.weekStart),
+    suggestion: suggestCalorieAdjustment(weeks, { adherencePct, lowEnergyDays }),
+  };
+}
+
 export interface AdjustmentContext {
   /** Protein adherence for the week under review, or null when no target is set. */
   adherencePct: number | null;

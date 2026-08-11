@@ -2,7 +2,7 @@
 
 A personal, continuous health tracker: weight (with a 7-day rolling average, not daily noise), BMI, calories, protein, water, sleep, energy, and a 4-day upper/lower lifting split. Single user, fully local — no backend, no login, no cloud sync.
 
-Calorie and protein targets are **derived from your current weight**, not stored, so they recalculate on their own as the trend moves. A weekly review reads the last completed week and suggests calorie adjustments for you to approve — it never changes anything by itself.
+Calorie and protein targets are **derived from your current weight**, not stored, so they recalculate on their own as the trend moves. A weekly review sits on the dashboard, reading the last completed week and suggesting calorie adjustments for you to approve — it never changes anything by itself. It appears only once a full Monday-Sunday week has finished, so a fresh install shows nothing.
 
 ## Stack
 

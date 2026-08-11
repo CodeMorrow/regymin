@@ -1,0 +1,123 @@
+import { buildWeeklyReview } from '@/lib/calculations';
+
+import { makeEntry, WEEK_A, WEEK_B, WEEK_C } from './fixtures';
+
+const PROFILE = { heightInches: 74, age: 37, deficitCalories: 500, startWeight: 230 };
+
+/** A full Mon-Sun week of identical entries, so weekly averages are predictable. */
+function fullWeek(weekStart: string, over: Parameters<typeof makeEntry>[1] = {}) {
+  const start = new Date(`${weekStart}T00:00:00`);
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    return makeEntry(d.toISOString().slice(0, 10), over);
+  });
+}
+
+const AS_OF = '2026-08-10'; // Monday: the weeks starting WEEK_A/B/C have all finished
+
+describe('buildWeeklyReview', () => {
+  it('returns null until a full week has finished', () => {
+    // Only the in-progress week exists, and a partial week must never be reviewed.
+    const entries = [makeEntry('2026-08-10', { weight: 228 })];
+    expect(buildWeeklyReview(entries, { asOfDate: AS_OF, firstEntryDate: '2026-08-10', ...PROFILE })).toBeNull();
+  });
+
+  it('returns null when nothing is logged at all', () => {
+    expect(buildWeeklyReview([], { asOfDate: AS_OF, firstEntryDate: null, ...PROFILE })).toBeNull();
+  });
+
+  it('reviews the most recent completed week, not the one in progress', () => {
+    const entries = [
+      ...fullWeek(WEEK_B, { weight: 230 }),
+      ...fullWeek(WEEK_C, { weight: 228 }),
+      makeEntry('2026-08-10', { weight: 999 }), // in-progress week, must be ignored
+    ];
+    const review = buildWeeklyReview(entries, { asOfDate: AS_OF, firstEntryDate: WEEK_B, ...PROFILE })!;
+
+    expect(review.week.weekStart).toBe(WEEK_C);
+    expect(review.week.avgWeight).toBe(228);
+    expect(review.week.changeFromPriorWeek).toBe(-2);
+  });
+
+  it('judges protein adherence against the target for that week, not today', () => {
+    // The reviewed week averaged 240 lb -> 216g target, so 210g protein misses.
+    // Against today's lighter weight the target would be lower and it would pass.
+    const entries = [
+      ...fullWeek(WEEK_B, { weight: 240, protein: 210 }),
+      ...fullWeek(WEEK_C, { weight: 240, protein: 210 }),
+    ];
+    const review = buildWeeklyReview(entries, { asOfDate: AS_OF, firstEntryDate: WEEK_B, ...PROFILE })!;
+    expect(review.adherencePct).toBe(0);
+  });
+
+  it('counts adherence when protein clears the target for that week', () => {
+    const entries = [
+      ...fullWeek(WEEK_B, { weight: 200, protein: 200 }),
+      ...fullWeek(WEEK_C, { weight: 200, protein: 200 }),
+    ];
+    // 200 lb -> 180g target, so all 7 days clear it.
+    expect(buildWeeklyReview(entries, { asOfDate: AS_OF, firstEntryDate: WEEK_B, ...PROFILE })!.adherencePct).toBe(100);
+  });
+
+  it('surfaces low-energy days and lets them block a cut', () => {
+    const flat = [
+      ...fullWeek(WEEK_A, { weight: 230 }),
+      ...fullWeek(WEEK_B, { weight: 230 }),
+      ...fullWeek(WEEK_C, { weight: 230, energyRating: 1, protein: 999 }),
+    ];
+    const review = buildWeeklyReview(flat, { asOfDate: AS_OF, firstEntryDate: WEEK_A, ...PROFILE })!;
+    expect(review.lowEnergyDays).toBe(7);
+    expect(review.suggestion.kind).toBe('hold');
+    expect(review.suggestion.rationale).toMatch(/sleep and stress/);
+  });
+
+  it('suggests a cut on a genuine stall with good adherence and energy', () => {
+    const flat = [
+      ...fullWeek(WEEK_A, { weight: 230, protein: 999, energyRating: 5 }),
+      ...fullWeek(WEEK_B, { weight: 230, protein: 999, energyRating: 5 }),
+      ...fullWeek(WEEK_C, { weight: 230, protein: 999, energyRating: 5 }),
+    ];
+    const review = buildWeeklyReview(flat, { asOfDate: AS_OF, firstEntryDate: WEEK_A, ...PROFILE })!;
+    expect(review.suggestion.kind).toBe('cut');
+    expect(review.suggestion.deltaRange).toEqual([-150, -100]);
+  });
+
+  it('reports workout completion against the split', () => {
+    const entries = [
+      ...fullWeek(WEEK_B, { weight: 230 }),
+      ...fullWeek(WEEK_C, { weight: 229 }).map((e, i) =>
+        i < 2 ? { ...e, workoutType: i === 0 ? 'Upper 1' : 'Lower 1' } : e
+      ),
+    ];
+    const review = buildWeeklyReview(entries, { asOfDate: AS_OF, firstEntryDate: WEEK_B, ...PROFILE })!;
+    expect(review.workouts).toEqual({ logged: 2, planned: 4, pct: 50 });
+  });
+
+  it('still reviews the week when the profile is incomplete', () => {
+    // No height/age means no targets and no adherence, but weight trend still works --
+    // the review must not vanish just because the profile was never filled in.
+    const entries = [...fullWeek(WEEK_B, { weight: 230 }), ...fullWeek(WEEK_C, { weight: 228 })];
+    const review = buildWeeklyReview(entries, {
+      asOfDate: AS_OF,
+      firstEntryDate: WEEK_B,
+      heightInches: null,
+      age: null,
+      deficitCalories: null,
+      startWeight: null,
+    })!;
+
+    expect(review).not.toBeNull();
+    expect(review.currentTargets).toBeNull();
+    expect(review.adherencePct).toBeNull();
+    expect(review.week.avgWeight).toBe(228);
+  });
+
+  it('computes current targets from the latest trend weight', () => {
+    const entries = [...fullWeek(WEEK_B, { weight: 230 }), ...fullWeek(WEEK_C, { weight: 220 })];
+    const review = buildWeeklyReview(entries, { asOfDate: AS_OF, firstEntryDate: WEEK_B, ...PROFILE })!;
+    expect(review.currentTargets).not.toBeNull();
+    // Trend weight is at/below the reviewed week's average, so protein tracks it.
+    expect(review.currentTargets!.proteinTarget).toBeLessThanOrEqual(207);
+  });
+});
