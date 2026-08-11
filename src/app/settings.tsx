@@ -13,6 +13,7 @@ import { Spacing } from '@/constants/theme';
 import {
   getFirstEntryDate,
   getSettings,
+  listAllLiftEntries,
   listDailyEntries,
   resetAllData,
   serializeWrite,
@@ -22,6 +23,8 @@ import {
 import type { DailyEntry, Settings } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
+import { buildDailyEntriesCsv, buildLiftEntriesCsv, exportFileName } from '@/lib/csv';
+import { exportCsv } from '@/lib/export-file';
 import { isHealthAvailable, readHealthDay, requestHealthAccess } from '@/lib/health-source';
 import {
   calculateTargets,
@@ -70,6 +73,10 @@ export default function SettingsScreen() {
   // Shared by Save and Reset -- both write to the same settings row, so one must
   // finish before the other starts (also disables both controls for clear UI feedback).
   const { isBusy, run } = useAsyncAction();
+  // Export gets its own instance: it only reads, so there is no reason for it to gray out
+  // Save, or for a half-finished save to gray it out.
+  const { isBusy: isExporting, run: runExport } = useAsyncAction();
+  const [exportNote, setExportNote] = useState<string | null>(null);
   // Gates Save/Reset until the settings row has actually loaded at least once -- without
   // this, Save is pressable the instant the screen mounts/focuses, while `values` still
   // holds its empty-string initial state, and would write nulls over every real setting.
@@ -145,6 +152,32 @@ export default function SettingsScreen() {
       }),
     [currentWeight, settings]
   );
+
+  /** Reads fresh from the database rather than reusing the screen's `entries` state --
+   *  that was loaded on focus, and a backup should reflect what is stored right now. */
+  const handleExport = (kind: 'daily' | 'lifts') => {
+    runExport(
+      async () => {
+        setExportNote(null);
+        const today = toDateKey(new Date());
+        const csv =
+          kind === 'daily'
+            ? buildDailyEntriesCsv(await listDailyEntries(db))
+            : buildLiftEntriesCsv(await listAllLiftEntries(db));
+
+        const result = await exportCsv(exportFileName(kind, today), csv);
+        // The share sheet never reports which target you picked, or whether you cancelled,
+        // so this says the file was written -- not that it was saved anywhere.
+        setExportNote(
+          result.status === 'shared'
+            ? `${kind === 'daily' ? 'Daily log' : 'Lifts'} exported.`
+            : `Sharing is unavailable here. File written to ${result.uri}`
+        );
+      },
+      'Export failed',
+      'Your data could not be exported. Please try again.'
+    );
+  };
 
   const handleReset = () => {
     Alert.alert(
@@ -294,6 +327,35 @@ export default function SettingsScreen() {
         </Card>
       )}
 
+      <Card style={styles.exportCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          EXPORT
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          Writes a CSV and opens the share sheet — save it to Files, mail it to yourself, drop
+          it in a spreadsheet. Your data otherwise lives only on this phone.
+        </ThemedText>
+        <Button
+          label={isExporting ? 'Exporting…' : 'Export daily log'}
+          variant="secondary"
+          onPress={() => handleExport('daily')}
+          disabled={isExporting}
+        />
+        <Button
+          label={isExporting ? 'Exporting…' : 'Export lifts'}
+          variant="secondary"
+          onPress={() => handleExport('lifts')}
+          disabled={isExporting}
+        />
+        {/* Two files, not one: daily entries and lifts have different columns, and the
+            share sheet takes a single file at a time. */}
+        {exportNote ? (
+          <ThemedText type="small" themeColor="accent">
+            {exportNote}
+          </ThemedText>
+        ) : null}
+      </Card>
+
       <Pressable
         onPress={handleReset}
         disabled={isBusy || isLoading}
@@ -332,6 +394,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   targetsCard: { gap: Spacing.two },
   healthCard: { gap: Spacing.two },
+  exportCard: { gap: Spacing.two },
   healthRow: {
     flexDirection: 'row',
     alignItems: 'center',
