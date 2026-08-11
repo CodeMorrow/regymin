@@ -233,8 +233,13 @@ export default function SettingsScreen() {
                 // Ask for access at the moment you turn it on, not on first launch --
                 // a permission prompt before you have any reason to trust the app is the
                 // fastest way to get permanently denied.
-                if (next) await requestHealthAccess();
-                setHealthSyncEnabled(next);
+                // Only enable if the prompt actually ran. It returns true when the prompt
+                // completed -- not that you granted anything, which iOS never reveals --
+                // so a false here means the request itself failed and leaving the switch
+                // on would be a lie.
+                if (!next) return setHealthSyncEnabled(false);
+                const ok = await requestHealthAccess();
+                setHealthSyncEnabled(ok);
               }}
               disabled={isBusy || isLoading}
               trackColor={{ true: theme.accent, false: theme.backgroundSelected }}

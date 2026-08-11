@@ -17,6 +17,29 @@ export interface HealthDay {
   waterOz: number | null;
 }
 
+/** The types read. Read-only by design: MyFitnessPal, your scale and the Watch own this
+ *  data, and a second writer would create duplicate entries in Health. */
+export const HEALTH_READ_TYPES = [
+  'HKQuantityTypeIdentifierBodyMass',
+  'HKQuantityTypeIdentifierStepCount',
+  'HKQuantityTypeIdentifierDietaryEnergyConsumed',
+  'HKQuantityTypeIdentifierDietaryProtein',
+  'HKQuantityTypeIdentifierDietaryWater',
+  'HKCategoryTypeIdentifierSleepAnalysis',
+] as const;
+
+/**
+ * The argument for HealthKit's authorization request.
+ *
+ * A named struct, never a bare array -- the native side expects `{ toShare?, toRead? }`,
+ * and passing an array crashed the app outright rather than throwing. `toShare` is omitted
+ * because we never write, and asking for share access without NSHealthUpdateUsageDescription
+ * is itself a crash.
+ */
+export function buildAuthRequest() {
+  return { toRead: HEALTH_READ_TYPES };
+}
+
 export interface QuantitySample {
   quantity: number;
 }

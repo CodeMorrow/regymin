@@ -2,6 +2,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
 
 import {
+  buildAuthRequest,
   latestQuantity,
   mergeHealthIntoEntry,
   sumQuantity,
@@ -12,17 +13,6 @@ import {
 
 export { mergeHealthIntoEntry };
 export type { HealthDay };
-
-/** The types read. Read-only by design: MyFitnessPal, your scale and the Watch own this
- *  data, and a second writer would create duplicate entries in Health. */
-const READ_TYPES = [
-  'HKQuantityTypeIdentifierBodyMass',
-  'HKQuantityTypeIdentifierStepCount',
-  'HKQuantityTypeIdentifierDietaryEnergyConsumed',
-  'HKQuantityTypeIdentifierDietaryProtein',
-  'HKQuantityTypeIdentifierDietaryWater',
-  'HKCategoryTypeIdentifierSleepAnalysis',
-] as const;
 
 /** Sleep stages that count as actually asleep. HealthKit also records "in bed" and
  *  "awake", which must not be counted -- see totalSleepHours. */
@@ -36,6 +26,7 @@ const ASLEEP_VALUES = new Set(['asleepUnspecified', 'asleepCore', 'asleepDeep', 
  * wherever Health isn't available -- including the Expo Go dev loop.
  */
 type HealthKitModule = typeof import('@kingstinct/react-native-healthkit');
+type QuantityTypeIdentifier = Parameters<HealthKitModule['queryQuantitySamples']>[0];
 let cached: HealthKitModule | null | undefined;
 
 function loadModule(): HealthKitModule | null {
@@ -82,7 +73,7 @@ export async function requestHealthAccess(): Promise<boolean> {
   const hk = loadModule();
   if (!hk) return false;
   try {
-    await hk.requestAuthorization(READ_TYPES as unknown as Parameters<typeof hk.requestAuthorization>[0]);
+    await hk.requestAuthorization(buildAuthRequest());
     return true;
   } catch (error) {
     console.error('HealthKit authorization failed:', error);
@@ -118,11 +109,13 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
   if (!hk || !isHealthAvailable()) return empty;
 
   const { from, to } = dayBounds(date);
-  const filter = { filter: { startDate: from, endDate: to } };
+  // The date range nests under `filter.date`, and `limit` is required -- a non-positive
+  // value means "all samples". Both were wrong before and hidden by a cast.
+  const options = { filter: { date: { startDate: from, endDate: to } }, limit: -1 } as const;
 
-  const quantity = async (identifier: string, unit: string) => {
+  const quantity = async (identifier: QuantityTypeIdentifier, unit: string) => {
     try {
-      const samples = await hk.queryQuantitySamples(identifier as never, { ...filter, unit } as never);
+      const samples = await hk.queryQuantitySamples(identifier, { ...options, unit });
       return samples.map((s) => ({ quantity: s.quantity, date: new Date(s.endDate).toISOString() }));
     } catch {
       return [];
@@ -137,11 +130,11 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     quantity('HKQuantityTypeIdentifierDietaryWater', 'fl_oz_us'),
     (async (): Promise<SleepSample[]> => {
       try {
-        const samples = await hk.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis' as never, filter as never);
+        const samples = await hk.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', options);
         return samples.map((s) => ({
           start: new Date(s.startDate).toISOString(),
           end: new Date(s.endDate).toISOString(),
-          asleep: ASLEEP_VALUES.has(String((s as { categoryValue?: unknown }).categoryValue)),
+          asleep: ASLEEP_VALUES.has(String(s.value)),
         }));
       } catch {
         return [];

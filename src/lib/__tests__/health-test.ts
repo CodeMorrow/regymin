@@ -1,4 +1,12 @@
-import { latestQuantity, mergeHealthIntoEntry, sumQuantity, totalSleepHours, type HealthDay } from '@/lib/health';
+import {
+  buildAuthRequest,
+  HEALTH_READ_TYPES,
+  latestQuantity,
+  mergeHealthIntoEntry,
+  sumQuantity,
+  totalSleepHours,
+  type HealthDay,
+} from '@/lib/health';
 
 import { makeEntry } from './fixtures';
 
@@ -10,6 +18,33 @@ const EMPTY_HEALTH: HealthDay = {
   proteinG: null,
   waterOz: null,
 };
+
+describe('buildAuthRequest', () => {
+  it('is a named struct, not a bare array', () => {
+    // Regression guard for a crash, not a thrown error: the native side expects
+    // { toShare?, toRead? }, and handing it an array took the whole app down.
+    const request = buildAuthRequest();
+    expect(Array.isArray(request)).toBe(false);
+    expect(Array.isArray(request.toRead)).toBe(true);
+  });
+
+  it('asks for no write access at all', () => {
+    // We only read. Requesting share access without NSHealthUpdateUsageDescription --
+    // which we deliberately do not ship -- is itself an immediate crash.
+    expect(buildAuthRequest()).not.toHaveProperty('toShare');
+  });
+
+  it('requests exactly the types the Log screen fills', () => {
+    expect([...HEALTH_READ_TYPES]).toEqual([
+      'HKQuantityTypeIdentifierBodyMass',
+      'HKQuantityTypeIdentifierStepCount',
+      'HKQuantityTypeIdentifierDietaryEnergyConsumed',
+      'HKQuantityTypeIdentifierDietaryProtein',
+      'HKQuantityTypeIdentifierDietaryWater',
+      'HKCategoryTypeIdentifierSleepAnalysis',
+    ]);
+  });
+});
 
 describe('sumQuantity', () => {
   it('adds every sample in the day', () => {
