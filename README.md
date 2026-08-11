@@ -1,6 +1,6 @@
 # Regymin
 
-A personal, continuous health tracker: weight (with a 7-day rolling average, not daily noise), BMI, calories, protein, water, sleep, energy, and a 4-day upper/lower lifting split. Single user, fully local — no backend, no login, no cloud sync.
+A personal, continuous health tracker: weight (with a 7-day rolling average, not daily noise), waist, BMI, calories, protein, water, sleep, energy, and a 4-day upper/lower lifting split. Single user, fully local — no backend, no login, no cloud sync.
 
 Calorie and protein targets are **derived from your current weight**, not stored, so they recalculate on their own as the trend moves. A weekly review sits on the dashboard, reading the last completed week and suggesting calorie adjustments for you to approve — it never changes anything by itself. It appears only once a full Monday-Sunday week has finished, so a fresh install shows nothing.
 
@@ -39,6 +39,24 @@ Two things worth knowing when something looks wrong:
 - The native module is absent in Expo Go, so Health is feature-detected via
   `expo-constants` *before* the module is required. Requiring it there resolves fine and
   then throws from a property getter, which escapes a try/catch and crashes the render.
+
+## Waist
+
+Optional, and measured weekly rather than daily — most rows have none, and a blank must
+never collapse to `0`. It is the one metric neither MyFitnessPal nor Apple Fitness records,
+so unlike weight and nutrition it cannot arrive through Health; it exists only if you enter it.
+
+It earns its place by changing the advice. At a high protein intake while lifting, a flat
+scale with a shrinking waist is **recomposition, not a stall** — losing fat while holding
+muscle, which is the outcome the plan is built for. Without waist, the weekly review reads
+those two weeks as a plateau and suggests cutting calories, which is the wrong answer at
+exactly the moment things are working. So a waist drop of at least 0.25 in (about what a
+tape resolves on a soft edge) blocks the cut.
+
+That gate sits *above* the protein-adherence gate on purpose: adherence is a process metric,
+while the tape measures the outcome that process exists to produce. It sits *below* the
+low-energy gate, because both say "hold" and wrecked sleep is the more actionable
+explanation. Not measuring changes nothing — a null waist leaves the older rules intact.
 
 ## Export
 
@@ -104,7 +122,7 @@ that once — the scroller always stretches, and the max-width cap lives on an i
 
 ## Data model
 
-- `daily_entries` — one row per date: weight, calories, protein, water, sleep, steps, energy rating, workout type, notes
+- `daily_entries` — one row per date: weight, waist, calories, protein, water, sleep, steps, energy rating, workout type, notes
 - `lift_entries` — one row per date + exercise: weight, reps
 - `settings` — goal weight, optional starting weight, height, age, daily calorie deficit
 
