@@ -3,6 +3,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 interface ButtonProps {
   label: string;
@@ -13,6 +14,7 @@ interface ButtonProps {
 }
 
 export function Button({ label, onPress, disabled, variant = 'primary' }: ButtonProps) {
+  const theme = useTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -27,7 +29,11 @@ export function Button({ label, onPress, disabled, variant = 'primary' }: Button
       style={({ pressed }) => [disabled && styles.disabled, pressed && styles.pressed]}>
       <ThemedView
         type={variant === 'primary' ? 'accent' : 'backgroundElement'}
-        style={styles.button}>
+        // A secondary button is filled with the very colour a Card already is, so on a card
+        // it had no visible edge at all -- just floating text. The outline gives it one on
+        // any surface; `border` is the shared UI-boundary token, 3.02:1 on the card and
+        // 3.65:1 on the page background, both clearing WCAG 1.4.11.
+        style={[styles.button, variant === 'secondary' && { borderWidth: 1, borderColor: theme.border }]}>
         <ThemedText type="defaultBold" themeColor={variant === 'primary' ? 'accentText' : 'text'}>
           {label}
         </ThemedText>
