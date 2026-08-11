@@ -16,6 +16,7 @@ import type { DailyEntry, Settings } from '@/db/schema';
 import {
   bmi,
   buildWeeklyReview,
+  formatWeight,
   DEFAULT_DEFICIT_CALORIES,
   lbsLost,
   lbsToGoal,
@@ -104,7 +105,7 @@ export default function DashboardScreen() {
         </ThemedText>
         {currentAvg != null ? (
           <ThemedView style={styles.metricRow}>
-            <ThemedText type="metric">{currentAvg.toFixed(1)}</ThemedText>
+            <ThemedText type="metric">{formatWeight(currentAvg)}</ThemedText>
             <ThemedText type="subtitle" themeColor="textSecondary">
               lb
             </ThemedText>
@@ -117,8 +118,8 @@ export default function DashboardScreen() {
       </ThemedView>
 
       <ThemedView style={styles.statsRow}>
-        <StatTile label="Lost" value={lost != null ? lost.toFixed(1) : EMPTY} unit="lb" />
-        <StatTile label="To go" value={toGo != null ? toGo.toFixed(1) : EMPTY} unit="lb" />
+        <StatTile label="Lost" value={lost != null ? formatWeight(lost) : EMPTY} unit="lb" />
+        <StatTile label="To go" value={toGo != null ? formatWeight(toGo) : EMPTY} unit="lb" />
         <StatTile label="BMI" value={currentBmi != null ? currentBmi.toFixed(1) : EMPTY} />
       </ThemedView>
 
@@ -154,7 +155,7 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
         <ThemedView style={styles.statGrid}>
           <GridStat
             label="Avg weight"
-            value={review.week.avgWeight != null ? review.week.avgWeight.toFixed(1) : EMPTY}
+            value={review.week.avgWeight != null ? formatWeight(review.week.avgWeight) : EMPTY}
           />
           <GridStat label="vs prior" value={change != null ? `${change > 0 ? '+' : ''}${change.toFixed(1)}` : EMPTY} />
           <GridStat label="Protein" value={review.adherencePct != null ? `${review.adherencePct}%` : EMPTY} />

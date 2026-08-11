@@ -11,7 +11,7 @@ import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { listDailyEntries } from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
-import { allWeeklySummaries, type WeeklySummary } from '@/lib/calculations';
+import { allWeeklySummaries, formatWeight, type WeeklySummary } from '@/lib/calculations';
 
 type Mode = 'Daily' | 'Weekly';
 const MODES: Mode[] = ['Daily', 'Weekly'];
@@ -68,7 +68,7 @@ export default function HistoryScreen() {
                 </ThemedView>
                 <ThemedView style={styles.rowRight}>
                   <ThemedText type="defaultBold" numberOfLines={1}>
-                    {item.weight != null ? `${item.weight}` : '—'}
+                    {item.weight != null ? formatWeight(item.weight) : '—'}
                   </ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
                     {item.weight != null ? 'lb' : ''}
@@ -100,7 +100,7 @@ export default function HistoryScreen() {
                 </ThemedText>
               </ThemedView>
               <ThemedView style={styles.weekGrid}>
-                <WeekStat label="Avg weight" value={item.avgWeight != null ? `${item.avgWeight.toFixed(1)}` : '—'} />
+                <WeekStat label="Avg weight" value={item.avgWeight != null ? formatWeight(item.avgWeight) : '—'} />
                 <WeekStat label="Avg cal" value={item.avgCalories != null ? item.avgCalories.toFixed(0) : '—'} />
                 <WeekStat label="Protein" value={item.avgProtein != null ? `${item.avgProtein.toFixed(0)}g` : '—'} />
                 <WeekStat label="Water" value={item.avgWater != null ? `${item.avgWater.toFixed(0)}oz` : '—'} />

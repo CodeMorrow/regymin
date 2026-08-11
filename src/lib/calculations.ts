@@ -12,10 +12,40 @@ export function toFiniteOrNull(n: number): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Parses a form text field into a finite number, or null for empty/invalid input (e.g. ".", "-"). */
+/**
+ * Decimal places kept for every measurement in the app -- body weight, lift weight, water,
+ * sleep, height.
+ *
+ * One, not zero: scales report tenths, and the suggestion engine treats a week as flat
+ * within 0.5 lb, so whole-pound rounding would inject error the same size as the signal it
+ * acts on. Not more than one either -- past a tenth it is noise nobody weighs to.
+ */
+const MEASUREMENT_DECIMALS = 1;
+const MEASUREMENT_FACTOR = 10 ** MEASUREMENT_DECIMALS;
+
+/**
+ * Parses a form text field into a finite number, or null for empty/invalid input (e.g. ".", "-").
+ *
+ * Rounds to `MEASUREMENT_DECIMALS` at this boundary so binary-float artifacts can never be
+ * persisted: 228.8 + 0.4 is 229.20000000000002, and a value like that stored once shows up
+ * verbatim on every screen that renders it afterwards.
+ */
 export function parseNumberInput(text: string): number | null {
   if (!text.trim()) return null;
-  return toFiniteOrNull(parseFloat(text));
+  const parsed = toFiniteOrNull(parseFloat(text));
+  if (parsed == null) return null;
+  return Math.round(parsed * MEASUREMENT_FACTOR) / MEASUREMENT_FACTOR;
+}
+
+/**
+ * Renders a weight for display, always at one decimal.
+ *
+ * Exists so the decision lives in one place: History used to interpolate the raw number,
+ * which is how 229.20000000000002 reached the screen while every other surface, already
+ * calling toFixed, looked fine.
+ */
+export function formatWeight(lb: number): string {
+  return lb.toFixed(MEASUREMENT_DECIMALS);
 }
 
 /** Parses a form text field into a finite integer, or null for empty/invalid input. */

@@ -1,6 +1,7 @@
 import {
   allWeeklySummaries,
   bmi,
+  formatWeight,
   getWorkoutTypeForDate,
   lbsLost,
   lbsToGoal,
@@ -36,6 +37,35 @@ describe('input parsing', () => {
     expect(parseNumberInput('228.4')).toBe(228.4);
     expect(parseIntInput('2450')).toBe(2450);
     expect(parseIntInput('2450.9')).toBe(2450);
+  });
+
+  it('rounds to one decimal so float artifacts never reach the database', () => {
+    // 228.8 + 0.4 is 229.20000000000002 in IEEE-754. Anything that arrives already
+    // carrying that tail gets cleaned at the boundary rather than stored.
+    expect(parseNumberInput('229.20000000000002')).toBe(229.2);
+    expect(parseNumberInput('228.44')).toBe(228.4);
+    expect(parseNumberInput('228.45')).toBe(228.5);
+    expect(parseNumberInput('74.25')).toBe(74.3);
+  });
+
+  it('leaves whole numbers whole', () => {
+    expect(parseNumberInput('230')).toBe(230);
+    expect(parseNumberInput('230.0')).toBe(230);
+  });
+});
+
+describe('formatWeight', () => {
+  it('always renders one decimal', () => {
+    expect(formatWeight(229.20000000000002)).toBe('229.2');
+    expect(formatWeight(230)).toBe('230.0');
+    expect(formatWeight(228.44)).toBe('228.4');
+  });
+
+  it('does not round away a meaningful tenth', () => {
+    // The suggestion engine calls a week flat within 0.5 lb, so tenths carry signal --
+    // rounding display to whole pounds would hide changes the engine acts on.
+    expect(formatWeight(228.5)).toBe('228.5');
+    expect(formatWeight(229.4)).toBe('229.4');
   });
 });
 
