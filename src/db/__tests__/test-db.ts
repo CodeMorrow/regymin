@@ -99,6 +99,15 @@ export function seedV3Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   `);
 }
 
+/** The v4 schema: v3 plus the Apple Health opt-in. */
+export function seedV4Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV3Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE settings ADD COLUMN health_sync_enabled INTEGER NOT NULL DEFAULT 0;
+    PRAGMA user_version = 4;
+  `);
+}
+
 /** The v2 schema: v1 plus the energy_rating column. */
 export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   seedV1Schema(db);

@@ -7,6 +7,9 @@ export type DayType = 'Upper 1' | 'Lower 1' | 'Upper 2' | 'Lower 2';
 export interface DailyEntry {
   date: string; // YYYY-MM-DD, primary key
   weight: number | null; // lb
+  /** Waist circumference in inches. Measured weekly rather than daily, so most days are
+   *  null -- and null must stay distinct from a real measurement, never coerced to 0. */
+  waistInches: number | null;
   calories: number | null;
   protein: number | null; // grams
   water: number | null; // oz
@@ -45,7 +48,7 @@ export interface Settings {
 /** Bump this and add a matching `if (version === N)` block below for every schema change.
  *  Blocks run in sequence and each one advances `version`, so a database created at any
  *  older version catches up by replaying only the migrations it hasn't seen yet. */
-const DATABASE_VERSION = 4;
+const DATABASE_VERSION = 5;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
@@ -124,6 +127,13 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     // reason to trust the app with it, is the fastest way to get permanently denied.
     await db.execAsync(`ALTER TABLE settings ADD COLUMN health_sync_enabled INTEGER NOT NULL DEFAULT 0;`);
     version = 4;
+  }
+
+  if (version === 4) {
+    // Nullable with no default, like energy_rating: waist is measured weekly, so most days
+    // genuinely have none, and a default of 0 would read as a measurement in every average.
+    await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN waist_inches REAL;`);
+    version = 5;
   }
 
   await db.execAsync(`PRAGMA user_version = ${version};`);

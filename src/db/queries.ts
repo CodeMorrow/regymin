@@ -39,6 +39,7 @@ export function serializeWrite<T>(task: () => Promise<T>): Promise<T> {
 type DailyEntryRow = {
   date: string;
   weight: number | null;
+  waist_inches: number | null;
   calories: number | null;
   protein: number | null;
   water: number | null;
@@ -53,6 +54,7 @@ function rowToDailyEntry(row: DailyEntryRow): DailyEntry {
   return {
     date: row.date,
     weight: row.weight,
+    waistInches: row.waist_inches,
     calories: row.calories,
     protein: row.protein,
     water: row.water,
@@ -96,10 +98,11 @@ export async function listDailyEntriesInRange(
 
 export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): Promise<void> {
   await db.runAsync(
-    `INSERT INTO daily_entries (date, weight, calories, protein, water, sleep_hours, steps, energy_rating, workout_type, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO daily_entries (date, weight, waist_inches, calories, protein, water, sleep_hours, steps, energy_rating, workout_type, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(date) DO UPDATE SET
        weight = excluded.weight,
+       waist_inches = excluded.waist_inches,
        calories = excluded.calories,
        protein = excluded.protein,
        water = excluded.water,
@@ -111,6 +114,7 @@ export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): P
     [
       entry.date,
       toSqlNumber(entry.weight),
+      toSqlNumber(entry.waistInches),
       toSqlNumber(entry.calories),
       toSqlNumber(entry.protein),
       toSqlNumber(entry.water),
