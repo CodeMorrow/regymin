@@ -2,6 +2,7 @@ import {
   buildAuthRequest,
   HEALTH_READ_TYPES,
   latestQuantity,
+  sleepWindowFor,
   mergeHealthIntoEntry,
   sumQuantity,
   totalSleepHours,
@@ -117,6 +118,29 @@ describe('totalSleepHours', () => {
   it('returns null when nothing was recorded', () => {
     expect(totalSleepHours([])).toBeNull();
     expect(totalSleepHours([{ start: '2026-08-09T22:00:00Z', end: '2026-08-10T06:00:00Z', asleep: false }])).toBeNull();
+  });
+});
+
+describe('sleepWindowFor', () => {
+  it('spans the night before the wake date, not the calendar day', () => {
+    // You fall asleep the evening before you wake. A midnight-to-midnight window would
+    // miss most of the night, which is why sleep is read noon to noon instead.
+    const { from, to } = sleepWindowFor('2026-08-11');
+    expect(from.getDate()).toBe(10);
+    expect(from.getHours()).toBe(12);
+    expect(to.getDate()).toBe(11);
+    expect(to.getHours()).toBe(12);
+  });
+
+  it('covers a full 24 hours', () => {
+    const { from, to } = sleepWindowFor('2026-08-11');
+    expect(to.getTime() - from.getTime()).toBe(24 * 60 * 60 * 1000);
+  });
+
+  it('handles a month boundary', () => {
+    const { from } = sleepWindowFor('2026-09-01');
+    expect(from.getMonth()).toBe(7); // August, zero-indexed
+    expect(from.getDate()).toBe(31);
   });
 });
 

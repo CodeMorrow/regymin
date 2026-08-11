@@ -48,6 +48,20 @@ export interface DatedQuantitySample extends QuantitySample {
   date: string;
 }
 
+/**
+ * The window a night's sleep is read from, for a given wake date.
+ *
+ * Not midnight-to-midnight: you fall asleep the evening *before* the day you wake, so a
+ * calendar-day window would miss most of the night. Noon-to-noon captures one night and
+ * attributes it to the day you woke, which is how the Health app presents it too.
+ */
+export function sleepWindowFor(date: string): { from: Date; to: Date } {
+  const to = new Date(`${date}T12:00:00`);
+  const from = new Date(to);
+  from.setDate(from.getDate() - 1);
+  return { from, to };
+}
+
 export interface SleepSample {
   start: string;
   end: string;

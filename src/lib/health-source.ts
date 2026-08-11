@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import {
   buildAuthRequest,
   latestQuantity,
+  sleepWindowFor,
   mergeHealthIntoEntry,
   sumQuantity,
   totalSleepHours,
@@ -14,9 +15,15 @@ import {
 export { mergeHealthIntoEntry };
 export type { HealthDay };
 
-/** Sleep stages that count as actually asleep. HealthKit also records "in bed" and
- *  "awake", which must not be counted -- see totalSleepHours. */
-const ASLEEP_VALUES = new Set(['asleepUnspecified', 'asleepCore', 'asleepDeep', 'asleepREM']);
+/**
+ * Sleep stages that count as actually asleep, as HealthKit's numeric category values:
+ * 1 asleepUnspecified, 3 asleepCore, 4 asleepDeep, 5 asleepREM.
+ *
+ * Numbers, not names. These arrive as integers, and comparing them against strings --
+ * which is what this did originally -- silently classified every sample as not-asleep, so
+ * sleep always read as null. Excluded on purpose: 0 in bed and 2 awake.
+ */
+const ASLEEP_VALUES = new Set([1, 3, 4, 5]);
 
 /**
  * Loaded lazily and defensively.
@@ -130,11 +137,15 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     quantity('HKQuantityTypeIdentifierDietaryWater', 'fl_oz_us'),
     (async (): Promise<SleepSample[]> => {
       try {
-        const samples = await hk.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', options);
+        const night = sleepWindowFor(date);
+        const samples = await hk.queryCategorySamples('HKCategoryTypeIdentifierSleepAnalysis', {
+          filter: { date: { startDate: night.from, endDate: night.to } },
+          limit: -1,
+        });
         return samples.map((s) => ({
           start: new Date(s.startDate).toISOString(),
           end: new Date(s.endDate).toISOString(),
-          asleep: ASLEEP_VALUES.has(String(s.value)),
+          asleep: ASLEEP_VALUES.has(Number(s.value)),
         }));
       } catch {
         return [];
