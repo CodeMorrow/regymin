@@ -10,11 +10,19 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { getFirstEntryDate, getSettings, listDailyEntries, resetAllData, serializeWrite, updateSettings } from '@/db/queries';
+import {
+  getFirstEntryDate,
+  getSettings,
+  listDailyEntries,
+  resetAllData,
+  serializeWrite,
+  setHealthSyncEnabled as persistHealthSyncEnabled,
+  updateSettings,
+} from '@/db/queries';
 import type { DailyEntry, Settings } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
-import { isHealthAvailable, requestHealthAccess } from '@/lib/health-source';
+import { isHealthAvailable, readHealthDay, requestHealthAccess } from '@/lib/health-source';
 import {
   calculateTargets,
   CALORIE_FLOOR,
@@ -50,6 +58,8 @@ export default function SettingsScreen() {
   });
   const [saved, setSaved] = useState(false);
   const [healthSyncEnabled, setHealthSyncEnabled] = useState(false);
+  /** Result of the last manual 'Check now', so blank fields are diagnosable on device. */
+  const [healthCheck, setHealthCheck] = useState<string | null>(null);
   const theme = useTheme();
   const healthAvailable = isHealthAvailable();
   // Persisted settings + weight history, kept alongside the text fields so the derived
@@ -230,16 +240,17 @@ export default function SettingsScreen() {
             <Switch
               value={healthSyncEnabled}
               onValueChange={async (next) => {
-                // Ask for access at the moment you turn it on, not on first launch --
-                // a permission prompt before you have any reason to trust the app is the
-                // fastest way to get permanently denied.
-                // Only enable if the prompt actually ran. It returns true when the prompt
-                // completed -- not that you granted anything, which iOS never reveals --
-                // so a false here means the request itself failed and leaving the switch
-                // on would be a lie.
-                if (!next) return setHealthSyncEnabled(false);
-                const ok = await requestHealthAccess();
-                setHealthSyncEnabled(ok);
+                // Reflects your intent immediately and persists itself. It used to wait for
+                // the Save button, but this screen reloads its settings on focus, so the
+                // switch silently reverted the moment you navigated away.
+                setHealthSyncEnabled(next);
+                setHealthCheck(null);
+                await serializeWrite(() => persistHealthSyncEnabled(db, next));
+                // Asked at the moment you turn it on, not on first launch -- a permission
+                // prompt before you have any reason to trust the app gets denied. The
+                // result does not gate the switch: iOS never reveals whether you granted
+                // anything, so a failure here says nothing about your intent.
+                if (next) await requestHealthAccess();
               }}
               disabled={isBusy || isLoading}
               trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
@@ -248,12 +259,38 @@ export default function SettingsScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             Fills blank fields on the Log screen from Health — weight, steps, sleep, and
             nutrition if MyFitnessPal writes it there. Anything you type yourself always wins.
-            Remember to Save below.
           </ThemedText>
           <ThemedText type="small" themeColor="textMuted">
             iOS never tells an app whether health access was granted, so if values stay blank,
             check Settings › Privacy › Health › Regymin.
           </ThemedText>
+
+          {/* Reads today straight from Health and shows what came back. Without this, an
+              empty Log screen is ambiguous between "denied", "no data" and "broken". */}
+          <Button
+            label="Check Health now"
+            variant="secondary"
+            onPress={async () => {
+              setHealthCheck('Reading…');
+              const day = await readHealthDay(toDateKey(new Date()));
+              const found = Object.entries({
+                weight: day.weightLb,
+                steps: day.steps,
+                sleep: day.sleepHours,
+                cal: day.calories,
+                protein: day.proteinG,
+                water: day.waterOz,
+              })
+                .filter(([, v]) => v != null)
+                .map(([k, v]) => `${k} ${v}`);
+              setHealthCheck(found.length ? `Today: ${found.join(', ')}` : 'Today: Health returned nothing');
+            }}
+          />
+          {healthCheck ? (
+            <ThemedText type="small" themeColor="accent">
+              {healthCheck}
+            </ThemedText>
+          ) : null}
         </Card>
       )}
 

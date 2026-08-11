@@ -3,6 +3,7 @@ import {
   getDailyEntry,
   getPreviousLiftEntry,
   listLiftDatesInRange,
+  setHealthSyncEnabled,
   getSettings,
   listDailyEntries,
   listLiftEntriesForDate,
@@ -267,6 +268,35 @@ describe('queries round-trip on the migrated schema', () => {
     await upsertDailyEntry(db, { ...blank, date: '2026-08-05', energyRating: 2 });
     await upsertDailyEntry(db, { ...blank, date: '2026-08-05', energyRating: null });
     expect((await getDailyEntry(db, '2026-08-05'))!.energyRating).toBeNull();
+  });
+
+  it('persists the health opt-in on its own without touching other settings', async () => {
+    // The Settings switch writes immediately, while text fields wait for Save. If that
+    // write took the whole row it would also commit half-typed values sitting in the form.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await updateSettings(db, {
+      startWeight: 230,
+      goalWeight: 210,
+      heightInches: 74,
+      age: 37,
+      deficitTarget: 500,
+      healthSyncEnabled: false,
+    });
+
+    await setHealthSyncEnabled(db, true);
+
+    const after = await getSettings(db);
+    expect(after.healthSyncEnabled).toBe(true);
+    expect(after).toMatchObject({ startWeight: 230, goalWeight: 210, heightInches: 74, age: 37, deficitTarget: 500 });
+  });
+
+  it('turns the health opt-in back off', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await setHealthSyncEnabled(db, true);
+    await setHealthSyncEnabled(db, false);
+    expect((await getSettings(db)).healthSyncEnabled).toBe(false);
   });
 
   it('round-trips the health opt-in', async () => {

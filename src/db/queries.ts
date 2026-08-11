@@ -177,6 +177,15 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
   );
 }
 
+/** Writes just the Health opt-in.
+ *
+ *  Separate from updateSettings on purpose: a switch should persist the instant you flip
+ *  it, but saving the whole row then would also commit half-typed text fields sitting in
+ *  the form. This touches one column and leaves the rest alone. */
+export async function setHealthSyncEnabled(db: SQLiteDatabase, enabled: boolean): Promise<void> {
+  await db.runAsync('UPDATE settings SET health_sync_enabled = ? WHERE id = 1', [enabled ? 1 : 0]);
+}
+
 type LiftEntryRow = {
   id: number;
   date: string;
