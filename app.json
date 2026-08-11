@@ -8,7 +8,9 @@
     "scheme": "regymin",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.jmorrow3906.regymin",
+      "supportsTablet": false
     },
     "android": {
       "adaptiveIcon": {
@@ -33,7 +35,10 @@
           "imageWidth": 76
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
