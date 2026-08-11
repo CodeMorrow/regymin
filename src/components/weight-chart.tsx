@@ -1,11 +1,16 @@
 import { useMemo } from 'react';
-import { differenceInCalendarDays, parseISO, subDays } from 'date-fns';
-import { View, type ViewProps } from 'react-native';
+import { StyleSheet, View, type ViewProps } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { rolling7DayAvg, toDateKey } from '@/lib/calculations';
+import { formatWeight } from '@/lib/calculations';
+import { computeWeightChartData } from '@/lib/weight-chart';
 import type { DailyEntry } from '@/db/schema';
+
+export { hasWeightChartData } from '@/lib/weight-chart';
 
 interface WeightChartProps extends ViewProps {
   /**
@@ -19,107 +24,8 @@ interface WeightChartProps extends ViewProps {
   /** End of the display window (defaults to today). Display window = [asOfDate - windowDays + 1, asOfDate]. */
   asOfDate?: string;
   height?: number;
-}
-
-interface ChartData {
-  dots: { x: number; y: number }[];
-  linePoints: string;
-  hasData: boolean;
-}
-
-interface DisplayWindow {
-  displayStart: string;
-  endDate: string;
-  displayEntries: DailyEntry[];
-  displayAvgSeries: { date: string; avg: number | null }[];
-  allValues: number[];
-}
-
-/** Shared by hasWeightChartData and computeWeightChartData so a caller that only needs
- *  to know "is there anything to show" (e.g. the dashboard's render gate) isn't forced
- *  to also compute pixel geometry, and can't drift out of sync with what WeightChart
- *  actually ends up displaying. */
-function getDisplayWindow(
-  entries: DailyEntry[],
-  firstEntryDate: string | null,
-  windowDays: number,
-  asOfDate: string | undefined
-): DisplayWindow {
-  const endDate = asOfDate ?? toDateKey(new Date());
-  const displayStart = toDateKey(subDays(parseISO(endDate), windowDays - 1));
-
-  // Compute the rolling average over the full (padded) history so the window's
-  // leftmost days still get a true 7-day lookback, then filter to the display
-  // window by calendar date (not array position -- sparse logging can otherwise
-  // let lookback-only padding rows leak into what's actually displayed).
-  const avgSeries = entries.map((e) => ({
-    date: e.date,
-    avg: rolling7DayAvg(entries, e.date, firstEntryDate),
-  }));
-
-  const displayEntries = entries.filter((e) => e.date >= displayStart && e.date <= endDate);
-  const displayAvgSeries = avgSeries.filter((a) => a.date >= displayStart && a.date <= endDate);
-
-  const withWeight = displayEntries.filter((e) => e.weight != null);
-  const avgValues = displayAvgSeries.map((a) => a.avg).filter((v): v is number => v != null);
-  const allValues = [...withWeight.map((e) => e.weight as number), ...avgValues];
-
-  return { displayStart, endDate, displayEntries, displayAvgSeries, allValues };
-}
-
-/** Lightweight "is there anything to show" check -- for callers like the dashboard that
- *  only need to decide whether to render the chart card, without also needing pixel
- *  geometry or WeightChart's own width/height/padding defaults. */
-export function hasWeightChartData(
-  entries: DailyEntry[],
-  firstEntryDate: string | null,
-  windowDays: number,
-  asOfDate: string | undefined
-): boolean {
-  return getDisplayWindow(entries, firstEntryDate, windowDays, asOfDate).allValues.length > 0;
-}
-
-export function computeWeightChartData(
-  entries: DailyEntry[],
-  firstEntryDate: string | null,
-  windowDays: number,
-  asOfDate: string | undefined,
-  width: number,
-  height: number,
-  padding: number
-): ChartData {
-  const { displayStart, endDate, displayEntries, displayAvgSeries, allValues } = getDisplayWindow(
-    entries,
-    firstEntryDate,
-    windowDays,
-    asOfDate
-  );
-  if (allValues.length === 0) {
-    return { dots: [], linePoints: '', hasData: false };
-  }
-
-  const min = Math.min(...allValues);
-  const max = Math.max(...allValues);
-  const range = max - min || 1;
-
-  // Position by real elapsed days within the display window, not array index --
-  // otherwise a gap in logging would visually compress and misrepresent time.
-  const displayStartDate = parseISO(displayStart);
-  const dayOffset = (date: string) => differenceInCalendarDays(parseISO(date), displayStartDate);
-  const totalDays = differenceInCalendarDays(parseISO(endDate), displayStartDate);
-  const xFor = (date: string) => padding + (dayOffset(date) / Math.max(totalDays, 1)) * (width - padding * 2);
-  const yFor = (v: number) => height - padding - ((v - min) / range) * (height - padding * 2);
-
-  const dots = displayEntries
-    .map((e) => (e.weight != null ? { x: xFor(e.date), y: yFor(e.weight) } : null))
-    .filter((d): d is { x: number; y: number } => d != null);
-
-  const linePoints = displayAvgSeries
-    .map((a) => (a.avg != null ? `${xFor(a.date)},${yFor(a.avg)}` : null))
-    .filter((p): p is string => p != null)
-    .join(' ');
-
-  return { dots, linePoints, hasData: true };
+  /** Drawn as a dashed reference line when it falls inside the plotted range. */
+  goalWeight?: number | null;
 }
 
 export function WeightChart({
@@ -127,7 +33,8 @@ export function WeightChart({
   firstEntryDate,
   windowDays = 30,
   asOfDate,
-  height = 140,
+  height = 150,
+  goalWeight = null,
   style,
   ...rest
 }: WeightChartProps) {
@@ -135,24 +42,153 @@ export function WeightChart({
   const width = 320;
   const padding = 12;
 
-  const { dots, linePoints, hasData } = useMemo(
-    () => computeWeightChartData(entries, firstEntryDate, windowDays, asOfDate, width, height, padding),
-    [entries, firstEntryDate, windowDays, asOfDate, height]
+  const { dots, linePoints, hasData, scale, goalY } = useMemo(
+    () =>
+      computeWeightChartData({
+        entries,
+        firstEntryDate,
+        windowDays,
+        asOfDate,
+        width,
+        height,
+        padding,
+        goalWeight,
+      }),
+    [entries, firstEntryDate, windowDays, asOfDate, height, goalWeight]
   );
 
   if (!hasData) return null;
 
+  const startLabel = new Date(`${asOfDate ?? new Date().toISOString().slice(0, 10)}T00:00:00`);
+  startLabel.setDate(startLabel.getDate() - (windowDays - 1));
+
   return (
     <View style={style} {...rest}>
-      <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
-        <Line x1={padding} y1={height / 2} x2={width - padding} y2={height / 2} stroke={theme.backgroundSelected} strokeWidth={1} />
-        {dots.map((d, i) => (
-          <Circle key={i} cx={d.x} cy={d.y} r={2.5} fill={theme.textSecondary} />
-        ))}
-        {linePoints.length > 0 && (
-          <Polyline points={linePoints} fill="none" stroke={theme.accent} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+      {/* Axis labels live outside the SVG so they scale with the OS text size rather than
+          with the viewBox, which would shrink them on a narrow phone. */}
+      <ThemedView style={styles.plotRow}>
+        <ThemedView style={styles.axis}>
+          <ThemedText type="small" themeColor="textSecondary">
+            {formatWeight(scale.max)}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {formatWeight(scale.min)}
+          </ThemedText>
+        </ThemedView>
+
+        <ThemedView style={styles.plot}>
+          <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
+            {/* Bounds of the plotted range. The old chart drew a single line at half the
+                pixel height, which looked like a reference value but marked nothing. */}
+            <Line x1={padding} y1={padding} x2={width - padding} y2={padding} stroke={theme.backgroundSelected} strokeWidth={1} />
+            <Line
+              x1={padding}
+              y1={height - padding}
+              x2={width - padding}
+              y2={height - padding}
+              stroke={theme.backgroundSelected}
+              strokeWidth={1}
+            />
+
+            {goalY != null && (
+              <Line
+                x1={padding}
+                y1={goalY}
+                x2={width - padding}
+                y2={goalY}
+                stroke={theme.textSecondary}
+                strokeWidth={1}
+                strokeDasharray="4 4"
+              />
+            )}
+
+            {dots.map((d, i) => (
+              <Circle key={i} cx={d.x} cy={d.y} r={2.5} fill={theme.textMuted} />
+            ))}
+
+            {linePoints.length > 0 && (
+              <Polyline
+                points={linePoints}
+                fill="none"
+                stroke={theme.accent}
+                strokeWidth={2.5}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            )}
+          </Svg>
+        </ThemedView>
+      </ThemedView>
+
+      <ThemedView style={styles.footer}>
+        <ThemedText type="small" themeColor="textSecondary">
+          {startLabel.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          Today
+        </ThemedText>
+      </ThemedView>
+
+      {/* Without this the dots and the line are unlabelled, and the chart reads as one
+          noisy series rather than "your weigh-ins, and the trend through them". */}
+      <ThemedView style={styles.legend}>
+        <ThemedView style={styles.legendItem}>
+          <ThemedView style={[styles.swatchDot, { backgroundColor: theme.textMuted }]} />
+          <ThemedText type="small" themeColor="textSecondary">
+            Daily weigh-in
+          </ThemedText>
+        </ThemedView>
+        <ThemedView style={styles.legendItem}>
+          <ThemedView style={[styles.swatchLine, { backgroundColor: theme.accent }]} />
+          <ThemedText type="small" themeColor="textSecondary">
+            7-day average
+          </ThemedText>
+        </ThemedView>
+        {goalY != null && (
+          <ThemedView style={styles.legendItem}>
+            <ThemedView style={[styles.swatchLine, { backgroundColor: theme.textSecondary }]} />
+            <ThemedText type="small" themeColor="textSecondary">
+              Goal
+            </ThemedText>
+          </ThemedView>
         )}
-      </Svg>
+      </ThemedView>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  plotRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  axis: {
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.one,
+    backgroundColor: 'transparent',
+  },
+  plot: { flex: 1, minWidth: 0, backgroundColor: 'transparent' },
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: Spacing.half,
+    backgroundColor: 'transparent',
+  },
+  legend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.three,
+    marginTop: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    backgroundColor: 'transparent',
+  },
+  swatchDot: { width: 6, height: 6, borderRadius: 3 },
+  swatchLine: { width: 14, height: 2.5, borderRadius: 2 },
+});

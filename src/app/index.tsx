@@ -128,7 +128,13 @@ export default function DashboardScreen() {
           <ThemedText type="sectionTitle" themeColor="textSecondary">
             LAST {CHART_WINDOW_DAYS} DAYS
           </ThemedText>
-          <WeightChart entries={entries} firstEntryDate={firstEntryDate} windowDays={CHART_WINDOW_DAYS} asOfDate={today} />
+          <WeightChart
+            entries={entries}
+            firstEntryDate={firstEntryDate}
+            windowDays={CHART_WINDOW_DAYS}
+            asOfDate={today}
+            goalWeight={settings?.goalWeight ?? null}
+          />
         </Card>
       )}
 
