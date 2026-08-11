@@ -15,7 +15,14 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { getDailyEntry, serializeWrite, upsertDailyEntry } from '@/db/queries';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import type { DailyEntry } from '@/db/schema';
-import { getWorkoutTypeForDate, parseIntInput, parseNumberInput, toDateKey, WORKOUT_TYPE_OPTIONS } from '@/lib/calculations';
+import {
+  ENERGY_RATING_OPTIONS,
+  getWorkoutTypeForDate,
+  parseIntInput,
+  parseNumberInput,
+  toDateKey,
+  WORKOUT_TYPE_OPTIONS,
+} from '@/lib/calculations';
 
 type FieldKey = 'weight' | 'calories' | 'protein' | 'water' | 'sleepHours' | 'steps';
 
@@ -44,6 +51,8 @@ export default function LogScreen() {
   const [date, setDate] = useState(dateParam ?? toDateKey(new Date()));
   const [values, setValues] = useState<Record<FieldKey, string>>(emptyValues);
   const [workoutType, setWorkoutType] = useState(getWorkoutTypeForDate(date));
+  // Empty string means "not rated" -- no option is selected, and it saves as null.
+  const [energy, setEnergy] = useState('');
   const [notes, setNotes] = useState('');
   const [saved, setSaved] = useState(false);
   const { isBusy: isSaving, run } = useAsyncAction();
@@ -80,10 +89,12 @@ export default function LogScreen() {
             steps: existing.steps?.toString() ?? '',
           });
           setWorkoutType(existing.workoutType ?? getWorkoutTypeForDate(date));
+          setEnergy(existing.energyRating?.toString() ?? '');
           setNotes(existing.notes ?? '');
         } else {
           setValues(emptyValues);
           setWorkoutType(getWorkoutTypeForDate(date));
+          setEnergy('');
           setNotes('');
         }
         setSaved(false);
@@ -113,6 +124,7 @@ export default function LogScreen() {
       water: parseNumberInput(values.water),
       sleepHours: parseNumberInput(values.sleepHours),
       steps: parseIntInput(values.steps),
+      energyRating: parseIntInput(energy),
       workoutType,
       notes: notes || null,
     };
@@ -164,6 +176,20 @@ export default function LogScreen() {
                 </Card>
               ))}
             </ThemedView>
+
+            <Card style={styles.workoutCard}>
+              <ThemedText type="small" themeColor="textSecondary">
+                ENERGY (1 = drained, 5 = great)
+              </ThemedText>
+              <SegmentedControl
+                options={ENERGY_RATING_OPTIONS}
+                value={energy}
+                // Re-tapping the selected rating clears it back to unrated -- without this
+                // there's no way to undo a mis-tap on a field that's legitimately optional.
+                onChange={(v) => setEnergy((prev) => (prev === v ? '' : v))}
+                disabled={isSaving || isLoading}
+              />
+            </Card>
 
             <Card style={styles.notesCard}>
               <ThemedText type="small" themeColor="textSecondary">

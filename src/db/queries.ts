@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
-import { toFiniteOrNull } from '@/lib/calculations';
+import { DEFAULT_DEFICIT_CALORIES, toFiniteOrNull } from '@/lib/calculations';
 
 /** Coerces NaN/Infinity to null before binding a value into SQLite -- the single
  *  point every write funnels through, so it's a defense-in-depth backstop even
@@ -44,6 +44,7 @@ type DailyEntryRow = {
   water: number | null;
   sleep_hours: number | null;
   steps: number | null;
+  energy_rating: number | null;
   workout_type: string | null;
   notes: string | null;
 };
@@ -57,6 +58,7 @@ function rowToDailyEntry(row: DailyEntryRow): DailyEntry {
     water: row.water,
     sleepHours: row.sleep_hours,
     steps: row.steps,
+    energyRating: row.energy_rating,
     workoutType: row.workout_type,
     notes: row.notes,
   };
@@ -94,8 +96,8 @@ export async function listDailyEntriesInRange(
 
 export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): Promise<void> {
   await db.runAsync(
-    `INSERT INTO daily_entries (date, weight, calories, protein, water, sleep_hours, steps, workout_type, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO daily_entries (date, weight, calories, protein, water, sleep_hours, steps, energy_rating, workout_type, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(date) DO UPDATE SET
        weight = excluded.weight,
        calories = excluded.calories,
@@ -103,6 +105,7 @@ export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): P
        water = excluded.water,
        sleep_hours = excluded.sleep_hours,
        steps = excluded.steps,
+       energy_rating = excluded.energy_rating,
        workout_type = excluded.workout_type,
        notes = excluded.notes`,
     [
@@ -113,6 +116,7 @@ export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): P
       toSqlNumber(entry.water),
       toSqlNumber(entry.sleepHours),
       toSqlNumber(entry.steps),
+      toSqlNumber(entry.energyRating),
       entry.workoutType,
       entry.notes,
     ]
@@ -124,8 +128,8 @@ type SettingsRow = {
   start_weight: number | null;
   goal_weight: number | null;
   height_inches: number | null;
-  calorie_target: number | null;
-  protein_target: number | null;
+  age: number | null;
+  deficit_target: number | null;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -134,28 +138,28 @@ function rowToSettings(row: SettingsRow): Settings {
     startWeight: row.start_weight,
     goalWeight: row.goal_weight,
     heightInches: row.height_inches,
-    calorieTarget: row.calorie_target,
-    proteinTarget: row.protein_target,
+    age: row.age,
+    deficitTarget: row.deficit_target,
   };
 }
 
 export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
   const row = await db.getFirstAsync<SettingsRow>('SELECT * FROM settings WHERE id = 1');
   if (!row) {
-    return { id: 1, startWeight: null, goalWeight: null, heightInches: null, calorieTarget: null, proteinTarget: null };
+    return { id: 1, startWeight: null, goalWeight: null, heightInches: null, age: null, deficitTarget: null };
   }
   return rowToSettings(row);
 }
 
 export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings, 'id'>): Promise<void> {
   await db.runAsync(
-    `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, calorie_target = ?, protein_target = ? WHERE id = 1`,
+    `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, age = ?, deficit_target = ? WHERE id = 1`,
     [
       toSqlNumber(settings.startWeight),
       toSqlNumber(settings.goalWeight),
       toSqlNumber(settings.heightInches),
-      toSqlNumber(settings.calorieTarget),
-      toSqlNumber(settings.proteinTarget),
+      toSqlNumber(settings.age),
+      toSqlNumber(settings.deficitTarget),
     ]
   );
 }
@@ -232,7 +236,8 @@ export async function resetAllData(db: SQLiteDatabase): Promise<void> {
     await db.execAsync(`
       DELETE FROM daily_entries;
       DELETE FROM lift_entries;
-      UPDATE settings SET start_weight = NULL, goal_weight = NULL, height_inches = NULL, calorie_target = NULL, protein_target = NULL WHERE id = 1;
+      UPDATE settings SET start_weight = NULL, goal_weight = NULL, height_inches = NULL, age = NULL,
+        deficit_target = ${DEFAULT_DEFICIT_CALORIES} WHERE id = 1;
     `);
   });
 }

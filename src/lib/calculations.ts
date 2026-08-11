@@ -1,5 +1,6 @@
 import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek, subDays } from 'date-fns';
 
+import { DAY_TYPES } from '@/constants/exercises';
 import type { DailyEntry } from '@/db/schema';
 
 export function toDateKey(date: Date): string {
@@ -49,6 +50,95 @@ export function rolling7DayAvg(entries: DailyEntry[], forDate: string, firstEntr
   return values.reduce((sum, v) => sum + v, 0) / values.length;
 }
 
+/** Mifflin-St Jeor activity multiplier for lifting 3x/week + running 2-3x/week. */
+const ACTIVITY_MULTIPLIER = 1.45;
+/** Default daily deficit, ~1 lb/week. User-adjustable; it's the one manual calorie knob. */
+export const DEFAULT_DEFICIT_CALORIES = 500;
+const PROTEIN_G_PER_LB = 0.9;
+const FAT_PCT_OF_CALORIES = 0.28;
+const CAL_PER_G_PROTEIN = 4;
+const CAL_PER_G_CARB = 4;
+const CAL_PER_G_FAT = 9;
+/** The plan explicitly avoids targets below this -- lower risks muscle loss and rebound.
+ *  Surfaced as a warning rather than a clamp: silently overriding the deficit you chose
+ *  would hide the very tradeoff you need to see. */
+export const CALORIE_FLOOR = 2200;
+
+export interface MacroTargets {
+  bmr: number;
+  tdee: number;
+  calorieTarget: number;
+  proteinTarget: number;
+  fatTarget: number;
+  carbTarget: number;
+  /** True when the chosen deficit pushes calories under CALORIE_FLOOR. */
+  isBelowFloor: boolean;
+}
+
+export interface TargetInputs {
+  weightLb: number | null;
+  heightInches: number | null;
+  age: number | null;
+  deficitCalories: number | null;
+}
+
+/**
+ * Mifflin-St Jeor -> TDEE -> calorie and macro targets, recomputed from whatever weight is
+ * passed in rather than stored. Returns null when an input is missing, so callers show
+ * "set your height/age" instead of a confidently wrong number built on a default.
+ *
+ * Male formula, matching the blueprint this app implements.
+ */
+export function calculateTargets({ weightLb, heightInches, age, deficitCalories }: TargetInputs): MacroTargets | null {
+  if (weightLb == null || heightInches == null || age == null) return null;
+  if (weightLb <= 0 || heightInches <= 0 || age <= 0) return null;
+
+  const deficit = deficitCalories ?? DEFAULT_DEFICIT_CALORIES;
+  const bmr = 10 * (weightLb * 0.453592) + 6.25 * (heightInches * 2.54) - 5 * age + 5;
+  const tdee = bmr * ACTIVITY_MULTIPLIER;
+  // Rounded to the nearest 10: the underlying estimate is nowhere near 1-calorie precise,
+  // and a target of "2,450" is something you can actually hold in your head.
+  const calorieTarget = Math.round((tdee - deficit) / 10) * 10;
+  const proteinTarget = Math.round(weightLb * PROTEIN_G_PER_LB);
+  const fatTarget = Math.round((calorieTarget * FAT_PCT_OF_CALORIES) / CAL_PER_G_FAT);
+  const carbTarget = Math.round(
+    (calorieTarget - proteinTarget * CAL_PER_G_PROTEIN - fatTarget * CAL_PER_G_FAT) / CAL_PER_G_CARB
+  );
+
+  return {
+    bmr: Math.round(bmr),
+    tdee: Math.round(tdee),
+    calorieTarget,
+    proteinTarget,
+    fatTarget,
+    carbTarget,
+    isBelowFloor: calorieTarget < CALORIE_FLOOR,
+  };
+}
+
+/**
+ * The weight targets should be computed from, most trustworthy source first:
+ * the 7-day rolling average, then the most recent weigh-in, then the starting weight.
+ *
+ * The rolling average leads deliberately -- targets driven by a raw daily weigh-in would
+ * swing with the same water-weight noise the whole app exists to look past, and a
+ * high-sodium meal would quietly move your calorie target by 50-100 the next morning.
+ */
+export function weightForTargets(
+  entries: DailyEntry[],
+  asOfDate: string,
+  firstEntryDate: string | null,
+  startWeight: number | null
+): number | null {
+  const avg = rolling7DayAvg(entries, asOfDate, firstEntryDate);
+  if (avg != null) return avg;
+
+  const logged = entries
+    .filter((e) => e.weight != null && e.date <= asOfDate)
+    .sort((a, b) => b.date.localeCompare(a.date));
+  return logged[0]?.weight ?? startWeight;
+}
+
 export function bmi(weightLb: number, heightInches: number): number | null {
   if (!weightLb || !heightInches) return null;
   return (weightLb / (heightInches * heightInches)) * 703;
@@ -85,6 +175,10 @@ export function getWorkoutTypeForDate(date: string): string {
   return WORKOUT_CYCLE[day];
 }
 
+/** The 1-5 subjective energy/mood scale, as display strings (the Log screen renders them
+ *  as a segmented control rather than a free-text field, so the domain stays 1-5). */
+export const ENERGY_RATING_OPTIONS: readonly string[] = ['1', '2', '3', '4', '5'];
+
 export interface WeeklySummary {
   weekStart: string;
   avgWeight: number | null;
@@ -94,6 +188,7 @@ export interface WeeklySummary {
   avgWater: number | null;
   avgSleepHours: number | null;
   avgSteps: number | null;
+  avgEnergy: number | null;
   daysLogged: number;
 }
 
@@ -125,6 +220,7 @@ export function weeklySummaryForDate(entries: DailyEntry[], date: string): Weekl
     avgWater: avgOf(thisWeek.map((e) => e.water)),
     avgSleepHours: avgOf(thisWeek.map((e) => e.sleepHours)),
     avgSteps: avgOf(thisWeek.map((e) => e.steps)),
+    avgEnergy: avgOf(thisWeek.map((e) => e.energyRating)),
     daysLogged: thisWeek.filter((e) => e.weight != null || e.calories != null).length,
   };
 }
@@ -143,4 +239,169 @@ export function allWeeklySummaries(entries: DailyEntry[]): WeeklySummary[] {
     cursor = addDays(cursor, 7);
   }
   return summaries.reverse();
+}
+
+/**
+ * Filters to weeks that have fully elapsed as of `asOfDate`, most recent first.
+ *
+ * The current in-progress week is deliberately excluded from anything that draws a
+ * conclusion from a trend: its average covers however many days happen to have been
+ * logged so far, so a Monday weigh-in alone becomes a whole "week" that reads as a
+ * huge swing against the prior full week. Display surfaces (History) can happily show
+ * the partial week; the review and the suggestion engine must not act on it.
+ */
+export function completedWeeks(weeks: WeeklySummary[], asOfDate: string): WeeklySummary[] {
+  return weeks.filter((w) => toDateKey(addDays(parseISO(w.weekStart), 6)) < asOfDate);
+}
+
+/**
+ * Percentage of the week's seven calendar days that hit the protein target.
+ *
+ * Denominated by all 7 days, not by days logged: a day with no protein entry is a day
+ * the target wasn't demonstrably hit, and dividing by days-logged would let someone who
+ * logged only their two best days show 100% adherence.
+ */
+export function proteinAdherencePct(
+  entries: DailyEntry[],
+  weekStart: string,
+  proteinTarget: number | null
+): number | null {
+  if (proteinTarget == null || proteinTarget <= 0) return null;
+  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
+  const hits = entries.filter(
+    (e) => e.date >= weekStart && e.date <= weekEnd && e.protein != null && e.protein >= proteinTarget
+  ).length;
+  return Math.round((hits / 7) * 100);
+}
+
+/** Lifting days actually tagged in the week, against the split's planned lift days. */
+export function workoutCompletion(
+  entries: DailyEntry[],
+  weekStart: string
+): { logged: number; planned: number; pct: number } {
+  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
+  const planned = DAY_TYPES.length;
+  const logged = entries.filter(
+    (e) =>
+      e.date >= weekStart &&
+      e.date <= weekEnd &&
+      e.workoutType != null &&
+      (DAY_TYPES as string[]).includes(e.workoutType)
+  ).length;
+  return { logged, planned, pct: Math.round((Math.min(logged, planned) / planned) * 100) };
+}
+
+/** A week's change counts as "flat" within this much noise, in lb. */
+const FLAT_WEEK_LB = 0.5;
+/** Losing faster than this per week risks muscle loss, per the tracking system's rules. */
+const FAST_LOSS_LB_PER_WEEK = 1.5;
+/** "Solid adherence" is defined by the weekly review question "Did I hit my protein target
+ *  most days (5+/7)?" -- expressed as days rather than a round percentage so the threshold
+ *  stays tied to that definition instead of drifting to an invented number. */
+const SOLID_ADHERENCE_DAYS = 5;
+const SOLID_ADHERENCE_PCT = Math.round((SOLID_ADHERENCE_DAYS / 7) * 100);
+/** Energy/mood ratings strictly below this count as a "low" day. */
+const LOW_ENERGY_RATING = 3;
+/** This many low-energy days in a week means sleep/stress is the problem, not calories. */
+const LOW_ENERGY_DAYS_TRIGGER = 3;
+
+/** Days in the week rated below 3 on the 1-5 energy scale. Unrated days don't count --
+ *  a day you never rated is not evidence of a bad one. */
+export function lowEnergyDayCount(entries: DailyEntry[], weekStart: string): number {
+  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
+  return entries.filter(
+    (e) => e.date >= weekStart && e.date <= weekEnd && e.energyRating != null && e.energyRating < LOW_ENERGY_RATING
+  ).length;
+}
+
+export interface CalorieSuggestion {
+  kind: 'cut' | 'add' | 'hold' | 'insufficient-data';
+  /** Signed cal/day range to apply, e.g. [-150, -100]. Null when nothing is suggested. */
+  deltaRange: readonly [number, number] | null;
+  headline: string;
+  rationale: string;
+}
+
+export interface AdjustmentContext {
+  /** Protein adherence for the week under review, or null when no target is set. */
+  adherencePct: number | null;
+  /** Days rated below 3 on the energy scale (see `lowEnergyDayCount`). */
+  lowEnergyDays: number;
+}
+
+/**
+ * The tracking system's adjustment rules, as a suggestion the user approves rather than an
+ * automatic change. Takes *completed* weeks, most recent first (see `completedWeeks`).
+ *
+ * Rule precedence matters and is deliberate:
+ *   1. Losing too fast wins outright -- adding calories back is protective, and low energy
+ *      alongside fast loss corroborates it rather than contradicting it.
+ *   2. Low energy then blocks any *cut*. Per the rules, "if energy/mood is consistently low,
+ *      don't touch calories, look at sleep and stress first" -- cutting into a sleep problem
+ *      makes it worse, and a stall caused by wrecked sleep won't respond to fewer calories.
+ *   3. Only then does a genuine flat-two-weeks stall justify cutting.
+ *
+ * Note: the rules also list "strength declining across multiple sessions" as a trigger to eat
+ * more. That needs lift-history analysis and is deliberately not implemented here rather than
+ * approximated -- weight trend alone drives this for now.
+ */
+export function suggestCalorieAdjustment(
+  weeks: WeeklySummary[],
+  { adherencePct, lowEnergyDays }: AdjustmentContext
+): CalorieSuggestion {
+  const recent = weeks.filter((w) => w.changeFromPriorWeek != null).slice(0, 2);
+  if (recent.length < 2) {
+    return {
+      kind: 'insufficient-data',
+      deltaRange: null,
+      headline: 'Not enough history yet',
+      rationale: 'Two complete weeks of weigh-ins are needed before a trend means anything.',
+    };
+  }
+
+  const changes = recent.map((w) => w.changeFromPriorWeek as number);
+  const avgChange = changes.reduce((sum, c) => sum + c, 0) / changes.length;
+
+  if (avgChange <= -FAST_LOSS_LB_PER_WEEK) {
+    return {
+      kind: 'add',
+      deltaRange: [100, 150],
+      headline: 'Eat a little more',
+      rationale: `Averaging ${Math.abs(avgChange).toFixed(1)} lb/week over the last two weeks, faster than the ${FAST_LOSS_LB_PER_WEEK} lb/week ceiling. Adding calories back protects muscle and strength.`,
+    };
+  }
+
+  if (lowEnergyDays >= LOW_ENERGY_DAYS_TRIGGER) {
+    return {
+      kind: 'hold',
+      deltaRange: null,
+      headline: 'Hold — look at sleep and stress first',
+      rationale: `Energy was low on ${lowEnergyDays} days this week. When that happens, sleep and stress are usually the real driver, not calories. Cutting further here tends to make both worse.`,
+    };
+  }
+
+  const isFlat = changes.every((c) => Math.abs(c) <= FLAT_WEEK_LB);
+  if (isFlat) {
+    if (adherencePct != null && adherencePct < SOLID_ADHERENCE_PCT) {
+      return {
+        kind: 'hold',
+        deltaRange: null,
+        headline: 'Hold — tighten adherence first',
+        rationale: `Weight is flat, but you hit protein on fewer than ${SOLID_ADHERENCE_DAYS} of 7 days (${adherencePct}%). Hit the targets you already have for a week before cutting calories further.`,
+      };
+    }
+    return {
+      kind: 'cut',
+      deltaRange: [-150, -100],
+      headline: 'Consider a small cut',
+      rationale: 'Flat for two straight weeks with solid adherence. A 100-150 cal/day reduction should restart the trend.',
+    };
+  }
+
+  return {
+    kind: 'hold',
+    deltaRange: null,
+    headline: 'Stay the course',
+    rationale: `Averaging ${Math.abs(avgChange).toFixed(1)} lb/week, which is right where it should be. No change needed.`,
+  };
 }

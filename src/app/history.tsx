@@ -108,6 +108,9 @@ export default function HistoryScreen() {
                   <WeekStat label="Avg sleep" value={item.avgSleepHours != null ? `${item.avgSleepHours.toFixed(1)}h` : '—'} />
                   <WeekStat label="Avg steps" value={item.avgSteps != null ? item.avgSteps.toFixed(0) : '—'} />
                 </ThemedView>
+                <ThemedView style={styles.weekStatsRow}>
+                  <WeekStat label="Avg energy" value={item.avgEnergy != null ? `${item.avgEnergy.toFixed(1)}/5` : '—'} />
+                </ThemedView>
               </Card>
             )}
           />

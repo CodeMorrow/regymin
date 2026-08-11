@@ -12,6 +12,7 @@ export interface DailyEntry {
   water: number | null; // oz
   sleepHours: number | null;
   steps: number | null;
+  energyRating: number | null; // 1-5 subjective scale, see ENERGY_RATING_OPTIONS
   workoutType: string | null;
   notes: string | null;
 }
@@ -25,23 +26,36 @@ export interface LiftEntry {
   reps: string | null; // e.g. "8,8,7,6"
 }
 
+/** Calorie and protein targets are deliberately absent: they are derived from current
+ *  weight via `calculateTargets`, not stored. `deficitTarget` is the one calorie knob --
+ *  storing a target alongside the weight it's computed from would let the two disagree
+ *  the moment weight changed, which is exactly what this app is meant to avoid. */
 export interface Settings {
   id: 1;
   startWeight: number | null;
   goalWeight: number | null;
   heightInches: number | null;
-  calorieTarget: number | null;
-  proteinTarget: number | null;
+  age: number | null;
+  deficitTarget: number | null; // cal/day below maintenance
 }
 
+/** Bump this and add a matching `if (version === N)` block below for every schema change.
+ *  Blocks run in sequence and each one advances `version`, so a database created at any
+ *  older version catches up by replaying only the migrations it hasn't seen yet. */
+const DATABASE_VERSION = 3;
+
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
+  // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
+  // the database file, but re-asserting it is cheap and idempotent, and keeps the mode
+  // from depending on which migration path a given install happened to take.
+  await db.execAsync(`PRAGMA journal_mode = 'wal';`);
+
   const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  const currentVersion = result?.user_version ?? 0;
-  if (currentVersion >= 1) return;
+  let version = result?.user_version ?? 0;
+  if (version >= DATABASE_VERSION) return;
 
-  await db.execAsync(`
-    PRAGMA journal_mode = 'wal';
-
+  if (version === 0) {
+    await db.execAsync(`
     CREATE TABLE IF NOT EXISTS daily_entries (
       date TEXT PRIMARY KEY,
       weight REAL,
@@ -75,7 +89,32 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
 
     INSERT OR IGNORE INTO settings (id, goal_weight, calorie_target, protein_target)
     VALUES (1, NULL, NULL, NULL);
+    `);
+    version = 1;
+  }
 
-    PRAGMA user_version = 1;
-  `);
+  if (version === 1) {
+    // Nullable with no default: an unset energy rating is genuinely "not recorded",
+    // which must stay distinguishable from a real low rating when averaging.
+    await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN energy_rating INTEGER;`);
+    version = 2;
+  }
+
+  if (version === 2) {
+    // Calorie/protein targets become derived from current weight (see calculateTargets),
+    // so the stored copies are dropped rather than left to drift out of sync with the
+    // weight they were computed from. `age` is a new Mifflin-St Jeor input; `deficit_target`
+    // replaces the manual calorie target as the single user-controlled calorie lever, and is
+    // backfilled to the plan's default for anyone upgrading.
+    await db.execAsync(`
+    ALTER TABLE settings ADD COLUMN age INTEGER;
+    ALTER TABLE settings ADD COLUMN deficit_target INTEGER;
+    UPDATE settings SET deficit_target = 500 WHERE deficit_target IS NULL;
+    ALTER TABLE settings DROP COLUMN calorie_target;
+    ALTER TABLE settings DROP COLUMN protein_target;
+    `);
+    version = 3;
+  }
+
+  await db.execAsync(`PRAGMA user_version = ${version};`);
 }

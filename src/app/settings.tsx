@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Pressable, ScrollView, StyleSheet } from 'react-native';
@@ -10,18 +10,31 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { getSettings, resetAllData, serializeWrite, updateSettings } from '@/db/queries';
+import { getFirstEntryDate, getSettings, listDailyEntries, resetAllData, serializeWrite, updateSettings } from '@/db/queries';
+import type { DailyEntry, Settings } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
-import { parseIntInput, parseNumberInput } from '@/lib/calculations';
+import {
+  calculateTargets,
+  CALORIE_FLOOR,
+  DEFAULT_DEFICIT_CALORIES,
+  parseIntInput,
+  parseNumberInput,
+  toDateKey,
+  weightForTargets,
+} from '@/lib/calculations';
 
-type FieldKey = 'startWeight' | 'goalWeight' | 'heightInches' | 'calorieTarget' | 'proteinTarget';
+type FieldKey = 'startWeight' | 'goalWeight' | 'heightInches' | 'age' | 'deficitTarget';
 
 const FIELDS: { key: FieldKey; label: string; hint: string }[] = [
   { key: 'startWeight', label: 'Starting weight (lb)', hint: 'Optional — baseline for "lost so far"' },
   { key: 'goalWeight', label: 'Goal weight (lb)', hint: '' },
-  { key: 'heightInches', label: 'Height (inches)', hint: 'Used to calculate BMI' },
-  { key: 'calorieTarget', label: 'Daily calorie target', hint: '' },
-  { key: 'proteinTarget', label: 'Daily protein target (g)', hint: '' },
+  { key: 'heightInches', label: 'Height (inches)', hint: 'Used for BMI and your calorie targets' },
+  { key: 'age', label: 'Age', hint: 'Used for your calorie targets' },
+  {
+    key: 'deficitTarget',
+    label: 'Daily calorie deficit',
+    hint: `Default ${DEFAULT_DEFICIT_CALORIES} — roughly 1 lb/week. This is the calorie knob; targets below follow from it.`,
+  },
 ];
 
 export default function SettingsScreen() {
@@ -30,10 +43,15 @@ export default function SettingsScreen() {
     startWeight: '',
     goalWeight: '',
     heightInches: '',
-    calorieTarget: '',
-    proteinTarget: '',
+    age: '',
+    deficitTarget: '',
   });
   const [saved, setSaved] = useState(false);
+  // Persisted settings + weight history, kept alongside the text fields so the derived
+  // targets below reflect what's saved rather than half-typed input.
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [entries, setEntries] = useState<DailyEntry[]>([]);
+  const [firstEntryDate, setFirstEntryDate] = useState<string | null>(null);
   // Shared by Save and Reset -- both write to the same settings row, so one must
   // finish before the other starts (also disables both controls for clear UI feedback).
   const { isBusy, run } = useAsyncAction();
@@ -49,15 +67,18 @@ export default function SettingsScreen() {
       (async () => {
         setIsLoading(true);
         try {
-          const s = await getSettings(db);
+          const [s, all, first] = await Promise.all([getSettings(db), listDailyEntries(db), getFirstEntryDate(db)]);
           if (cancelled) return;
+          setEntries(all);
+          setFirstEntryDate(first);
           setValues({
             startWeight: s.startWeight?.toString() ?? '',
             goalWeight: s.goalWeight?.toString() ?? '',
             heightInches: s.heightInches?.toString() ?? '',
-            calorieTarget: s.calorieTarget?.toString() ?? '',
-            proteinTarget: s.proteinTarget?.toString() ?? '',
+            age: s.age?.toString() ?? '',
+            deficitTarget: s.deficitTarget?.toString() ?? '',
           });
+          setSettings(s);
           setSaved(false);
         } catch (error) {
           console.error('Failed to load settings:', error);
@@ -79,16 +100,34 @@ export default function SettingsScreen() {
             startWeight: parseNumberInput(values.startWeight),
             goalWeight: parseNumberInput(values.goalWeight),
             heightInches: parseNumberInput(values.heightInches),
-            calorieTarget: parseIntInput(values.calorieTarget),
-            proteinTarget: parseIntInput(values.proteinTarget),
+            age: parseIntInput(values.age),
+            deficitTarget: parseIntInput(values.deficitTarget),
           })
         );
+        // Re-read so the derived targets below reflect what was actually persisted rather
+        // than the in-flight text fields.
+        setSettings(await getSettings(db));
         setSaved(true);
       },
       'Save failed',
       'Your settings could not be saved. Please try again.'
     );
   };
+
+  const currentWeight = useMemo(
+    () => weightForTargets(entries, toDateKey(new Date()), firstEntryDate, settings?.startWeight ?? null),
+    [entries, firstEntryDate, settings]
+  );
+  const targets = useMemo(
+    () =>
+      calculateTargets({
+        weightLb: currentWeight,
+        heightInches: settings?.heightInches ?? null,
+        age: settings?.age ?? null,
+        deficitCalories: settings?.deficitTarget ?? null,
+      }),
+    [currentWeight, settings]
+  );
 
   const handleReset = () => {
     Alert.alert(
@@ -103,7 +142,16 @@ export default function SettingsScreen() {
             run(
               async () => {
                 await serializeWrite(() => resetAllData(db));
-                setValues({ startWeight: '', goalWeight: '', heightInches: '', calorieTarget: '', proteinTarget: '' });
+                setValues({
+                  startWeight: '',
+                  goalWeight: '',
+                  heightInches: '',
+                  age: '',
+                  deficitTarget: DEFAULT_DEFICIT_CALORIES.toString(),
+                });
+                setEntries([]);
+                setFirstEntryDate(null);
+                setSettings(await getSettings(db));
                 setSaved(false);
               },
               'Reset failed',
@@ -149,6 +197,37 @@ export default function SettingsScreen() {
             disabled={isBusy || isLoading}
           />
 
+          <Card style={styles.targetsCard}>
+            <ThemedText type="small" themeColor="textSecondary">
+              YOUR TARGETS
+            </ThemedText>
+            {targets == null ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                Set your height and age above, and log a weight, to see your daily targets.
+              </ThemedText>
+            ) : (
+              <>
+                <ThemedView style={styles.targetsRow}>
+                  <TargetStat label="Calories" value={`${targets.calorieTarget}`} />
+                  <TargetStat label="Protein" value={`${targets.proteinTarget}g`} />
+                  <TargetStat label="Fat" value={`${targets.fatTarget}g`} />
+                  <TargetStat label="Carbs" value={`${targets.carbTarget}g`} />
+                </ThemedView>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Maintenance ~{targets.tdee} cal/day at {currentWeight?.toFixed(1)} lb, minus your{' '}
+                  {settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} cal deficit. These recalculate on their own as
+                  your 7-day average weight changes — there is nothing to update by hand.
+                </ThemedText>
+                {targets.isBelowFloor && (
+                  <ThemedText type="smallBold">
+                    ⚠ This is under {CALORIE_FLOOR} cal/day, which the plan avoids — it risks muscle loss and
+                    rebound. Consider a smaller deficit.
+                  </ThemedText>
+                )}
+              </>
+            )}
+          </Card>
+
           <Pressable onPress={handleReset} disabled={isBusy || isLoading} style={styles.resetPressable}>
             <ThemedText themeColor="text" type="smallBold">
               Reset all data
@@ -156,6 +235,17 @@ export default function SettingsScreen() {
           </Pressable>
         </ScrollView>
       </SafeAreaView>
+    </ThemedView>
+  );
+}
+
+function TargetStat({ label, value }: { label: string; value: string }) {
+  return (
+    <ThemedView style={styles.targetStat}>
+      <ThemedText type="smallBold">{value}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        {label}
+      </ThemedText>
     </ThemedView>
   );
 }
@@ -183,5 +273,21 @@ const styles = StyleSheet.create({
   resetPressable: {
     alignItems: 'center',
     paddingVertical: Spacing.three,
+  },
+  targetsCard: {
+    gap: Spacing.two,
+    marginTop: Spacing.two,
+  },
+  targetsRow: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  // Transparent so the Card surface shows through -- ThemedView paints an opaque
+  // background by default, which would tile over the card it sits on.
+  targetStat: {
+    flex: 1,
+    gap: Spacing.half,
+    backgroundColor: 'transparent',
   },
 });

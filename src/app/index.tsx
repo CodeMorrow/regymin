@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { subDays } from 'date-fns';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ScrollView, StyleSheet } from 'react-native';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/button';
@@ -104,6 +104,13 @@ export default function DashboardScreen() {
           )}
 
           <Button label="+ Log Today" onPress={() => router.push('/log')} />
+          {/* Review is intentionally not a tab: Android's native tab bar caps at 5, and
+              the five existing tabs are the daily-use surfaces. This is a weekly stop. */}
+          <Pressable onPress={() => router.push('/review')} style={styles.reviewLink}>
+            <ThemedText type="small" themeColor="accent">
+              Weekly Review ›
+            </ThemedText>
+          </Pressable>
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -160,5 +167,9 @@ const styles = StyleSheet.create({
   },
   chartLabel: {
     letterSpacing: 1,
+  },
+  reviewLink: {
+    alignItems: 'center',
+    paddingVertical: Spacing.two,
   },
 });
