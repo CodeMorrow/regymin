@@ -221,6 +221,11 @@ export function getWorkoutTypeForDate(date: string): string {
  *  as a segmented control rather than a free-text field, so the domain stays 1-5). */
 export const ENERGY_RATING_OPTIONS: readonly string[] = ['1', '2', '3', '4', '5'];
 
+/** The 1-5 subjective sleep-quality scale, rendered as a segmented control like energy.
+ *  Separate from sleepHours on purpose -- a watch can report how long you were asleep, but
+ *  only you can say whether it was any good. */
+export const SLEEP_QUALITY_OPTIONS: readonly string[] = ['1', '2', '3', '4', '5'];
+
 export interface WeeklySummary {
   weekStart: string;
   avgWeight: number | null;
@@ -235,6 +240,7 @@ export interface WeeklySummary {
   avgProtein: number | null;
   avgWater: number | null;
   avgSleepHours: number | null;
+  avgSleepQuality: number | null;
   avgSteps: number | null;
   avgEnergy: number | null;
   daysLogged: number;
@@ -271,6 +277,7 @@ export function weeklySummaryForDate(entries: DailyEntry[], date: string): Weekl
     avgProtein: avgOf(thisWeek.map((e) => e.protein)),
     avgWater: avgOf(thisWeek.map((e) => e.water)),
     avgSleepHours: avgOf(thisWeek.map((e) => e.sleepHours)),
+    avgSleepQuality: avgOf(thisWeek.map((e) => e.sleepQuality)),
     avgSteps: avgOf(thisWeek.map((e) => e.steps)),
     avgEnergy: avgOf(thisWeek.map((e) => e.energyRating)),
     daysLogged: thisWeek.filter((e) => e.weight != null || e.calories != null).length,

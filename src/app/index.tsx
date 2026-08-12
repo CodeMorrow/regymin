@@ -184,6 +184,12 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
             label="Sleep"
             value={review.week.avgSleepHours != null ? `${review.week.avgSleepHours.toFixed(1)}h` : EMPTY}
           />
+          {/* Sits directly right of Sleep, so it reads as "Sleep / Quality" without
+              needing an abbreviation that looks like a truncation. */}
+          <GridStat
+            label="Quality"
+            value={review.week.avgSleepQuality != null ? `${review.week.avgSleepQuality.toFixed(1)}/5` : EMPTY}
+          />
           <GridStat
             label="Energy"
             value={review.week.avgEnergy != null ? `${review.week.avgEnergy.toFixed(1)}/5` : EMPTY}

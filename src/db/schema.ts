@@ -14,6 +14,10 @@ export interface DailyEntry {
   protein: number | null; // grams
   water: number | null; // oz
   sleepHours: number | null;
+  /** How well you slept, 1-5 subjective (see SLEEP_QUALITY_OPTIONS). Deliberately separate
+   *  from sleepHours: eight bad hours and six good ones are different nights, and only the
+   *  hours can come from a watch. */
+  sleepQuality: number | null;
   steps: number | null;
   energyRating: number | null; // 1-5 subjective scale, see ENERGY_RATING_OPTIONS
   workoutType: string | null;
@@ -48,7 +52,7 @@ export interface Settings {
 /** Bump this and add a matching `if (version === N)` block below for every schema change.
  *  Blocks run in sequence and each one advances `version`, so a database created at any
  *  older version catches up by replaying only the migrations it hasn't seen yet. */
-const DATABASE_VERSION = 5;
+const DATABASE_VERSION = 6;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
@@ -134,6 +138,13 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     // genuinely have none, and a default of 0 would read as a measurement in every average.
     await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN waist_inches REAL;`);
     version = 5;
+  }
+
+  if (version === 5) {
+    // Nullable, like energy_rating: an unrated night is genuinely "not recorded", and it
+    // cannot be backfilled from sleep_hours -- hours slept says nothing about how well.
+    await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN sleep_quality INTEGER;`);
+    version = 6;
   }
 
   await db.execAsync(`PRAGMA user_version = ${version};`);

@@ -123,13 +123,14 @@ describe('buildDailyEntriesCsv', () => {
       protein: 198,
       water: 96,
       sleepHours: 7.2,
+      sleepQuality: 3,
       steps: 9100,
       energyRating: 4,
       workoutType: 'Upper 1',
       notes: 'felt strong',
     });
     expect(lines(buildDailyEntriesCsv([entry]))[1]).toBe(
-      '2026-08-10,229.2,38.5,2380,198,96,7.2,9100,4,Upper 1,felt strong'
+      '2026-08-10,229.2,38.5,2380,198,96,7.2,3,9100,4,Upper 1,felt strong'
     );
   });
 
@@ -139,14 +140,14 @@ describe('buildDailyEntriesCsv', () => {
   });
 
   it('leaves unlogged fields empty', () => {
-    expect(lines(buildDailyEntriesCsv([makeEntry('2026-08-10')]))[1]).toBe('2026-08-10,,,,,,,,,,');
+    expect(lines(buildDailyEntriesCsv([makeEntry('2026-08-10')]))[1]).toBe('2026-08-10,,,,,,,,,,,');
   });
 
   it('sorts oldest first regardless of input order', () => {
     // Screens list newest-first; a file you read top to bottom should run forwards
     // in time, so the builder owns the order rather than trusting its caller.
     const csv = lines(buildDailyEntriesCsv([makeEntry('2026-08-10'), makeEntry('2026-08-08'), makeEntry('2026-08-09')]));
-    expect(csv.slice(1)).toEqual(['2026-08-08,,,,,,,,,,', '2026-08-09,,,,,,,,,,', '2026-08-10,,,,,,,,,,']);
+    expect(csv.slice(1)).toEqual(['2026-08-08,,,,,,,,,,,', '2026-08-09,,,,,,,,,,,', '2026-08-10,,,,,,,,,,,']);
   });
 
   it('does not mutate the array it was given', () => {
@@ -157,14 +158,14 @@ describe('buildDailyEntriesCsv', () => {
 
   it('escapes a note containing a comma', () => {
     const csv = lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { notes: 'tired, but lifted' })]));
-    expect(csv[1]).toBe('2026-08-10,,,,,,,,,,"tired, but lifted"');
+    expect(csv[1]).toBe('2026-08-10,,,,,,,,,,,"tired, but lifted"');
   });
 
   it('keeps a note with a newline on one row', () => {
     const csv = buildDailyEntriesCsv([makeEntry('2026-08-10', { notes: 'a\nb' })]);
     // Three physical lines (header, and a row split across two), but still one record:
     // the newline lives inside quotes.
-    expect(lines(csv)[1]).toBe('2026-08-10,,,,,,,,,,"a\nb"');
+    expect(lines(csv)[1]).toBe('2026-08-10,,,,,,,,,,,"a\nb"');
   });
 
   it('exports the waist measurement', () => {
@@ -172,7 +173,13 @@ describe('buildDailyEntriesCsv', () => {
     // rather than becoming a 0-inch waist in whatever reads the file.
     const rows = lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { waistInches: 38.5 })]));
     expect(rows[0].split(',')).toContain('Waist (in)');
-    expect(rows[1]).toBe('2026-08-10,,38.5,,,,,,,,');
+    expect(rows[1]).toBe('2026-08-10,,38.5,,,,,,,,,');
+  });
+
+  it('exports the sleep-quality rating', () => {
+    const rows = lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { sleepQuality: 4 })]));
+    expect(rows[0].split(',')).toContain('Sleep quality (1-5)');
+    expect(rows[1]).toBe('2026-08-10,,,,,,,4,,,,');
   });
 
   it('does not round a weight away', () => {

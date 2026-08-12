@@ -40,6 +40,15 @@ Two things worth knowing when something looks wrong:
   `expo-constants` *before* the module is required. Requiring it there resolves fine and
   then throws from a property getter, which escapes a try/catch and crashes the render.
 
+## Sleep quality
+
+A 1-5 rating, separate from sleep *hours* on purpose: eight bad hours and six good ones are
+different nights, and only the hours can come from a watch. It cannot be backfilled — an
+existing night has hours but no rating, and it stays unrated rather than being inferred.
+
+Nothing acts on it yet. It is recorded and shown next to Sleep in the weekly review, which
+is enough to see whether the two track each other before any rule depends on it.
+
 ## Waist
 
 Optional, and measured weekly rather than daily — most rows have none, and a blank must
@@ -122,7 +131,7 @@ that once — the scroller always stretches, and the max-width cap lives on an i
 
 ## Data model
 
-- `daily_entries` — one row per date: weight, waist, calories, protein, water, sleep, steps, energy rating, workout type, notes
+- `daily_entries` — one row per date: weight, waist, calories, protein, water, sleep hours, sleep quality, steps, energy rating, workout type, notes
 - `lift_entries` — one row per date + exercise: weight, reps
 - `settings` — goal weight, optional starting weight, height, age, daily calorie deficit
 

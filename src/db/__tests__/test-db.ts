@@ -108,6 +108,15 @@ export function seedV4Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   `);
 }
 
+/** The v5 schema: v4 plus the waist measurement. */
+export function seedV5Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV4Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE daily_entries ADD COLUMN waist_inches REAL;
+    PRAGMA user_version = 5;
+  `);
+}
+
 /** The v2 schema: v1 plus the energy_rating column. */
 export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   seedV1Schema(db);

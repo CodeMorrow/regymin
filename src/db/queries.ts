@@ -44,6 +44,7 @@ type DailyEntryRow = {
   protein: number | null;
   water: number | null;
   sleep_hours: number | null;
+  sleep_quality: number | null;
   steps: number | null;
   energy_rating: number | null;
   workout_type: string | null;
@@ -59,6 +60,7 @@ function rowToDailyEntry(row: DailyEntryRow): DailyEntry {
     protein: row.protein,
     water: row.water,
     sleepHours: row.sleep_hours,
+    sleepQuality: row.sleep_quality,
     steps: row.steps,
     energyRating: row.energy_rating,
     workoutType: row.workout_type,
@@ -98,8 +100,8 @@ export async function listDailyEntriesInRange(
 
 export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): Promise<void> {
   await db.runAsync(
-    `INSERT INTO daily_entries (date, weight, waist_inches, calories, protein, water, sleep_hours, steps, energy_rating, workout_type, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO daily_entries (date, weight, waist_inches, calories, protein, water, sleep_hours, sleep_quality, steps, energy_rating, workout_type, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(date) DO UPDATE SET
        weight = excluded.weight,
        waist_inches = excluded.waist_inches,
@@ -107,6 +109,7 @@ export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): P
        protein = excluded.protein,
        water = excluded.water,
        sleep_hours = excluded.sleep_hours,
+       sleep_quality = excluded.sleep_quality,
        steps = excluded.steps,
        energy_rating = excluded.energy_rating,
        workout_type = excluded.workout_type,
@@ -119,6 +122,7 @@ export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): P
       toSqlNumber(entry.protein),
       toSqlNumber(entry.water),
       toSqlNumber(entry.sleepHours),
+      toSqlNumber(entry.sleepQuality),
       toSqlNumber(entry.steps),
       toSqlNumber(entry.energyRating),
       entry.workoutType,

@@ -19,6 +19,7 @@ import type { DailyEntry } from '@/db/schema';
 import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
 import {
   ENERGY_RATING_OPTIONS,
+  SLEEP_QUALITY_OPTIONS,
   getWorkoutTypeForDate,
   parseIntInput,
   parseNumberInput,
@@ -71,6 +72,7 @@ export default function LogScreen() {
   const [workoutType, setWorkoutType] = useState(getWorkoutTypeForDate(date));
   // Empty string means "not rated" -- no option is selected, and it saves as null.
   const [energy, setEnergy] = useState('');
+  const [sleepQuality, setSleepQuality] = useState('');
   const [notes, setNotes] = useState('');
   /** Fields filled from Health rather than typed, so the screen can say where they came from. */
   const [fromHealth, setFromHealth] = useState<Set<FieldKey>>(new Set());
@@ -104,6 +106,7 @@ export default function LogScreen() {
           date,
           weight: null,
           waistInches: null,
+          sleepQuality: null,
           calories: null,
           protein: null,
           water: null,
@@ -138,6 +141,7 @@ export default function LogScreen() {
         setFromHealth(filled);
         setWorkoutType(entry.workoutType ?? getWorkoutTypeForDate(date));
         setEnergy(entry.energyRating?.toString() ?? '');
+        setSleepQuality(entry.sleepQuality?.toString() ?? '');
         setNotes(entry.notes ?? '');
         setSaved(false);
       } catch (error) {
@@ -168,6 +172,7 @@ export default function LogScreen() {
       sleepHours: parseNumberInput(values.sleepHours),
       steps: parseIntInput(values.steps),
       energyRating: parseIntInput(energy),
+      sleepQuality: parseIntInput(sleepQuality),
       workoutType,
       notes: notes || null,
     };
@@ -230,6 +235,23 @@ export default function LogScreen() {
           </ThemedView>
         ))}
       </ThemedView>
+
+      <Card style={styles.groupCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          SLEEP QUALITY
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          1 = wrecked · 5 = rested
+        </ThemedText>
+        <SegmentedControl
+          options={SLEEP_QUALITY_OPTIONS}
+          value={sleepQuality}
+          // Re-tapping clears back to unrated, matching the energy scale.
+          onChange={(v) => setSleepQuality((prev) => (prev === v ? '' : v))}
+          accessibilityLabelFor={(v) => `Sleep quality ${v} of 5`}
+          disabled={isSaving || isLoading}
+        />
+      </Card>
 
       <Card style={styles.groupCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">

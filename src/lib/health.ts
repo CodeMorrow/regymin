@@ -134,7 +134,8 @@ export function mergeHealthIntoEntry(stored: DailyEntry, health: HealthDay): Dai
     water: fill(stored.water, health.waterOz),
     sleepHours: fill(stored.sleepHours, health.sleepHours),
     steps: fill(stored.steps, health.steps),
-    // energyRating, workoutType and notes are never sourced from Health -- they only
-    // ever come from you.
+    // energyRating, sleepQuality, waistInches, workoutType and notes are never sourced
+    // from Health -- they only ever come from you. Sleep *hours* can arrive from a watch;
+    // how well you slept cannot.
   };
 }

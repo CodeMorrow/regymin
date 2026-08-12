@@ -15,9 +15,9 @@ import {
 } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 
-import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, userVersion } from './test-db';
+import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, userVersion } from './test-db';
 
-const CURRENT_VERSION = 5;
+const CURRENT_VERSION = 6;
 
 describe('migrateDbIfNeeded — fresh install', () => {
   it('creates every table at the current version', async () => {
@@ -27,6 +27,7 @@ describe('migrateDbIfNeeded — fresh install', () => {
     expect(userVersion(db)).toBe(CURRENT_VERSION);
     expect(columnsOf(db, 'daily_entries')).toContain('energy_rating');
     expect(columnsOf(db, 'daily_entries')).toContain('waist_inches');
+    expect(columnsOf(db, 'daily_entries')).toContain('sleep_quality');
     expect(columnsOf(db, 'settings')).toEqual(
       expect.arrayContaining([
         'start_weight',
@@ -171,6 +172,35 @@ describe('migrateDbIfNeeded — upgrade from v4', () => {
   });
 });
 
+describe('migrateDbIfNeeded — upgrade from v5', () => {
+  it('adds sleep quality without disturbing nights already logged', async () => {
+    const db = createTestDb();
+    seedV5Schema(db);
+    db.__raw.exec(`
+      INSERT INTO daily_entries (date, weight, sleep_hours, waist_inches)
+      VALUES ('2026-08-05', 228.4, 7.5, 38.5);
+    `);
+
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    const entry = await getDailyEntry(db, '2026-08-05');
+    expect(entry).toMatchObject({ weight: 228.4, sleepHours: 7.5, waistInches: 38.5 });
+    // Hours slept says nothing about how well you slept, so an existing night cannot be
+    // backfilled with a quality -- it stays unrated.
+    expect(entry!.sleepQuality).toBeNull();
+  });
+
+  it('reaches the same schema from v5 as from a fresh install', async () => {
+    const fresh = createTestDb();
+    await migrateDbIfNeeded(fresh);
+    const upgraded = createTestDb();
+    seedV5Schema(upgraded);
+    await migrateDbIfNeeded(upgraded);
+    expect(columnsOf(upgraded, 'daily_entries')).toEqual(columnsOf(fresh, 'daily_entries'));
+  });
+});
+
 describe('migrateDbIfNeeded — safety', () => {
   it('is idempotent when run repeatedly', async () => {
     // The provider calls this on every launch, so a second run must be a no-op.
@@ -180,6 +210,7 @@ describe('migrateDbIfNeeded — safety', () => {
       date: '2026-08-05',
       weight: 226,
       waistInches: 38.5,
+      sleepQuality: 3,
       calories: null,
       protein: null,
       water: null,
@@ -224,6 +255,7 @@ describe('queries round-trip on the migrated schema', () => {
   const blank = {
     weight: null,
     waistInches: null,
+    sleepQuality: null,
     calories: null,
     protein: null,
     water: null,
@@ -242,6 +274,7 @@ describe('queries round-trip on the migrated schema', () => {
       date: '2026-08-05',
       weight: 226.5,
       waistInches: 38.5,
+      sleepQuality: 4,
       calories: 2400,
       protein: 205,
       water: 115,
@@ -267,6 +300,7 @@ describe('queries round-trip on the migrated schema', () => {
       date: '2026-08-05',
       weight: 226.5,
       waistInches: 38.5,
+      sleepQuality: 4,
       calories: 2400,
       protein: 205,
       water: 115,
@@ -281,6 +315,7 @@ describe('queries round-trip on the migrated schema', () => {
       date: '2026-08-05',
       weight: 225.25,
       waistInches: 37.75,
+      sleepQuality: 2,
       calories: 2310,
       protein: 198,
       water: 96,

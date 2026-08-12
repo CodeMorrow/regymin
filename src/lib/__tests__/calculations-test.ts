@@ -222,6 +222,22 @@ describe('weeklySummaryForDate', () => {
     expect(weeklySummaryForDate([makeEntry(WEEK_C, { weight: 228 })], WEEK_C).changeFromPriorWeek).toBeNull();
   });
 
+  it('averages the sleep-quality ratings given that week', () => {
+    const entries = [
+      makeEntry(WEEK_C, { sleepQuality: 4 }),
+      makeEntry('2026-08-05', { sleepQuality: 2 }),
+      makeEntry('2026-08-06', { sleepQuality: null }),
+    ];
+    // The unrated night is skipped, not counted as zero.
+    expect(weeklySummaryForDate(entries, WEEK_C).avgSleepQuality).toBe(3);
+  });
+
+  it('has no sleep quality when no night was rated', () => {
+    const entries = [makeEntry(WEEK_C, { sleepHours: 7.5 })];
+    // Hours slept is not a rating -- logging one must not imply the other.
+    expect(weeklySummaryForDate(entries, WEEK_C).avgSleepQuality).toBeNull();
+  });
+
   it('averages the waist measurements taken that week', () => {
     const entries = [
       makeEntry(WEEK_C, { waistInches: 39 }),
