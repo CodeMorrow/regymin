@@ -117,6 +117,15 @@ export function seedV5Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   `);
 }
 
+/** The v6 schema: v5 plus the subjective sleep-quality rating. */
+export function seedV6Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV5Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE daily_entries ADD COLUMN sleep_quality INTEGER;
+    PRAGMA user_version = 6;
+  `);
+}
+
 /** The v2 schema: v1 plus the energy_rating column. */
 export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   seedV1Schema(db);

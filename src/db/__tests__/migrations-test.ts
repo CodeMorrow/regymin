@@ -15,9 +15,9 @@ import {
 } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 
-import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, userVersion } from './test-db';
+import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, userVersion } from './test-db';
 
-const CURRENT_VERSION = 6;
+const CURRENT_VERSION = 7;
 
 describe('migrateDbIfNeeded — fresh install', () => {
   it('creates every table at the current version', async () => {
@@ -28,6 +28,7 @@ describe('migrateDbIfNeeded — fresh install', () => {
     expect(columnsOf(db, 'daily_entries')).toContain('energy_rating');
     expect(columnsOf(db, 'daily_entries')).toContain('waist_inches');
     expect(columnsOf(db, 'daily_entries')).toContain('sleep_quality');
+    expect(columnsOf(db, 'daily_entries')).toContain('life_happened');
     expect(columnsOf(db, 'settings')).toEqual(
       expect.arrayContaining([
         'start_weight',
@@ -201,6 +202,45 @@ describe('migrateDbIfNeeded — upgrade from v5', () => {
   });
 });
 
+describe('migrateDbIfNeeded — upgrade from v6', () => {
+  it('marks every existing day as not flagged, rather than unknown', async () => {
+    // The flag is NOT NULL DEFAULT 0 on purpose: an unmarked day is a real "no". Every
+    // row that predates the column is correctly false, with nothing to backfill.
+    const db = createTestDb();
+    seedV6Schema(db);
+    db.__raw.exec(`INSERT INTO daily_entries (date, weight) VALUES ('2026-08-05', 228.4);`);
+
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    const entry = await getDailyEntry(db, '2026-08-05');
+    expect(entry!.lifeHappened).toBe(false);
+    expect(entry!.weight).toBe(228.4);
+  });
+
+  it('round-trips the flag in both directions', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const base = { date: '2026-08-05', weight: null, waistInches: null, sleepQuality: null, calories: null,
+      protein: null, water: null, sleepHours: null, steps: null, energyRating: null, workoutType: null, notes: null };
+
+    await upsertDailyEntry(db, { ...base, lifeHappened: true });
+    expect((await getDailyEntry(db, '2026-08-05'))!.lifeHappened).toBe(true);
+    // Un-flagging must actually clear it, not leave the old value behind.
+    await upsertDailyEntry(db, { ...base, lifeHappened: false });
+    expect((await getDailyEntry(db, '2026-08-05'))!.lifeHappened).toBe(false);
+  });
+
+  it('reaches the same schema from v6 as from a fresh install', async () => {
+    const fresh = createTestDb();
+    await migrateDbIfNeeded(fresh);
+    const upgraded = createTestDb();
+    seedV6Schema(upgraded);
+    await migrateDbIfNeeded(upgraded);
+    expect(columnsOf(upgraded, 'daily_entries')).toEqual(columnsOf(fresh, 'daily_entries'));
+  });
+});
+
 describe('migrateDbIfNeeded — safety', () => {
   it('is idempotent when run repeatedly', async () => {
     // The provider calls this on every launch, so a second run must be a no-op.
@@ -218,6 +258,7 @@ describe('migrateDbIfNeeded — safety', () => {
       steps: null,
       energyRating: 3,
       workoutType: null,
+      lifeHappened: false,
       notes: null,
     });
 
@@ -256,6 +297,7 @@ describe('queries round-trip on the migrated schema', () => {
     weight: null,
     waistInches: null,
     sleepQuality: null,
+    lifeHappened: false,
     calories: null,
     protein: null,
     water: null,
@@ -282,6 +324,7 @@ describe('queries round-trip on the migrated schema', () => {
       steps: 8200,
       energyRating: 4,
       workoutType: 'Upper 1',
+      lifeHappened: false,
       notes: 'good session',
     };
 
@@ -308,6 +351,7 @@ describe('queries round-trip on the migrated schema', () => {
       steps: 8200,
       energyRating: 4,
       workoutType: 'Upper 1',
+      lifeHappened: false,
       notes: 'first',
     });
 
@@ -323,6 +367,7 @@ describe('queries round-trip on the migrated schema', () => {
       steps: 7100,
       energyRating: 2,
       workoutType: 'Lower 1',
+      lifeHappened: true,
       notes: 'second',
     };
     await upsertDailyEntry(db, updated);

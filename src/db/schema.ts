@@ -21,6 +21,14 @@ export interface DailyEntry {
   steps: number | null;
   energyRating: number | null; // 1-5 subjective scale, see ENERGY_RATING_OPTIONS
   workoutType: string | null;
+  /** Marks a day that went sideways for reasons outside the plan. Context only -- it is
+   *  deliberately NOT excluded from any adherence denominator (see proteinAdherencePct).
+   *
+   *  Unlike every other optional column this is NOT NULL DEFAULT 0, and that is the right
+   *  call: an unmarked day is genuinely "no, life did not happen", not "unknown". The
+   *  measurements are nullable because a missing weight is an absence of data; a missing
+   *  flag is a real answer. */
+  lifeHappened: boolean;
   notes: string | null;
 }
 
@@ -52,7 +60,7 @@ export interface Settings {
 /** Bump this and add a matching `if (version === N)` block below for every schema change.
  *  Blocks run in sequence and each one advances `version`, so a database created at any
  *  older version catches up by replaying only the migrations it hasn't seen yet. */
-const DATABASE_VERSION = 6;
+const DATABASE_VERSION = 7;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
@@ -145,6 +153,13 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     // cannot be backfilled from sleep_hours -- hours slept says nothing about how well.
     await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN sleep_quality INTEGER;`);
     version = 6;
+  }
+
+  if (version === 6) {
+    // NOT NULL DEFAULT 0 rather than nullable, unlike the measurement columns: an unmarked
+    // day is a real "no", not missing data, so every existing row is correctly false.
+    await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN life_happened INTEGER NOT NULL DEFAULT 0;`);
+    version = 7;
   }
 
   await db.execAsync(`PRAGMA user_version = ${version};`);

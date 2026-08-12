@@ -207,6 +207,30 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
 
       <Card style={styles.reviewCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
+          THE THREE NON-NEGOTIABLES
+        </ThemedText>
+        {review.nonNegotiables.map((n) => (
+          <ThemedView key={n.label} style={styles.nonNegotiableRow}>
+            {/* The glyph carries the meaning on its own; colour is a redundant cue so the
+                card is scannable at a glance rather than readable only word by word. */}
+            <ThemedText type="defaultBold" themeColor={n.met === false ? 'danger' : 'text'}>
+              {n.met == null ? '—' : n.met ? '✓' : '✗'}  {n.label}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {n.detail}
+            </ThemedText>
+          </ThemedView>
+        ))}
+        {review.lifeHappenedDays > 0 && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {review.lifeHappenedDays === 1 ? '1 day' : `${review.lifeHappenedDays} days`} marked “life
+            happened”. Counted in the numbers above regardless — this is context, not an excuse.
+          </ThemedText>
+        )}
+      </Card>
+
+      <Card style={styles.reviewCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
           SUGGESTION
         </ThemedText>
         <ThemedText type="subtitle">{review.suggestion.headline}</ThemedText>
@@ -323,6 +347,13 @@ const styles = StyleSheet.create({
   },
   chartCard: { gap: Spacing.two },
   reviewHeading: { marginTop: Spacing.three },
+  nonNegotiableRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
   reviewCard: { gap: Spacing.two },
   // Three across on a phone, wrapping to a second row -- six stats without the tall
   // stacked layout two-per-row would produce.

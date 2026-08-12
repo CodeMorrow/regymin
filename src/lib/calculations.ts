@@ -387,6 +387,8 @@ const MEANINGFUL_WAIST_LOSS_IN = 0.25;
 const LOW_ENERGY_RATING = 3;
 /** This many low-energy days in a week means sleep/stress is the problem, not calories. */
 const LOW_ENERGY_DAYS_TRIGGER = 3;
+/** Sleep-quality ratings strictly below this count as a badly-slept night. */
+const LOW_SLEEP_QUALITY_RATING = 3;
 
 /** Days in the week rated below 3 on the 1-5 energy scale. Unrated days don't count --
  *  a day you never rated is not evidence of a bad one. */
@@ -395,6 +397,78 @@ export function lowEnergyDayCount(entries: DailyEntry[], weekStart: string): num
   return entries.filter(
     (e) => e.date >= weekStart && e.date <= weekEnd && e.energyRating != null && e.energyRating < LOW_ENERGY_RATING
   ).length;
+}
+
+/** Nights in the week rated below 3 on the 1-5 sleep-quality scale. Unrated nights don't
+ *  count -- a night you never rated is not evidence of a bad one. */
+export function lowSleepQualityDayCount(entries: DailyEntry[], weekStart: string): number {
+  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
+  return entries.filter(
+    (e) => e.date >= weekStart && e.date <= weekEnd && e.sleepQuality != null && e.sleepQuality < LOW_SLEEP_QUALITY_RATING
+  ).length;
+}
+
+/**
+ * Percentage of the week's seven days that came in at or under the calorie target.
+ *
+ * Denominated by all 7 days for the same reason as protein: a day with nothing logged is
+ * not a day you demonstrably stayed under anything.
+ */
+export function calorieAdherencePct(
+  entries: DailyEntry[],
+  weekStart: string,
+  calorieTarget: number | null
+): number | null {
+  if (calorieTarget == null || calorieTarget <= 0) return null;
+  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
+  const hits = entries.filter(
+    (e) => e.date >= weekStart && e.date <= weekEnd && e.calories != null && e.calories <= calorieTarget
+  ).length;
+  return Math.round((hits / 7) * 100);
+}
+
+/** One of the plan's three non-negotiables, scored for a week. */
+export interface NonNegotiable {
+  label: string;
+  /** null when it cannot be scored at all (no targets set) -- which is not the same as
+   *  failed, and must not render as three broken promises because height is blank. */
+  met: boolean | null;
+  detail: string;
+}
+
+/**
+ * The three things the week is held to: protein, calories, training.
+ *
+ * Protein and calories use the same 5-of-7 bar as the suggestion engine's adherence gate,
+ * so "solid adherence" means one thing across the app. Training is all-or-nothing against
+ * the split's planned days -- there is no partial credit for three of four sessions here,
+ * because the point of a non-negotiable is that it is binary.
+ */
+export function nonNegotiables(
+  entries: DailyEntry[],
+  weekStart: string,
+  targets: { calorieTarget: number; proteinTarget: number } | null,
+  liftDates: readonly string[] = []
+): NonNegotiable[] {
+  const proteinPct = proteinAdherencePct(entries, weekStart, targets?.proteinTarget ?? null);
+  const caloriePct = calorieAdherencePct(entries, weekStart, targets?.calorieTarget ?? null);
+  const workouts = workoutCompletion(entries, weekStart, liftDates);
+
+  const daysOf = (pct: number) => Math.round((pct / 100) * 7);
+  const score = (pct: number | null): Omit<NonNegotiable, 'label'> =>
+    pct == null
+      ? { met: null, detail: 'No target set' }
+      : { met: daysOf(pct) >= SOLID_ADHERENCE_DAYS, detail: `${daysOf(pct)} of 7 days` };
+
+  return [
+    { label: 'Protein', ...score(proteinPct) },
+    { label: 'Calories', ...score(caloriePct) },
+    {
+      label: 'Training',
+      met: workouts.logged >= workouts.planned,
+      detail: `${workouts.logged} of ${workouts.planned} sessions`,
+    },
+  ];
 }
 
 export interface CalorieSuggestion {
@@ -422,6 +496,11 @@ export interface WeeklyReview {
   week: WeeklySummary;
   adherencePct: number | null;
   lowEnergyDays: number;
+  lowSleepQualityDays: number;
+  /** Days you marked as "life happened". Context only -- deliberately absent from every
+   *  adherence denominator, so the percentages stay honest. */
+  lifeHappenedDays: number;
+  nonNegotiables: NonNegotiable[];
   workouts: ReturnType<typeof workoutCompletion>;
   /** Targets from today's trend weight, for showing what a suggestion would change. */
   currentTargets: MacroTargets | null;
@@ -457,14 +536,19 @@ export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInp
 
   const adherencePct = proteinAdherencePct(entries, week.weekStart, weekTargets?.proteinTarget ?? null);
   const lowEnergyDays = lowEnergyDayCount(entries, week.weekStart);
+  const lowSleepQualityDays = lowSleepQualityDayCount(entries, week.weekStart);
+  const weekEnd = toDateKey(addDays(parseISO(week.weekStart), 6));
 
   return {
     week,
     adherencePct,
     lowEnergyDays,
+    lowSleepQualityDays,
+    lifeHappenedDays: entries.filter((e) => e.date >= week.weekStart && e.date <= weekEnd && e.lifeHappened).length,
+    nonNegotiables: nonNegotiables(entries, week.weekStart, weekTargets, inputs.liftDates ?? []),
     currentTargets,
     workouts: workoutCompletion(entries, week.weekStart, inputs.liftDates ?? []),
-    suggestion: suggestCalorieAdjustment(weeks, { adherencePct, lowEnergyDays }),
+    suggestion: suggestCalorieAdjustment(weeks, { adherencePct, lowEnergyDays, lowSleepQualityDays }),
   };
 }
 
@@ -473,6 +557,8 @@ export interface AdjustmentContext {
   adherencePct: number | null;
   /** Days rated below 3 on the energy scale (see `lowEnergyDayCount`). */
   lowEnergyDays: number;
+  /** Nights rated below 3 on the sleep-quality scale (see `lowSleepQualityDayCount`). */
+  lowSleepQualityDays: number;
 }
 
 /**
@@ -497,7 +583,7 @@ export interface AdjustmentContext {
  */
 export function suggestCalorieAdjustment(
   weeks: WeeklySummary[],
-  { adherencePct, lowEnergyDays }: AdjustmentContext
+  { adherencePct, lowEnergyDays, lowSleepQualityDays }: AdjustmentContext
 ): CalorieSuggestion {
   const recent = weeks.filter((w) => w.changeFromPriorWeek != null).slice(0, 2);
   if (recent.length < 2) {
@@ -521,12 +607,21 @@ export function suggestCalorieAdjustment(
     };
   }
 
-  if (lowEnergyDays >= LOW_ENERGY_DAYS_TRIGGER) {
+  // Energy and sleep quality are two readings of the same underlying problem, so either
+  // one alone is enough to block a cut. The rationale names only what actually fired --
+  // being told to fix your sleep on a week you slept fine would read as noise.
+  const causes = [
+    lowEnergyDays >= LOW_ENERGY_DAYS_TRIGGER ? `energy was low on ${lowEnergyDays} days` : null,
+    lowSleepQualityDays >= LOW_ENERGY_DAYS_TRIGGER ? `you slept badly on ${lowSleepQualityDays} nights` : null,
+  ].filter((c): c is string => c != null);
+
+  if (causes.length > 0) {
+    const joined = causes.join(' and ');
     return {
       kind: 'hold',
       deltaRange: null,
       headline: 'Hold — look at sleep and stress first',
-      rationale: `Energy was low on ${lowEnergyDays} days this week. When that happens, sleep and stress are usually the real driver, not calories. Cutting further here tends to make both worse.`,
+      rationale: `${joined.charAt(0).toUpperCase()}${joined.slice(1)} this week. When that happens, sleep and stress are usually the real driver, not calories. Cutting further here tends to make both worse.`,
     };
   }
 

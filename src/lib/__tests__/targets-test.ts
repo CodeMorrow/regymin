@@ -1,9 +1,11 @@
 import {
+  nonNegotiables,
   calculateTargets,
   CALORIE_FLOOR,
   completedWeeks,
   DEFAULT_DEFICIT_CALORIES,
   lowEnergyDayCount,
+  lowSleepQualityDayCount,
   proteinAdherencePct,
   suggestCalorieAdjustment,
   weightForTargets,
@@ -164,11 +166,41 @@ describe('lowEnergyDayCount', () => {
   });
 });
 
+describe('lowSleepQualityDayCount', () => {
+  it('counts only nights rated below 3', () => {
+    const entries = [
+      makeEntry(WEEK_C, { sleepQuality: 1 }),
+      makeEntry('2026-08-04', { sleepQuality: 2 }),
+      makeEntry('2026-08-05', { sleepQuality: 3 }),
+      makeEntry('2026-08-06', { sleepQuality: 5 }),
+    ];
+    // 3 is the boundary and is NOT low -- it is the middle of the scale, not a bad night.
+    expect(lowSleepQualityDayCount(entries, WEEK_C)).toBe(2);
+  });
+
+  it('does not treat an unrated night as a bad one', () => {
+    // Skipping the rating is the common case; it must never manufacture a hold.
+    expect(lowSleepQualityDayCount([makeEntry(WEEK_C), makeEntry('2026-08-04')], WEEK_C)).toBe(0);
+  });
+
+  it('does not infer a bad night from short sleep', () => {
+    expect(lowSleepQualityDayCount([makeEntry(WEEK_C, { sleepHours: 4 })], WEEK_C)).toBe(0);
+  });
+
+  it('ignores nights outside the week', () => {
+    expect(lowSleepQualityDayCount([makeEntry('2026-08-02', { sleepQuality: 1 })], WEEK_C)).toBe(0);
+  });
+});
+
 describe('suggestCalorieAdjustment', () => {
   const FLAT = [makeWeek(WEEK_B, -0.2), makeWeek(WEEK_A, 0.3)];
   const FAST = [makeWeek(WEEK_B, -2.0), makeWeek(WEEK_A, -1.8)];
   const STEADY = [makeWeek(WEEK_B, -1.0), makeWeek(WEEK_A, -1.1)];
-  const ctx = (adherencePct: number | null, lowEnergyDays = 0) => ({ adherencePct, lowEnergyDays });
+  const ctx = (adherencePct: number | null, lowEnergyDays = 0, lowSleepQualityDays = 0) => ({
+    adherencePct,
+    lowEnergyDays,
+    lowSleepQualityDays,
+  });
 
   it('needs two weeks of change before saying anything', () => {
     expect(suggestCalorieAdjustment([makeWeek(WEEK_B, -0.2)], ctx(90)).kind).toBe('insufficient-data');
@@ -300,6 +332,43 @@ describe('suggestCalorieAdjustment', () => {
     });
   });
 
+  describe('poor-sleep gate', () => {
+    // The plan's remedy for a stall alongside low energy is "look at sleep and stress
+    // first". A direct sleep rating is better evidence of that than inferring it from
+    // energy, so it blocks a cut on the same terms.
+    it('blocks a cut after 3 badly-slept nights even with perfect adherence', () => {
+      const s = suggestCalorieAdjustment(FLAT, ctx(100, 0, 3));
+      expect(s.kind).toBe('hold');
+      expect(s.deltaRange).toBeNull();
+      expect(s.rationale).toMatch(/slept badly on 3 nights/);
+    });
+
+    it('does not trigger on 2 bad nights', () => {
+      expect(suggestCalorieAdjustment(FLAT, ctx(100, 0, 2)).kind).toBe('cut');
+    });
+
+    it('names both causes when energy and sleep are each bad', () => {
+      const s = suggestCalorieAdjustment(FLAT, ctx(100, 3, 3));
+      expect(s.rationale).toMatch(/energy was low on 3 days/i);
+      expect(s.rationale).toMatch(/slept badly on 3 nights/);
+    });
+
+    it('names only the cause that actually fired', () => {
+      const s = suggestCalorieAdjustment(FLAT, ctx(100, 3, 0));
+      expect(s.rationale).not.toMatch(/slept badly/);
+    });
+
+    it('never blocks adding calories back when losing too fast', () => {
+      // Losing too fast on broken sleep is exactly when eating more is right.
+      expect(suggestCalorieAdjustment(FAST, ctx(100, 0, 5)).kind).toBe('add');
+    });
+
+    it('outranks a shrinking waist, which is only the other kind of hold', () => {
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, -0.2, -0.5), makeWeek(WEEK_A, 0.3, -0.25)], ctx(100, 0, 3));
+      expect(s.rationale).toMatch(/sleep and stress/);
+    });
+  });
+
   describe('low-energy gate', () => {
     it('blocks a cut after 3 low-energy days even with perfect adherence', () => {
       // Cutting into a sleep problem makes it worse; this is the rule that protects
@@ -337,5 +406,72 @@ describe('suggestCalorieAdjustment', () => {
     expect(suggestCalorieAdjustment(STEADY, ctx(90)).deltaRange).toBeNull();
     expect(suggestCalorieAdjustment([], ctx(90)).deltaRange).toBeNull();
     expect(suggestCalorieAdjustment(FLAT, ctx(90)).deltaRange).not.toBeNull();
+  });
+});
+
+describe('nonNegotiables', () => {
+  const TARGETS = { calorieTarget: 2450, proteinTarget: 205 } as const;
+  const day = (offset: number, over: Parameters<typeof makeEntry>[1]) => {
+    const d = new Date(`${WEEK_C}T00:00:00`);
+    d.setDate(d.getDate() + offset);
+    return makeEntry(d.toISOString().slice(0, 10), over);
+  };
+  /** `n` days of the week hitting protein and staying under calories. */
+  const compliantDays = (n: number) =>
+    Array.from({ length: n }, (_, i) => day(i, { protein: 210, calories: 2400 }));
+
+  it('reports exactly three, in a stable order', () => {
+    const items = nonNegotiables([], WEEK_C, TARGETS, []);
+    expect(items.map((i) => i.label)).toEqual(['Protein', 'Calories', 'Training']);
+  });
+
+  it('counts protein met at 5 of 7 days', () => {
+    const items = nonNegotiables(compliantDays(5), WEEK_C, TARGETS, []);
+    expect(items[0].met).toBe(true);
+  });
+
+  it('counts protein missed at 4 of 7 days', () => {
+    expect(nonNegotiables(compliantDays(4), WEEK_C, TARGETS, [])[0].met).toBe(false);
+  });
+
+  it('counts a day exactly on the calorie target as compliant', () => {
+    // "Under target" has to include hitting it, or a perfect day reads as a miss.
+    const days = Array.from({ length: 5 }, (_, i) => day(i, { calories: 2450 }));
+    expect(nonNegotiables(days, WEEK_C, TARGETS, [])[1].met).toBe(true);
+  });
+
+  it('does not count a day over the calorie target', () => {
+    const days = Array.from({ length: 5 }, (_, i) => day(i, { calories: 2451 }));
+    expect(nonNegotiables(days, WEEK_C, TARGETS, [])[1].met).toBe(false);
+  });
+
+  it('does not count an unlogged day as compliant', () => {
+    // Denominated by all 7 days, like protein adherence: a day with nothing logged is not
+    // a day you demonstrably hit anything.
+    expect(nonNegotiables(compliantDays(7).slice(0, 4), WEEK_C, TARGETS, [])[1].met).toBe(false);
+  });
+
+  it('counts training from logged lift dates', () => {
+    const liftDates = ['2026-08-03', '2026-08-04', '2026-08-06', '2026-08-07'];
+    expect(nonNegotiables([], WEEK_C, TARGETS, liftDates)[2].met).toBe(true);
+  });
+
+  it('counts training as missed when a session is skipped', () => {
+    expect(nonNegotiables([], WEEK_C, TARGETS, ['2026-08-03', '2026-08-04'])[2].met).toBe(false);
+  });
+
+  it('cannot score protein or calories without targets', () => {
+    // Unscoreable is not the same as failed -- a missing height/age should not read as
+    // three broken promises.
+    const items = nonNegotiables(compliantDays(7), WEEK_C, null, []);
+    expect(items[0].met).toBeNull();
+    expect(items[1].met).toBeNull();
+    // Training needs no target, so it still scores.
+    expect(items[2].met).toBe(false);
+  });
+
+  it('ignores days outside the week', () => {
+    const outside = [makeEntry('2026-07-30', { protein: 210, calories: 2400 })];
+    expect(nonNegotiables(outside, WEEK_C, TARGETS, [])[0].met).toBe(false);
   });
 });

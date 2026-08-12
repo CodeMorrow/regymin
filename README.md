@@ -46,8 +46,34 @@ A 1-5 rating, separate from sleep *hours* on purpose: eight bad hours and six go
 different nights, and only the hours can come from a watch. It cannot be backfilled — an
 existing night has hours but no rating, and it stays unrated rather than being inferred.
 
-Nothing acts on it yet. It is recorded and shown next to Sleep in the weekly review, which
-is enough to see whether the two track each other before any rule depends on it.
+Three or more nights rated below 3 blocks a calorie cut, on exactly the same terms as three
+low-energy days. The plan's remedy for a stall alongside either is "look at sleep and stress
+first", and a direct rating is better evidence of that than inferring it from energy. Both
+signals feed one gate, and the rationale names only the one that actually fired — being told
+to fix your sleep in a week you slept fine would read as noise.
+
+## The three non-negotiables
+
+Protein, calories, training — scored for the reviewed week and shown as a pass/fail list.
+Protein and calories use the same 5-of-7 bar as the suggestion engine's adherence gate, so
+"solid adherence" means one thing everywhere. Training is all-or-nothing against the split's
+planned days: there is no partial credit here, because the point of a non-negotiable is that
+it is binary.
+
+An item shows `—` rather than a cross when it cannot be scored at all (no height or age, so
+no targets). Unscoreable is not the same as failed, and a blank profile should not render as
+three broken promises.
+
+## "Life happened"
+
+A per-day flag for a day that went sideways for reasons outside the plan. It is **context
+only** — deliberately absent from every adherence denominator, so a bad week still reads as a
+bad week. Marking days cannot move a percentage, which is what keeps the percentages worth
+looking at.
+
+It is the one column that is `NOT NULL DEFAULT 0` rather than nullable. That is the right
+call and not an oversight: a missing weight is an absence of data, but an unmarked day is a
+real "no".
 
 ## Waist
 

@@ -21,6 +21,7 @@ export function makeEntry(date: string, over: Partial<DailyEntry> = {}): DailyEn
     steps: null,
     energyRating: null,
     workoutType: null,
+    lifeHappened: false,
     notes: null,
     ...over,
   };

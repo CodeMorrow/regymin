@@ -159,4 +159,39 @@ describe('buildWeeklyReview', () => {
     // Trend weight is at/below the reviewed week's average, so protein tracks it.
     expect(review.currentTargets!.proteinTarget).toBeLessThanOrEqual(207);
   });
+
+  it('counts the days marked "life happened" in the reviewed week', () => {
+    const entries = [
+      ...fullWeek(WEEK_B, { weight: 230 }),
+      ...fullWeek(WEEK_C, { weight: 228 }).map((e, i) => (i < 2 ? { ...e, lifeHappened: true } : e)),
+    ];
+    const review = buildWeeklyReview(entries, { asOfDate: AS_OF, firstEntryDate: WEEK_B, ...PROFILE })!;
+    expect(review.lifeHappenedDays).toBe(2);
+  });
+
+  it('does not count flagged days from another week', () => {
+    const entries = [
+      ...fullWeek(WEEK_B, { weight: 230, lifeHappened: true }),
+      ...fullWeek(WEEK_C, { weight: 228 }),
+    ];
+    expect(buildWeeklyReview(entries, { asOfDate: AS_OF, firstEntryDate: WEEK_B, ...PROFILE })!.lifeHappenedDays).toBe(0);
+  });
+
+  it('does not let a flagged day soften the adherence numbers', () => {
+    // The whole point of "context, not an excuse": marking a day changes what you see,
+    // never what the percentages say.
+    const week = fullWeek(WEEK_C, { weight: 228, protein: 250, calories: 2000 });
+    const plain = buildWeeklyReview([...fullWeek(WEEK_B, { weight: 230 }), ...week], {
+      asOfDate: AS_OF,
+      firstEntryDate: WEEK_B,
+      ...PROFILE,
+    })!;
+    const flagged = buildWeeklyReview(
+      [...fullWeek(WEEK_B, { weight: 230 }), ...week.map((e) => ({ ...e, lifeHappened: true }))],
+      { asOfDate: AS_OF, firstEntryDate: WEEK_B, ...PROFILE }
+    )!;
+
+    expect(flagged.adherencePct).toBe(plain.adherencePct);
+    expect(flagged.nonNegotiables.map((n) => n.met)).toEqual(plain.nonNegotiables.map((n) => n.met));
+  });
 });

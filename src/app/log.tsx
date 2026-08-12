@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Switch } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
@@ -13,6 +13,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { getDailyEntry, getSettings, serializeWrite, upsertDailyEntry } from '@/db/queries';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import type { DailyEntry } from '@/db/schema';
@@ -66,6 +67,7 @@ const emptyValues: Record<FieldKey, string> = {
 export default function LogScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
+  const theme = useTheme();
   const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
   const [date, setDate] = useState(dateParam ?? toDateKey(new Date()));
   const [values, setValues] = useState<Record<FieldKey, string>>(emptyValues);
@@ -73,6 +75,7 @@ export default function LogScreen() {
   // Empty string means "not rated" -- no option is selected, and it saves as null.
   const [energy, setEnergy] = useState('');
   const [sleepQuality, setSleepQuality] = useState('');
+  const [lifeHappened, setLifeHappened] = useState(false);
   const [notes, setNotes] = useState('');
   /** Fields filled from Health rather than typed, so the screen can say where they came from. */
   const [fromHealth, setFromHealth] = useState<Set<FieldKey>>(new Set());
@@ -107,6 +110,7 @@ export default function LogScreen() {
           weight: null,
           waistInches: null,
           sleepQuality: null,
+          lifeHappened: false,
           calories: null,
           protein: null,
           water: null,
@@ -142,6 +146,7 @@ export default function LogScreen() {
         setWorkoutType(entry.workoutType ?? getWorkoutTypeForDate(date));
         setEnergy(entry.energyRating?.toString() ?? '');
         setSleepQuality(entry.sleepQuality?.toString() ?? '');
+        setLifeHappened(entry.lifeHappened);
         setNotes(entry.notes ?? '');
         setSaved(false);
       } catch (error) {
@@ -173,6 +178,7 @@ export default function LogScreen() {
       steps: parseIntInput(values.steps),
       energyRating: parseIntInput(energy),
       sleepQuality: parseIntInput(sleepQuality),
+      lifeHappened,
       workoutType,
       notes: notes || null,
     };
@@ -272,6 +278,23 @@ export default function LogScreen() {
       </Card>
 
       <Card style={styles.groupCard}>
+        <ThemedView style={styles.lifeRow}>
+          <ThemedText type="defaultBold">Life happened</ThemedText>
+          <Switch
+            value={lifeHappened}
+            onValueChange={setLifeHappened}
+            disabled={isSaving || isLoading}
+            trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+          />
+        </ThemedView>
+        <ThemedText type="small" themeColor="textSecondary">
+          Marks a day that went sideways for reasons outside the plan. It shows up in the
+          weekly review as context — it does not excuse the day from your adherence numbers,
+          so the percentages stay honest.
+        </ThemedText>
+      </Card>
+
+      <Card style={styles.groupCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           NOTES
         </ThemedText>
@@ -291,6 +314,13 @@ export default function LogScreen() {
 
 const styles = StyleSheet.create({
   groupCard: { gap: Spacing.two },
+  lifeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
   fieldGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

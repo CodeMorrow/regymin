@@ -59,6 +59,7 @@ export const DAILY_HEADERS = [
   'Steps',
   'Energy (1-5)',
   'Workout',
+  'Life happened',
   'Notes',
 ] as const;
 
@@ -82,6 +83,8 @@ export function buildDailyEntriesCsv(entries: readonly DailyEntry[]): string {
       csvNumber(e.steps),
       csvNumber(e.energyRating),
       e.workoutType,
+      // Written as yes/no rather than 1/0: this is a file a human reads.
+      e.lifeHappened ? 'yes' : 'no',
       e.notes,
     ]);
   return toCsv(DAILY_HEADERS, rows);
