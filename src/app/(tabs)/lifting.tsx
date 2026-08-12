@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { StyleSheet } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
@@ -12,7 +12,14 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { EXERCISES_BY_PROGRAM, PROGRAMS, type ProgramName } from '@/constants/exercises';
+import {
+  EXERCISES_BY_PROGRAM,
+  exerciseByName,
+  metricLabel,
+  metricPlaceholder,
+  PROGRAMS,
+  type ProgramName,
+} from '@/constants/exercises';
 import {
   deleteLiftEntry,
   getPreviousLiftEntry,
@@ -36,6 +43,7 @@ function emptyInputsFor(program: ProgramName): ExerciseInputs {
 
 export default function LiftingScreen() {
   const db = useSQLiteContext();
+  const router = useRouter();
   const today = toDateKey(new Date());
   // Opens on whatever your schedule suggests for today, purely to save a tap. Every
   // program stays selectable on every date -- an unscheduled session is a normal thing to
@@ -161,12 +169,24 @@ export default function LiftingScreen() {
           disabled={isSaving || isLoading}
         />
       }>
-      {EXERCISES_BY_PROGRAM[dayType].map((ex) => (
+      {EXERCISES_BY_PROGRAM[dayType].map((ex) => {
+        const details = exerciseByName(ex.name);
+        const metric = details?.metric ?? 'reps';
+        const tracksLoad = details?.tracksLoad ?? true;
+        return (
         <Card key={ex.name} style={styles.exerciseCard}>
           <ThemedView style={styles.exerciseHeading}>
-            <ThemedText type="defaultBold" style={styles.exerciseName}>
-              {ex.name}
-            </ThemedText>
+            {/* Opens the detail screen rather than expanding in place -- a list you are
+                working through mid-session should not reflow under your thumb. */}
+            <Pressable
+              onPress={() => router.push({ pathname: '/exercise', params: { name: ex.name } })}
+              style={({ pressed }) => [styles.exerciseName, pressed && styles.pressed]}
+              accessibilityRole="link"
+              accessibilityLabel={`${ex.name}, how to do it`}>
+              <ThemedText type="defaultBold" themeColor="accent">
+                {ex.name}
+              </ThemedText>
+            </Pressable>
             <ThemedText type="small" themeColor="textSecondary">
               {ex.targetSets} × {ex.targetReps}
             </ThemedText>
@@ -179,6 +199,7 @@ export default function LiftingScreen() {
           </ThemedText>
 
           <ThemedView style={styles.inputsRow}>
+            {tracksLoad && (
             <ThemedView style={styles.weightCol}>
               <ThemedText type="sectionTitle" themeColor="textSecondary">
                 LB
@@ -198,23 +219,25 @@ export default function LiftingScreen() {
                 editable={!isLoading}
               />
             </ThemedView>
+            )}
             <ThemedView style={styles.repsCol}>
               <ThemedText type="sectionTitle" themeColor="textSecondary">
-                REPS
+                {metricLabel(metric)}
               </ThemedText>
               <ThemedTextInput
                 value={inputs[ex.name]?.reps ?? ''}
                 onChangeText={(text) => setInputs((prev) => ({ ...prev, [ex.name]: { ...prev[ex.name], reps: text } }))}
                 style={styles.input}
-                placeholder="8,8,7,6"
-                accessibilityLabel={`${ex.name}, reps per set`}
-                accessibilityHint="Comma separated, one number per set"
+                placeholder={metricPlaceholder(metric)}
+                accessibilityLabel={`${ex.name}, ${metricLabel(metric).toLowerCase()}`}
+                accessibilityHint={metric === 'reps' ? 'Comma separated, one number per set' : undefined}
                 editable={!isLoading}
               />
             </ThemedView>
           </ThemedView>
         </Card>
-      ))}
+        );
+      })}
     </Screen>
   );
 }
@@ -243,6 +266,7 @@ const styles = StyleSheet.create({
   },
   // Shrinkable so a long exercise name wraps instead of shoving the target off the row.
   exerciseName: { flexShrink: 1 },
+  pressed: { opacity: 0.6 },
   inputsRow: {
     flexDirection: 'row',
     gap: Spacing.two,

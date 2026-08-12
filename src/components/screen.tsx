@@ -9,6 +9,10 @@ interface ScreenProps {
   children: ReactNode;
   /** Pinned above the scrolling area (tab pickers, date steppers) so it stays put. */
   header?: ReactNode;
+  /** Set false on a screen that sits under a native navigation header. The header already
+   *  consumes the top inset, so applying it again leaves a band of dead space above the
+   *  first card. */
+  topInset?: boolean;
   /** Pinned below the scrolling area -- use for a primary action like Save. */
   footer?: ReactNode;
   /** Set false for a screen that manages its own scrolling (e.g. a FlatList). */
@@ -32,7 +36,7 @@ interface ScreenProps {
  * The fix, applied once here: the scroller always stretches full-width, and the max-width
  * cap plus centring live on the inner column via `alignSelf`, never on the scroller.
  */
-export function Screen({ children, header, footer, scroll = true, avoidKeyboard = false }: ScreenProps) {
+export function Screen({ children, header, footer, scroll = true, avoidKeyboard = false, topInset = true }: ScreenProps) {
   const body = scroll ? (
     <ScrollView
       style={styles.scroller}
@@ -49,7 +53,7 @@ export function Screen({ children, header, footer, scroll = true, avoidKeyboard 
   );
 
   const content = (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={styles.safeArea} edges={topInset ? ['top', 'left', 'right'] : ['left', 'right']}>
       {header ? (
         <View style={styles.bar}>
           <View style={styles.column}>{header}</View>

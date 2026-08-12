@@ -40,6 +40,33 @@ Two things worth knowing when something looks wrong:
   `expo-constants` *before* the module is required. Requiring it there resolves fine and
   then throws from a property getter, which escapes a try/catch and crashes the render.
 
+## Exercise detail screen
+
+Tap any exercise on the Lifting screen for how to perform it, what commonly goes wrong, and
+every set you have logged of it. Instructions live in `EXERCISE_LIBRARY`, keyed by name and
+kept separate from the programs — an exercise's description belongs to the movement, not to
+its appearance in one program, and once variations B and C land the same movement appears in
+several places.
+
+A test asserts every scheduled exercise resolves to a library entry. The two tables are
+joined by name, so a typo in either produces an exercise with no instructions — silently, and
+only on the day you next train it.
+
+## Navigation: why there is a `(tabs)` group
+
+The root layout is a **Stack**; the tab bar is one screen inside it, grouped under `(tabs)`
+so the group name stays out of the URL. Detail screens sit alongside that group and push
+over the whole tab bar.
+
+This is not decoration. **A route file inside a native tab navigator with no matching
+`NativeTabs.Trigger` is silently unreachable** — `router.push` resolves and does nothing,
+which is how an earlier version of this app shipped a Weekly Review screen no button could
+open. `hidden` on a Trigger is not a workaround either: per the SDK 57 docs it means the tab
+"cannot be navigated to in any way".
+
+Screens under a native header pass `topInset={false}` to `Screen`, because the header has
+already consumed the top safe-area inset and applying it twice leaves a visible dead band.
+
 ## Training schedule
 
 You pick which weekdays you intend to train, one to seven of them, and the app deals its

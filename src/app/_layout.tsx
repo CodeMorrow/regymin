@@ -1,23 +1,30 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
 import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { DB_NAME, migrateDbIfNeeded } from '@/db/schema';
 
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
+export default function RootLayout() {
   const colorScheme = useColorScheme();
   return (
     <ErrorBoundary>
       <SQLiteProvider databaseName={DB_NAME} onInit={migrateDbIfNeeded}>
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
           <AnimatedSplashOverlay />
-          <AppTabs />
+          {/* A Stack at the root with the tabs as one of its screens. Detail screens sit
+              alongside `(tabs)` and push over the whole tab bar -- the documented way to
+              reach a screen that is not a tab. */}
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(tabs)" />
+            {/* The only screen with a native header: it needs the back button, and its
+                title is the exercise you tapped. */}
+            <Stack.Screen name="exercise" options={{ headerShown: true, headerBackTitle: 'Back' }} />
+          </Stack>
         </ThemeProvider>
       </SQLiteProvider>
     </ErrorBoundary>
