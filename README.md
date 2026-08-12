@@ -1,6 +1,6 @@
 # Regymin
 
-A personal, continuous health tracker: weight (with a 7-day rolling average, not daily noise), waist, BMI, calories, protein, water, sleep, energy, and a 4-day upper/lower lifting split. Single user, fully local — no backend, no login, no cloud sync.
+A personal, continuous health tracker: weight (with a 7-day rolling average, not daily noise), waist, BMI, calories, protein, water, sleep, energy, and a lifting split you schedule yourself. Single user, fully local — no backend, no login, no cloud sync.
 
 Calorie and protein targets are **derived from your current weight**, not stored, so they recalculate on their own as the trend moves. A weekly review sits on the dashboard, reading the last completed week and suggesting calorie adjustments for you to approve — it never changes anything by itself. It appears only once a full Monday-Sunday week has finished, so a fresh install shows nothing.
 
@@ -40,6 +40,28 @@ Two things worth knowing when something looks wrong:
   `expo-constants` *before* the module is required. Requiring it there resolves fine and
   then throws from a property getter, which escapes a try/catch and crashes the render.
 
+## Training schedule
+
+You pick which weekdays you intend to train, one to seven of them, and the app deals its
+three programs — Full Body, Posterior, Push/Pull — across them in week order, cycling once
+they run out. Above three days a week the programs simply repeat; nothing needs a fourth.
+
+**Every program stays selectable on every date.** Monday falling through and lifting on
+Tuesday instead is a normal week, not an error, and it counts the same: `workoutCompletion`
+counts *sessions*, never scheduled sessions. The schedule only decides what the app
+preselects and what "N of N" is measured against.
+
+Two things this replaces:
+
+- The old 4-day upper/lower split. Its `day_type` values survive on the rows that were
+  logged under it — rewriting them would claim you ran a program that did not exist at the
+  time — and `isTrainingProgram` still recognises them so past weeks keep their completion.
+- `DB Romanian Deadlift`, renamed to `RDL (DB)` by the v8 migration. `exercise_name` is the
+  join key behind "last time", so a movement that continues under a new name has to bring
+  its sets with it. `DB Overhead Press` was *not* renamed: it does not record whether those
+  sets were seated or standing, and those are different lifts, so it retires rather than
+  being merged into a position the data never captured.
+
 ## Sleep quality
 
 A 1-5 rating, separate from sleep *hours* on purpose: eight bad hours and six good ones are
@@ -56,8 +78,8 @@ to fix your sleep in a week you slept fine would read as noise.
 
 Protein, calories, training — scored for the reviewed week and shown as a pass/fail list.
 Protein and calories use the same 5-of-7 bar as the suggestion engine's adherence gate, so
-"solid adherence" means one thing everywhere. Training is all-or-nothing against the split's
-planned days: there is no partial credit here, because the point of a non-negotiable is that
+"solid adherence" means one thing everywhere. Training is all-or-nothing against the number of
+days you scheduled: there is no partial credit here, because the point of a non-negotiable is that
 it is binary.
 
 An item shows `—` rather than a cross when it cannot be scored at all (no height or age, so
@@ -167,6 +189,6 @@ weight by `calculateTargets`; the deficit is the single user-controlled calorie 
 ## Notes
 
 - The 7-day rolling average uses the trailing 7 calendar days, averaging whatever was actually logged in that window (missing days are skipped, not interpolated), and only appears once at least 7 days have passed since your first entry.
-- The workout split (Upper 1 / Lower 1 / Upper 2 / Lower 2 / Rest) auto-suggests based on weekday (Mon-Fri) and is editable per entry.
+- The training schedule is a suggestion, never a rule — see below.
 - No push notifications in v1 — see the project history for why (iOS Web/local push reliability without a backend).
 - Distribution is direct-to-device for now (Expo Go / `expo run:ios` / `expo run:android`), not an app store listing. EAS Build + Submit is the path if that changes later.

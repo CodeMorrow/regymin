@@ -7,6 +7,7 @@ import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { Field } from '@/components/field';
 import { Screen } from '@/components/screen';
+import { WeekdayPicker } from '@/components/weekday-picker';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -29,6 +30,8 @@ import { isHealthAvailable, readHealthDay, requestHealthAccess } from '@/lib/hea
 import {
   calculateTargets,
   CALORIE_FLOOR,
+  DEFAULT_TRAINING_DAYS,
+  programForDate,
   DEFAULT_DEFICIT_CALORIES,
   parseIntInput,
   parseNumberInput,
@@ -61,6 +64,7 @@ export default function SettingsScreen() {
   });
   const [saved, setSaved] = useState(false);
   const [healthSyncEnabled, setHealthSyncEnabled] = useState(false);
+  const [trainingDays, setTrainingDays] = useState<number[]>(DEFAULT_TRAINING_DAYS);
   /** Result of the last manual 'Check now', so blank fields are diagnosable on device. */
   const [healthCheck, setHealthCheck] = useState<string | null>(null);
   const theme = useTheme();
@@ -102,6 +106,7 @@ export default function SettingsScreen() {
           });
           setSettings(s);
           setHealthSyncEnabled(s.healthSyncEnabled);
+          setTrainingDays(s.trainingDays);
           setSaved(false);
         } catch (error) {
           console.error('Failed to load settings:', error);
@@ -125,6 +130,7 @@ export default function SettingsScreen() {
             heightInches: parseNumberInput(values.heightInches),
             age: parseIntInput(values.age),
             deficitTarget: parseIntInput(values.deficitTarget),
+            trainingDays,
             healthSyncEnabled,
           })
         );
@@ -202,6 +208,7 @@ export default function SettingsScreen() {
                 setEntries([]);
                 setFirstEntryDate(null);
                 setHealthSyncEnabled(false);
+                setTrainingDays(DEFAULT_TRAINING_DAYS);
                 setSettings(await getSettings(db));
                 setSaved(false);
               },
@@ -327,6 +334,20 @@ export default function SettingsScreen() {
         </Card>
       )}
 
+      <Card style={styles.splitCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          TRAINING DAYS
+        </ThemedText>
+        <WeekdayPicker value={trainingDays} onChange={setTrainingDays} disabled={isBusy || isLoading} />
+        <ThemedText type="small" themeColor="textSecondary">
+          {describeSchedule(trainingDays)}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textMuted">
+          A plan, not a rule. Train on a day you did not pick and it still counts toward the
+          week — this only decides what the app suggests. Save to apply.
+        </ThemedText>
+      </Card>
+
       <Card style={styles.exportCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           EXPORT
@@ -372,6 +393,22 @@ export default function SettingsScreen() {
   );
 }
 
+/** "Mon Full Body · Wed Posterior · Fri Push/Pull" -- shows which program lands where, so
+ *  the effect of changing the days is visible before you save. */
+function describeSchedule(trainingDays: number[]): string {
+  const NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const ordered = [1, 2, 3, 4, 5, 6, 0].filter((d) => trainingDays.includes(d));
+  if (ordered.length === 0) return 'No training days selected.';
+  return ordered
+    .map((d) => {
+      // Any date with the right weekday works -- Aug 2 2026 is a Sunday, so +d lands on it.
+      const date = new Date(2026, 7, 2 + d);
+      const program = programForDate(date.toISOString().slice(0, 10), trainingDays);
+      return `${NAMES[d]} ${program}`;
+    })
+    .join(' · ');
+}
+
 function TargetStat({ label, value }: { label: string; value: string }) {
   return (
     <ThemedView style={styles.targetStat}>
@@ -395,6 +432,7 @@ const styles = StyleSheet.create({
   targetsCard: { gap: Spacing.two },
   healthCard: { gap: Spacing.two },
   exportCard: { gap: Spacing.two },
+  splitCard: { gap: Spacing.two },
   healthRow: {
     flexDirection: 'row',
     alignItems: 'center',

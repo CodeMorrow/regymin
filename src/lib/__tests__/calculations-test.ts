@@ -3,7 +3,6 @@ import {
   bmi,
   formatLiftWeight,
   formatWeight,
-  getWorkoutTypeForDate,
   lbsLost,
   lbsToGoal,
   parseIntInput,
@@ -13,9 +12,8 @@ import {
   toFiniteOrNull,
   weeklySummaryForDate,
   WORKOUT_TYPE_OPTIONS,
+  workoutTypeForDate,
 } from '@/lib/calculations';
-
-import { liftDayForDate } from '@/constants/exercises';
 
 import { makeEntry, WEEK_A, WEEK_B, WEEK_C } from './fixtures';
 
@@ -157,38 +155,17 @@ describe('weight-to-goal math', () => {
 });
 
 describe('workout cycle', () => {
-  it('maps weekdays to the split', () => {
-    expect(getWorkoutTypeForDate('2026-08-03')).toBe('Upper 1'); // Monday
-    expect(getWorkoutTypeForDate('2026-08-04')).toBe('Lower 1'); // Tuesday
-    expect(getWorkoutTypeForDate('2026-08-09')).toBe('Golf/Rest'); // Sunday
+  it('names the scheduled program for a weekday', () => {
+    expect(workoutTypeForDate('2026-08-03', [1, 3, 5])).toBe('Full Body'); // Monday
+    expect(workoutTypeForDate('2026-08-05', [1, 3, 5])).toBe('Posterior'); // Wednesday
   });
 
-  it('lists options in Mon-Sun order, not JS numeric-key order', () => {
-    // Regression guard: WORKOUT_CYCLE is keyed by integer-like strings, so deriving this
-    // list via Object.values would reorder it ascending (0,1,2...) and put Sunday first.
-    expect(WORKOUT_TYPE_OPTIONS[0]).toBe('Upper 1');
-    expect(WORKOUT_TYPE_OPTIONS[WORKOUT_TYPE_OPTIONS.length - 1]).toBe('Golf/Rest');
+  it('offers every program plus the rest labels', () => {
+    expect(WORKOUT_TYPE_OPTIONS).toEqual(['Full Body', 'Posterior', 'Push/Pull', 'Rest/Walk', 'Golf/Rest']);
   });
 
-  it('de-duplicates repeated labels', () => {
-    expect(WORKOUT_TYPE_OPTIONS.filter((o) => o === 'Rest/Walk')).toHaveLength(1);
-  });
-});
-
-describe('liftDayForDate', () => {
-  it('maps each training weekday to its split day', () => {
-    expect(liftDayForDate('2026-08-03')).toBe('Upper 1'); // Monday
-    expect(liftDayForDate('2026-08-04')).toBe('Lower 1'); // Tuesday
-    expect(liftDayForDate('2026-08-06')).toBe('Upper 2'); // Thursday
-    expect(liftDayForDate('2026-08-07')).toBe('Lower 2'); // Friday
-  });
-
-  it('returns null on rest days rather than inventing a session', () => {
-    // Wednesday, Saturday and Sunday are rest/walk/golf in the split. Snapping the
-    // picker to some arbitrary day would invite logging under the wrong one.
-    expect(liftDayForDate('2026-08-05')).toBeNull();
-    expect(liftDayForDate('2026-08-08')).toBeNull();
-    expect(liftDayForDate('2026-08-09')).toBeNull();
+  it('has no duplicate labels', () => {
+    expect(new Set(WORKOUT_TYPE_OPTIONS).size).toBe(WORKOUT_TYPE_OPTIONS.length);
   });
 });
 

@@ -12,7 +12,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { DAY_TYPES, EXERCISES_BY_DAY, liftDayForDate } from '@/constants/exercises';
+import { EXERCISES_BY_PROGRAM, PROGRAMS, type ProgramName } from '@/constants/exercises';
 import {
   deleteLiftEntry,
   getPreviousLiftEntry,
@@ -20,15 +20,15 @@ import {
   serializeWrite,
   upsertLiftEntry,
 } from '@/db/queries';
-import type { DayType, LiftEntry } from '@/db/schema';
+import type { LiftEntry } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
-import { formatLiftWeight, parseNumberInput, toDateKey } from '@/lib/calculations';
+import { DEFAULT_TRAINING_DAYS, formatLiftWeight, parseNumberInput, programForDate, toDateKey } from '@/lib/calculations';
 
 type ExerciseInputs = Record<string, { weight: string; reps: string }>;
 
-function emptyInputsFor(dayType: DayType): ExerciseInputs {
+function emptyInputsFor(program: ProgramName): ExerciseInputs {
   const inputs: ExerciseInputs = {};
-  for (const ex of EXERCISES_BY_DAY[dayType]) {
+  for (const ex of EXERCISES_BY_PROGRAM[program]) {
     inputs[ex.name] = { weight: '', reps: '' };
   }
   return inputs;
@@ -37,11 +37,12 @@ function emptyInputsFor(dayType: DayType): ExerciseInputs {
 export default function LiftingScreen() {
   const db = useSQLiteContext();
   const today = toDateKey(new Date());
-  // Opens on the day the split actually schedules, instead of always Upper 1 -- on a
-  // Friday that saved a tap and, more importantly, saved logging Lower 2 under the wrong
-  // day. Falls back to Upper 1 on rest days, which have no scheduled lift.
-  const initialDay = liftDayForDate(today) ?? 'Upper 1';
-  const [dayType, setDayType] = useState<DayType>(initialDay);
+  // Opens on whatever your schedule suggests for today, purely to save a tap. Every
+  // program stays selectable on every date -- an unscheduled session is a normal thing to
+  // log, not an error, so this only ever picks a starting point. The schedule is read
+  // below and corrects this once settings load.
+  const initialDay = programForDate(today, DEFAULT_TRAINING_DAYS) ?? PROGRAMS[0];
+  const [dayType, setDayType] = useState<ProgramName>(initialDay);
   const [date, setDate] = useState(today);
   const [inputs, setInputs] = useState<ExerciseInputs>(emptyInputsFor(initialDay));
   /** Previous session per exercise, so you can see what to beat without leaving the screen. */
@@ -95,7 +96,7 @@ export default function LiftingScreen() {
       (async () => {
         try {
           const pairs = await Promise.all(
-            EXERCISES_BY_DAY[dayType].map(
+            EXERCISES_BY_PROGRAM[dayType].map(
               async (ex) => [ex.name, await getPreviousLiftEntry(db, ex.name, date)] as const
             )
           );
@@ -119,7 +120,7 @@ export default function LiftingScreen() {
         // open (non-exclusive) transaction and get rolled back with it.
         await serializeWrite(() =>
           db.withTransactionAsync(async () => {
-            for (const ex of EXERCISES_BY_DAY[dayType]) {
+            for (const ex of EXERCISES_BY_PROGRAM[dayType]) {
               const { weight, reps } = inputs[ex.name];
               if (!weight && !reps) {
                 await deleteLiftEntry(db, date, ex.name);
@@ -147,8 +148,10 @@ export default function LiftingScreen() {
       avoidKeyboard
       header={
         <ThemedView style={styles.header}>
-          <SegmentedControl options={DAY_TYPES} value={dayType} onChange={setDayType} disabled={isSaving} />
+          {/* Date first: the floating settings button overlays the top-right corner, and
+              the program names are long enough that the third chip lands underneath it. */}
           <DateStepper date={date} onChange={setDate} disabled={isSaving} />
+          <SegmentedControl options={PROGRAMS} value={dayType} onChange={setDayType} disabled={isSaving} />
         </ThemedView>
       }
       footer={
@@ -158,7 +161,7 @@ export default function LiftingScreen() {
           disabled={isSaving || isLoading}
         />
       }>
-      {EXERCISES_BY_DAY[dayType].map((ex) => (
+      {EXERCISES_BY_PROGRAM[dayType].map((ex) => (
         <Card key={ex.name} style={styles.exerciseCard}>
           <ThemedView style={styles.exerciseHeading}>
             <ThemedText type="defaultBold" style={styles.exerciseName}>

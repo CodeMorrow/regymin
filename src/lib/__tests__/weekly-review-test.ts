@@ -83,7 +83,7 @@ describe('buildWeeklyReview', () => {
     expect(review.suggestion.deltaRange).toEqual([-150, -100]);
   });
 
-  it('reports workout completion against the split', () => {
+  it('reports workout completion against the days you chose', () => {
     const entries = [
       ...fullWeek(WEEK_B, { weight: 230 }),
       ...fullWeek(WEEK_C, { weight: 229 }).map((e, i) =>
@@ -91,7 +91,8 @@ describe('buildWeeklyReview', () => {
       ),
     ];
     const review = buildWeeklyReview(entries, { asOfDate: AS_OF, firstEntryDate: WEEK_B, ...PROFILE })!;
-    expect(review.workouts).toEqual({ logged: 2, planned: 4, pct: 50 });
+    // Planned follows the schedule, which defaults to three days when none is passed.
+    expect(review.workouts).toEqual({ logged: 2, planned: 3, pct: 67 });
   });
 
   it('counts a session logged on the Lifting screen even when the day was never tagged', () => {

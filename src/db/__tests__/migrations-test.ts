@@ -15,9 +15,9 @@ import {
 } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 
-import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, userVersion } from './test-db';
+import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, userVersion } from './test-db';
 
-const CURRENT_VERSION = 7;
+const CURRENT_VERSION = 8;
 
 describe('migrateDbIfNeeded — fresh install', () => {
   it('creates every table at the current version', async () => {
@@ -37,6 +37,7 @@ describe('migrateDbIfNeeded — fresh install', () => {
         'age',
         'deficit_target',
         'health_sync_enabled',
+        'training_days',
       ])
     );
     expect(columnsOf(db, 'lift_entries')).toEqual(
@@ -241,6 +242,76 @@ describe('migrateDbIfNeeded — upgrade from v6', () => {
   });
 });
 
+describe('migrateDbIfNeeded — upgrade from v7', () => {
+  it('lands an existing install on the Mon/Wed/Fri schedule', async () => {
+    // Not an empty week: the calorie math has always assumed three lifting days, so that
+    // is the honest default rather than "no training days chosen".
+    const db = createTestDb();
+    seedV7Schema(db);
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    expect((await getSettings(db)).trainingDays).toEqual([1, 3, 5]);
+  });
+
+  it('stores the default schedule rather than leaning on the parser to invent it', async () => {
+    // parseTrainingDays falls back to Mon/Wed/Fri for anything unusable, which means a
+    // wrong column default is invisible through getSettings. Asserted on the raw column so
+    // the migration's default is pinned rather than accidentally load-bearing on a parser
+    // that exists to handle corruption.
+    const db = createTestDb();
+    seedV7Schema(db);
+    await migrateDbIfNeeded(db);
+    const row = db.__raw.prepare('SELECT training_days FROM settings WHERE id = 1').get() as {
+      training_days: string;
+    };
+    expect(row.training_days).toBe('1,3,5');
+  });
+
+  it('renames exercises that continue under a new name, keeping their sets', async () => {
+    // "last time" joins on exercise_name, so a movement that carries on under a new name
+    // has to bring its history with it or the load field starts blank.
+    const db = createTestDb();
+    seedV7Schema(db);
+    db.__raw.exec(`
+      INSERT INTO lift_entries (date, day_type, exercise_name, weight, reps)
+      VALUES ('2026-08-05', 'Lower 1', 'DB Romanian Deadlift', 95, '8,8,8');
+    `);
+
+    await migrateDbIfNeeded(db);
+
+    const renamed = await getPreviousLiftEntry(db, 'RDL (DB)', '2026-08-10');
+    expect(renamed).toMatchObject({ weight: 95, reps: '8,8,8' });
+    // The old name is gone rather than duplicated.
+    expect(await getPreviousLiftEntry(db, 'DB Romanian Deadlift', '2026-08-10')).toBeNull();
+  });
+
+  it('leaves the retired split on the entries that were logged under it', async () => {
+    // Rewriting day_type would claim you did a program that did not exist at the time.
+    const db = createTestDb();
+    seedV7Schema(db);
+    db.__raw.exec(`
+      INSERT INTO daily_entries (date, workout_type) VALUES ('2026-08-05', 'Upper 1');
+      INSERT INTO lift_entries (date, day_type, exercise_name, weight, reps)
+      VALUES ('2026-08-05', 'Upper 1', 'Barbell Bench Press', 185, '8,8,7');
+    `);
+
+    await migrateDbIfNeeded(db);
+
+    expect((await getDailyEntry(db, '2026-08-05'))!.workoutType).toBe('Upper 1');
+    expect(await listLiftEntriesForDate(db, '2026-08-05', 'Upper 1')).toHaveLength(1);
+  });
+
+  it('reaches the same schema from v7 as from a fresh install', async () => {
+    const fresh = createTestDb();
+    await migrateDbIfNeeded(fresh);
+    const upgraded = createTestDb();
+    seedV7Schema(upgraded);
+    await migrateDbIfNeeded(upgraded);
+    expect(columnsOf(upgraded, 'settings')).toEqual(columnsOf(fresh, 'settings'));
+  });
+});
+
 describe('migrateDbIfNeeded — safety', () => {
   it('is idempotent when run repeatedly', async () => {
     // The provider calls this on every launch, so a second run must be a no-op.
@@ -397,6 +468,7 @@ describe('queries round-trip on the migrated schema', () => {
       heightInches: 74,
       age: 37,
       deficitTarget: 500,
+      trainingDays: [1, 3, 5],
       healthSyncEnabled: false,
     });
 
@@ -424,6 +496,7 @@ describe('queries round-trip on the migrated schema', () => {
       heightInches: null,
       age: null,
       deficitTarget: 500,
+      trainingDays: [1, 3, 5],
       healthSyncEnabled: true,
     });
     expect((await getSettings(db)).healthSyncEnabled).toBe(true);
@@ -438,6 +511,7 @@ describe('queries round-trip on the migrated schema', () => {
       heightInches: 74,
       age: 37,
       deficitTarget: 500,
+      trainingDays: [1, 3, 5],
       healthSyncEnabled: false,
     });
     expect(await getSettings(db)).toEqual({
@@ -447,6 +521,7 @@ describe('queries round-trip on the migrated schema', () => {
       heightInches: 74,
       age: 37,
       deficitTarget: 500,
+      trainingDays: [1, 3, 5],
       healthSyncEnabled: false,
     });
   });
@@ -546,6 +621,7 @@ describe('queries round-trip on the migrated schema', () => {
       heightInches: 74,
       age: 37,
       deficitTarget: 600,
+      trainingDays: [1, 3, 5],
       healthSyncEnabled: true,
     });
 
@@ -553,6 +629,7 @@ describe('queries round-trip on the migrated schema', () => {
 
     expect(await listDailyEntries(db)).toHaveLength(0);
     const settings = await getSettings(db);
+    expect(settings.trainingDays).toEqual([1, 3, 5]);
     expect(settings.startWeight).toBeNull();
     expect(settings.age).toBeNull();
     // Reset to the default rather than null, so targets keep working after a wipe.

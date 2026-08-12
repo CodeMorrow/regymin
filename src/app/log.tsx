@@ -20,8 +20,9 @@ import type { DailyEntry } from '@/db/schema';
 import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
 import {
   ENERGY_RATING_OPTIONS,
+  DEFAULT_TRAINING_DAYS,
   SLEEP_QUALITY_OPTIONS,
-  getWorkoutTypeForDate,
+  workoutTypeForDate,
   parseIntInput,
   parseNumberInput,
   toDateKey,
@@ -71,7 +72,7 @@ export default function LogScreen() {
   const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
   const [date, setDate] = useState(dateParam ?? toDateKey(new Date()));
   const [values, setValues] = useState<Record<FieldKey, string>>(emptyValues);
-  const [workoutType, setWorkoutType] = useState(getWorkoutTypeForDate(date));
+  const [workoutType, setWorkoutType] = useState(workoutTypeForDate(date, DEFAULT_TRAINING_DAYS));
   // Empty string means "not rated" -- no option is selected, and it saves as null.
   const [energy, setEnergy] = useState('');
   const [sleepQuality, setSleepQuality] = useState('');
@@ -143,7 +144,7 @@ export default function LogScreen() {
           steps: entry.steps?.toString() ?? '',
         });
         setFromHealth(filled);
-        setWorkoutType(entry.workoutType ?? getWorkoutTypeForDate(date));
+        setWorkoutType(entry.workoutType ?? workoutTypeForDate(date, settings.trainingDays));
         setEnergy(entry.energyRating?.toString() ?? '');
         setSleepQuality(entry.sleepQuality?.toString() ?? '');
         setLifeHappened(entry.lifeHappened);

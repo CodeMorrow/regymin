@@ -1,8 +1,13 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { EXERCISE_RENAMES } from '@/constants/exercises';
+
 export const DB_NAME = 'regymin.db';
 
-export type DayType = 'Upper 1' | 'Lower 1' | 'Upper 2' | 'Lower 2';
+/** A program name, as stored. Open rather than a union: rows written by earlier versions
+ *  carry retired names like 'Upper 1', and History has to keep showing them. The current
+ *  programs are `ProgramName` in constants/exercises. */
+export type DayType = string;
 
 export interface DailyEntry {
   date: string; // YYYY-MM-DD, primary key
@@ -52,6 +57,10 @@ export interface Settings {
   heightInches: number | null;
   age: number | null;
   deficitTarget: number | null; // cal/day below maintenance
+  /** Weekday numbers (0 = Sunday, JS convention) you intend to train. A recommendation the
+   *  app schedules around, never a restriction -- a session logged on any other day counts
+   *  exactly the same. */
+  trainingDays: number[];
   /** Opt-in to reading Apple Health. Off until you turn it on, so the app never prompts
    *  for health permissions on first launch. */
   healthSyncEnabled: boolean;
@@ -60,7 +69,7 @@ export interface Settings {
 /** Bump this and add a matching `if (version === N)` block below for every schema change.
  *  Blocks run in sequence and each one advances `version`, so a database created at any
  *  older version catches up by replaying only the migrations it hasn't seen yet. */
-const DATABASE_VERSION = 7;
+const DATABASE_VERSION = 8;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
@@ -160,6 +169,20 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     // day is a real "no", not missing data, so every existing row is correctly false.
     await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN life_happened INTEGER NOT NULL DEFAULT 0;`);
     version = 7;
+  }
+
+  if (version === 7) {
+    // NOT NULL with the Mon/Wed/Fri default, so every existing install lands on the
+    // schedule the calorie math already assumed rather than on an empty week.
+    await db.execAsync(`ALTER TABLE settings ADD COLUMN training_days TEXT NOT NULL DEFAULT '1,3,5';`);
+    // The 4-day upper/lower split is replaced by the 3 catalog programs. Existing
+    // lift_entries keep their old day_type verbatim -- rewriting them would claim you did
+    // a program that did not exist at the time. Only exercises that genuinely continue
+    // under a new name are renamed, so "last time" follows the movement.
+    for (const [from, to] of Object.entries(EXERCISE_RENAMES)) {
+      await db.runAsync('UPDATE lift_entries SET exercise_name = ? WHERE exercise_name = ?', [to, from]);
+    }
+    version = 8;
   }
 
   await db.execAsync(`PRAGMA user_version = ${version};`);

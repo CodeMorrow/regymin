@@ -1,6 +1,6 @@
 import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek, subDays } from 'date-fns';
 
-import { DAY_TYPES } from '@/constants/exercises';
+import { PROGRAMS, RETIRED_PROGRAMS, type ProgramName } from '@/constants/exercises';
 import type { DailyEntry } from '@/db/schema';
 
 export function toDateKey(date: Date): string {
@@ -196,26 +196,93 @@ export function lbsLost(currentAvg: number | null, startWeight: number | null): 
   return startWeight - currentAvg;
 }
 
-const WORKOUT_CYCLE: Record<number, string> = {
-  1: 'Upper 1', // Monday
-  2: 'Lower 1', // Tuesday
-  3: 'Rest/Walk', // Wednesday
-  4: 'Upper 2', // Thursday
-  5: 'Lower 2', // Friday
-  6: 'Rest/Walk', // Saturday
-  0: 'Golf/Rest', // Sunday
-};
+/** Shown on a day you did not schedule. */
+export const REST_LABEL = 'Rest/Walk';
+/** Sunday's default when it is not a training day -- kept from the original split. */
+export const GOLF_LABEL = 'Golf/Rest';
 
-/** The fixed set of workout-type labels a day can be tagged with (keeps daily_entries.workout_type a controlled
- *  vocabulary instead of free text), in Mon-Sun cycle order. Not derived via Object.values(WORKOUT_CYCLE) --
- *  its keys are integer-like strings, so JS reorders them ascending (0,1,2...) regardless of declaration
- *  order, which would silently put Sunday's "Golf/Rest" first instead of last. */
-export const WORKOUT_TYPE_OPTIONS = [...new Set([1, 2, 3, 4, 5, 6, 0].map((day) => WORKOUT_CYCLE[day]))];
+/** Mon-first, because the whole app treats Monday as the start of the week (see
+ *  weeklySummaryForDate). JS numbers Sunday 0, which left alone would make Sunday the
+ *  first training day of the week and shift every program assignment by one. */
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-export function getWorkoutTypeForDate(date: string): string {
-  const day = parseISO(date).getDay();
-  return WORKOUT_CYCLE[day];
+/** Mon/Wed/Fri -- three sessions, which is what the TDEE multiplier already assumes. */
+export const DEFAULT_TRAINING_DAYS = [1, 3, 5];
+
+/** A sensible spread for a given number of training days, used to seed the picker. The
+ *  days are yours to change afterwards; this only decides where the picker starts. */
+export function suggestedTrainingDays(count: number): number[] {
+  const spreads: Record<number, number[]> = {
+    1: [3],
+    2: [1, 4],
+    3: [1, 3, 5],
+    4: [1, 2, 4, 5],
+    5: [1, 2, 3, 4, 5],
+    6: [1, 2, 3, 4, 5, 6],
+    7: [0, 1, 2, 3, 4, 5, 6],
+  };
+  return spreads[Math.min(7, Math.max(1, Math.round(count)))];
 }
+
+/** Weekday numbers in Mon-first order, deduplicated -- the canonical shape everything
+ *  downstream expects, regardless of the order they were picked or stored in. */
+function orderTrainingDays(days: readonly number[]): number[] {
+  return WEEK_ORDER.filter((d) => days.includes(d));
+}
+
+/** Serializes for the `training_days` column. Weekday numbers, Mon-first, comma separated
+ *  -- readable in the database and in a CSV export, unlike a bitmask. */
+export function serializeTrainingDays(days: readonly number[]): string {
+  return orderTrainingDays(days).join(',');
+}
+
+/** Parses the stored column. Anything that would leave no training days at all falls back
+ *  to the default: the schedule runs 1-7 days, so an empty week is not a choice you can
+ *  make, and treating a corrupt value as "never train" would quietly make every week
+ *  0 of 0 and the Training non-negotiable meaningless. */
+export function parseTrainingDays(stored: string | null): number[] {
+  const parsed = (stored ?? '')
+    .split(',')
+    // Empty parts are dropped before Number(), because Number('') is 0 -- a valid weekday.
+    // Without this an empty column parsed as "train on Sunday" rather than falling back.
+    .filter((part) => part.trim() !== '')
+    .map((part) => Number(part.trim()))
+    .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
+  const ordered = orderTrainingDays([...new Set(parsed)]);
+  return ordered.length > 0 ? ordered : DEFAULT_TRAINING_DAYS;
+}
+
+/**
+ * The program scheduled for a date, or null when it is not a training day.
+ *
+ * Programs are dealt out across the chosen days in week order and cycle once they run out,
+ * so training five days a week runs Full Body / Posterior / Push/Pull / Full Body / Posterior.
+ */
+export function programForDate(date: string, trainingDays: readonly number[]): ProgramName | null {
+  const ordered = orderTrainingDays(trainingDays);
+  const index = ordered.indexOf(parseISO(date).getDay());
+  if (index === -1) return null;
+  return PROGRAMS[index % PROGRAMS.length];
+}
+
+/** The Log screen's workout label for a date: the scheduled program, or a rest label.
+ *  Only ever a default -- the label is editable per entry, and logging a session on an
+ *  unscheduled day is normal rather than exceptional. */
+export function workoutTypeForDate(date: string, trainingDays: readonly number[]): string {
+  const program = programForDate(date, trainingDays);
+  if (program) return program;
+  return parseISO(date).getDay() === 0 ? GOLF_LABEL : REST_LABEL;
+}
+
+/** True for anything that counts as a training session, including the retired upper/lower
+ *  names, so past weeks keep the completion they were logged with. */
+export function isTrainingProgram(label: string | null): boolean {
+  if (label == null) return false;
+  return (PROGRAMS as readonly string[]).includes(label) || (RETIRED_PROGRAMS as readonly string[]).includes(label);
+}
+
+/** Every label the Log screen offers, current programs first. */
+export const WORKOUT_TYPE_OPTIONS: readonly string[] = [...PROGRAMS, REST_LABEL, GOLF_LABEL];
 
 /** The 1-5 subjective energy/mood scale, as display strings (the Log screen renders them
  *  as a segmented control rather than a free-text field, so the domain stays 1-5). */
@@ -345,25 +412,29 @@ export function proteinAdherencePct(
 export function workoutCompletion(
   entries: DailyEntry[],
   weekStart: string,
-  liftDates: readonly string[] = []
+  liftDates: readonly string[] = [],
+  plannedSessions: number = DEFAULT_TRAINING_DAYS.length
 ): { logged: number; planned: number; pct: number } {
   const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
   const inWeek = (date: string) => date >= weekStart && date <= weekEnd;
-  const planned = DAY_TYPES.length;
+  const planned = Math.max(0, plannedSessions);
 
-  // A Set of dates, so a day that is both tagged and lifted counts once.
+  // A Set of dates, so a day that is both tagged and lifted counts once. Note this counts
+  // sessions, not scheduled sessions: a Monday workout done on Tuesday still counts, which
+  // is the whole point of the schedule being a recommendation.
   const trainedDates = new Set<string>();
   for (const e of entries) {
-    if (inWeek(e.date) && e.workoutType != null && (DAY_TYPES as string[]).includes(e.workoutType)) {
-      trainedDates.add(e.date);
-    }
+    if (inWeek(e.date) && isTrainingProgram(e.workoutType)) trainedDates.add(e.date);
   }
   for (const date of liftDates) {
     if (inWeek(date)) trainedDates.add(date);
   }
 
   const logged = trainedDates.size;
-  return { logged, planned, pct: Math.round((Math.min(logged, planned) / planned) * 100) };
+  // planned can only be 0 through a corrupt setting, but dividing by it would put NaN on
+  // the dashboard rather than failing anywhere visible.
+  const pct = planned === 0 ? 0 : Math.round((Math.min(logged, planned) / planned) * 100);
+  return { logged, planned, pct };
 }
 
 /** A week's change counts as "flat" within this much noise, in lb. */
@@ -448,11 +519,12 @@ export function nonNegotiables(
   entries: DailyEntry[],
   weekStart: string,
   targets: { calorieTarget: number; proteinTarget: number } | null,
-  liftDates: readonly string[] = []
+  liftDates: readonly string[] = [],
+  plannedSessions: number = DEFAULT_TRAINING_DAYS.length
 ): NonNegotiable[] {
   const proteinPct = proteinAdherencePct(entries, weekStart, targets?.proteinTarget ?? null);
   const caloriePct = calorieAdherencePct(entries, weekStart, targets?.calorieTarget ?? null);
-  const workouts = workoutCompletion(entries, weekStart, liftDates);
+  const workouts = workoutCompletion(entries, weekStart, liftDates, plannedSessions);
 
   const daysOf = (pct: number) => Math.round((pct / 100) * 7);
   const score = (pct: number | null): Omit<NonNegotiable, 'label'> =>
@@ -490,6 +562,10 @@ export interface WeeklyReviewInputs {
   /** Dates with lift entries, so a logged session counts as a completed workout even if
    *  the day was never tagged on the Log screen. */
   liftDates?: readonly string[];
+  /** Weekday numbers you intend to train. Only its length is used here -- the review asks
+   *  how many sessions you meant to do, never which days they landed on, because a session
+   *  moved from Monday to Tuesday is not a missed session. */
+  trainingDays?: readonly number[];
 }
 
 export interface WeeklyReview {
@@ -545,9 +621,20 @@ export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInp
     lowEnergyDays,
     lowSleepQualityDays,
     lifeHappenedDays: entries.filter((e) => e.date >= week.weekStart && e.date <= weekEnd && e.lifeHappened).length,
-    nonNegotiables: nonNegotiables(entries, week.weekStart, weekTargets, inputs.liftDates ?? []),
+    nonNegotiables: nonNegotiables(
+      entries,
+      week.weekStart,
+      weekTargets,
+      inputs.liftDates ?? [],
+      (inputs.trainingDays ?? DEFAULT_TRAINING_DAYS).length
+    ),
     currentTargets,
-    workouts: workoutCompletion(entries, week.weekStart, inputs.liftDates ?? []),
+    workouts: workoutCompletion(
+      entries,
+      week.weekStart,
+      inputs.liftDates ?? [],
+      (inputs.trainingDays ?? DEFAULT_TRAINING_DAYS).length
+    ),
     suggestion: suggestCalorieAdjustment(weeks, { adherencePct, lowEnergyDays, lowSleepQualityDays }),
   };
 }

@@ -93,6 +93,7 @@ export default function DashboardScreen() {
         deficitCalories: settings?.deficitTarget ?? null,
         startWeight: settings?.startWeight ?? null,
         liftDates,
+        trainingDays: settings?.trainingDays,
       }),
     [entries, firstEntryDate, settings, today, liftDates]
   );

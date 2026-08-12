@@ -1,7 +1,13 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
-import { DEFAULT_DEFICIT_CALORIES, toFiniteOrNull } from '@/lib/calculations';
+import {
+  DEFAULT_DEFICIT_CALORIES,
+  DEFAULT_TRAINING_DAYS,
+  parseTrainingDays,
+  serializeTrainingDays,
+  toFiniteOrNull,
+} from '@/lib/calculations';
 
 /** Coerces NaN/Infinity to null before binding a value into SQLite -- the single
  *  point every write funnels through, so it's a defense-in-depth backstop even
@@ -144,6 +150,7 @@ type SettingsRow = {
   age: number | null;
   deficit_target: number | null;
   health_sync_enabled: number;
+  training_days: string | null;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -156,6 +163,7 @@ function rowToSettings(row: SettingsRow): Settings {
     deficitTarget: row.deficit_target,
     // SQLite has no boolean type; stored as 0/1.
     healthSyncEnabled: row.health_sync_enabled === 1,
+    trainingDays: parseTrainingDays(row.training_days),
   };
 }
 
@@ -170,6 +178,7 @@ export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
       age: null,
       deficitTarget: null,
       healthSyncEnabled: false,
+      trainingDays: DEFAULT_TRAINING_DAYS,
     };
   }
   return rowToSettings(row);
@@ -178,7 +187,7 @@ export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
 export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings, 'id'>): Promise<void> {
   await db.runAsync(
     `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, age = ?, deficit_target = ?,
-       health_sync_enabled = ? WHERE id = 1`,
+       health_sync_enabled = ?, training_days = ? WHERE id = 1`,
     [
       toSqlNumber(settings.startWeight),
       toSqlNumber(settings.goalWeight),
@@ -186,6 +195,7 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
       toSqlNumber(settings.age),
       toSqlNumber(settings.deficitTarget),
       settings.healthSyncEnabled ? 1 : 0,
+      serializeTrainingDays(settings.trainingDays),
     ]
   );
 }
@@ -309,7 +319,8 @@ export async function resetAllData(db: SQLiteDatabase): Promise<void> {
       DELETE FROM daily_entries;
       DELETE FROM lift_entries;
       UPDATE settings SET start_weight = NULL, goal_weight = NULL, height_inches = NULL, age = NULL,
-        deficit_target = ${DEFAULT_DEFICIT_CALORIES}, health_sync_enabled = 0 WHERE id = 1;
+        deficit_target = ${DEFAULT_DEFICIT_CALORIES}, health_sync_enabled = 0,
+        training_days = '${serializeTrainingDays(DEFAULT_TRAINING_DAYS)}' WHERE id = 1;
     `);
   });
 }

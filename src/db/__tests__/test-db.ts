@@ -126,6 +126,15 @@ export function seedV6Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   `);
 }
 
+/** The v7 schema: v6 plus the "life happened" flag. */
+export function seedV7Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV6Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE daily_entries ADD COLUMN life_happened INTEGER NOT NULL DEFAULT 0;
+    PRAGMA user_version = 7;
+  `);
+}
+
 /** The v2 schema: v1 plus the energy_rating column. */
 export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   seedV1Schema(db);
