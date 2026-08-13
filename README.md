@@ -48,6 +48,21 @@ kept separate from the programs — an exercise's description belongs to the mov
 its appearance in one program, and once variations B and C land the same movement appears in
 several places.
 
+Every exercise also carries a `fullName` with no abbreviations, shown on the detail screen.
+That is what makes short names like `RDL (DB)` legible on the Lifting list rather than
+cryptic, so a test asserts any name containing an abbreviation has a fullName that expands it.
+
+### Load is not always a number
+
+An exercise declares how its load is expressed: `lb`, `band`, or `none`. Bands come in
+colours and levels, so they are stored in `load_label` rather than forced into the numeric
+`weight` column where they would be averaged, formatted with a decimal, and compared against
+a dumbbell. Med balls are `lb`, because that is how they are sold.
+
+Pull-ups are `none` with `canBeAssisted`, which shows an Assisted toggle. Eight assisted reps
+and eight unassisted are different sets; a history that conflates them is worse than one that
+shows nothing.
+
 A test asserts every scheduled exercise resolves to a library entry. The two tables are
 joined by name, so a typo in either produces an exercise with no instructions — silently, and
 only on the day you next train it.

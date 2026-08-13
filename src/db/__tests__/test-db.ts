@@ -135,6 +135,15 @@ export function seedV7Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   `);
 }
 
+/** The v8 schema: v7 plus the chosen training days. */
+export function seedV8Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV7Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE settings ADD COLUMN training_days TEXT NOT NULL DEFAULT '1,3,5';
+    PRAGMA user_version = 8;
+  `);
+}
+
 /** The v2 schema: v1 plus the energy_rating column. */
 export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   seedV1Schema(db);

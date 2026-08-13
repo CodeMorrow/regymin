@@ -15,9 +15,9 @@ import {
 } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 
-import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, userVersion } from './test-db';
+import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, userVersion } from './test-db';
 
-const CURRENT_VERSION = 8;
+const CURRENT_VERSION = 9;
 
 describe('migrateDbIfNeeded — fresh install', () => {
   it('creates every table at the current version', async () => {
@@ -41,7 +41,7 @@ describe('migrateDbIfNeeded — fresh install', () => {
       ])
     );
     expect(columnsOf(db, 'lift_entries')).toEqual(
-      expect.arrayContaining(['date', 'day_type', 'exercise_name', 'weight', 'reps'])
+      expect.arrayContaining(['date', 'day_type', 'exercise_name', 'weight', 'load_label', 'reps', 'assisted'])
     );
   });
 
@@ -312,6 +312,88 @@ describe('migrateDbIfNeeded — upgrade from v7', () => {
   });
 });
 
+describe('migrateDbIfNeeded — upgrade from v8', () => {
+  it('adds band load and the assisted flag without disturbing logged sets', async () => {
+    const db = createTestDb();
+    seedV8Schema(db);
+    db.__raw.exec(`
+      INSERT INTO lift_entries (date, day_type, exercise_name, weight, reps)
+      VALUES ('2026-08-05', 'Posterior', 'Barbell Deadlift', 245, '5,5,5');
+    `);
+
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    const entry = await getPreviousLiftEntry(db, 'Barbell Deadlift', '2026-08-10');
+    expect(entry).toMatchObject({ weight: 245, reps: '5,5,5' });
+    // No band on a barbell, and an unflagged set is a real "not assisted".
+    expect(entry!.loadLabel).toBeNull();
+    expect(entry!.assisted).toBe(false);
+  });
+
+  it('defaults existing sets to not assisted at the column level', async () => {
+    // rowToLiftEntry maps `=== 1`, so a nullable column would also read as false and the
+    // wrong default would be invisible through the query layer. Asserted on the raw column
+    // so the migration's intent is pinned rather than relying on that coincidence.
+    const db = createTestDb();
+    seedV8Schema(db);
+    db.__raw.exec(`
+      INSERT INTO lift_entries (date, day_type, exercise_name, weight, reps)
+      VALUES ('2026-08-05', 'Posterior', 'Barbell Deadlift', 245, '5,5,5');
+    `);
+    await migrateDbIfNeeded(db);
+    const row = db.__raw.prepare('SELECT assisted FROM lift_entries LIMIT 1').get() as { assisted: number };
+    expect(row.assisted).toBe(0);
+  });
+
+  it('round-trips a band label without touching the numeric weight', async () => {
+    // The whole point of the separate column: "Green" is not a number, and forcing it
+    // through the weight column would store null and lose it.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertLiftEntry(db, {
+      date: '2026-08-05',
+      dayType: 'Posterior',
+      exerciseName: 'Band Pull-Aparts',
+      weight: null,
+      loadLabel: 'Green',
+      reps: '15,15,15',
+      assisted: false,
+    });
+
+    const entry = await getPreviousLiftEntry(db, 'Band Pull-Aparts', '2026-08-10');
+    expect(entry).toMatchObject({ weight: null, loadLabel: 'Green', reps: '15,15,15' });
+  });
+
+  it('round-trips the assisted flag in both directions', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const base = {
+      date: '2026-08-05',
+      dayType: 'Push/Pull',
+      exerciseName: 'Pull-ups',
+      weight: null,
+      loadLabel: null,
+      reps: '8,7,6',
+    };
+
+    await upsertLiftEntry(db, { ...base, assisted: true });
+    expect((await getPreviousLiftEntry(db, 'Pull-ups', '2026-08-10'))!.assisted).toBe(true);
+    // Un-flagging must clear it rather than leaving the old value behind.
+    await upsertLiftEntry(db, { ...base, assisted: false });
+    expect((await getPreviousLiftEntry(db, 'Pull-ups', '2026-08-10'))!.assisted).toBe(false);
+  });
+
+  it('reaches the same schema from v8 as from a fresh install', async () => {
+    const fresh = createTestDb();
+    await migrateDbIfNeeded(fresh);
+    const upgraded = createTestDb();
+    seedV8Schema(upgraded);
+    await migrateDbIfNeeded(upgraded);
+    expect(columnsOf(upgraded, 'lift_entries')).toEqual(columnsOf(fresh, 'lift_entries'));
+  });
+});
+
 describe('migrateDbIfNeeded — safety', () => {
   it('is idempotent when run repeatedly', async () => {
     // The provider calls this on every launch, so a second run must be a no-op.
@@ -529,7 +611,7 @@ describe('queries round-trip on the migrated schema', () => {
   it('upserts and deletes lift entries by date + exercise', async () => {
     const db = createTestDb();
     await migrateDbIfNeeded(db);
-    const lift = { date: '2026-08-05', dayType: 'Upper 1' as const, exerciseName: 'Barbell Bench Press' };
+    const lift = { date: '2026-08-05', dayType: 'Upper 1', exerciseName: 'Barbell Bench Press', loadLabel: null, assisted: false };
 
     await upsertLiftEntry(db, { ...lift, weight: 185, reps: '8,8,7' });
     await upsertLiftEntry(db, { ...lift, weight: 190, reps: '8,8,8' });
@@ -546,7 +628,7 @@ describe('queries round-trip on the migrated schema', () => {
   it('lists distinct lift dates within a range', async () => {
     const db = createTestDb();
     await migrateDbIfNeeded(db);
-    const lift = { dayType: 'Upper 1' as const, weight: 185, reps: '8,8' };
+    const lift = { dayType: 'Upper 1', weight: 185, reps: '8,8', loadLabel: null, assisted: false };
     await upsertLiftEntry(db, { ...lift, date: '2026-08-03', exerciseName: 'Barbell Bench Press' });
     await upsertLiftEntry(db, { ...lift, date: '2026-08-03', exerciseName: 'Bent Over DB Row' });
     await upsertLiftEntry(db, { ...lift, date: '2026-08-06', exerciseName: 'Barbell Bench Press' });
@@ -567,6 +649,8 @@ describe('queries round-trip on the migrated schema', () => {
       exerciseName: 'Barbell Bench Press',
       weight: 185,
       reps: '8,8,7',
+      loadLabel: null,
+      assisted: false,
     });
     await upsertLiftEntry(db, {
       date: '2026-08-06',
@@ -574,6 +658,8 @@ describe('queries round-trip on the migrated schema', () => {
       exerciseName: 'Back Squat',
       weight: 245,
       reps: '5,5,5',
+      loadLabel: null,
+      assisted: false,
     });
 
     const all = await listAllLiftEntries(db);
@@ -595,7 +681,7 @@ describe('queries round-trip on the migrated schema', () => {
   it('finds the previous session for an exercise, ignoring the current date', async () => {
     const db = createTestDb();
     await migrateDbIfNeeded(db);
-    const base = { dayType: 'Upper 1' as const, exerciseName: 'Barbell Bench Press' };
+    const base = { dayType: 'Upper 1', exerciseName: 'Barbell Bench Press', loadLabel: null, assisted: false };
     await upsertLiftEntry(db, { ...base, date: '2026-07-27', weight: 175, reps: '8,8,8' });
     await upsertLiftEntry(db, { ...base, date: '2026-08-03', weight: 185, reps: '8,8,7' });
     await upsertLiftEntry(db, { ...base, date: '2026-08-10', weight: 190, reps: '6,6,6' });

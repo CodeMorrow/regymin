@@ -215,7 +215,9 @@ type LiftEntryRow = {
   day_type: DayType;
   exercise_name: string;
   weight: number | null;
+  load_label: string | null;
   reps: string | null;
+  assisted: number;
 };
 
 function rowToLiftEntry(row: LiftEntryRow): LiftEntry {
@@ -225,7 +227,10 @@ function rowToLiftEntry(row: LiftEntryRow): LiftEntry {
     dayType: row.day_type,
     exerciseName: row.exercise_name,
     weight: row.weight,
+    loadLabel: row.load_label,
     reps: row.reps,
+    // SQLite has no boolean type; stored as 0/1.
+    assisted: row.assisted === 1,
   };
 }
 
@@ -295,13 +300,23 @@ export async function upsertLiftEntry(
   entry: Omit<LiftEntry, 'id'>
 ): Promise<void> {
   await db.runAsync(
-    `INSERT INTO lift_entries (date, day_type, exercise_name, weight, reps)
-     VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO lift_entries (date, day_type, exercise_name, weight, load_label, reps, assisted)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(date, exercise_name) DO UPDATE SET
        weight = excluded.weight,
+       load_label = excluded.load_label,
        reps = excluded.reps,
+       assisted = excluded.assisted,
        day_type = excluded.day_type`,
-    [entry.date, entry.dayType, entry.exerciseName, toSqlNumber(entry.weight), entry.reps]
+    [
+      entry.date,
+      entry.dayType,
+      entry.exerciseName,
+      toSqlNumber(entry.weight),
+      entry.loadLabel,
+      entry.reps,
+      entry.assisted ? 1 : 0,
+    ]
   );
 }
 

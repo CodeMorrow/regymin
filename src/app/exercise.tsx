@@ -8,10 +8,10 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { exerciseByName, type Metric } from '@/constants/exercises';
+import { exerciseByName } from '@/constants/exercises';
 import { listLiftEntriesForExercise } from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
-import { formatLiftWeight } from '@/lib/calculations';
+import { describeLiftSession } from '@/lib/lift-format';
 
 /**
  * How to perform one exercise, plus every set of it you have logged.
@@ -52,6 +52,10 @@ export default function ExerciseScreen() {
 
       {exercise ? (
         <>
+          {/* Only when it adds something. The short name is already in the header, so
+              repeating an identical full name is just the title twice. */}
+          {exercise.fullName !== exercise.name && <ThemedText type="subtitle">{exercise.fullName}</ThemedText>}
+
           <Card style={styles.card}>
             <ThemedText type="sectionTitle" themeColor="textSecondary">
               HOW TO DO IT
@@ -88,7 +92,7 @@ export default function ExerciseScreen() {
         ) : (
           history.map((entry) => (
             <ThemedView key={entry.id} style={styles.historyRow}>
-              <ThemedText type="defaultBold">{formatSession(entry, exercise?.metric)}</ThemedText>
+              <ThemedText type="defaultBold">{describeLiftSession(entry, exercise?.metric)}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
                 {formatDate(entry.date)}
               </ThemedText>
@@ -98,15 +102,6 @@ export default function ExerciseScreen() {
       </Card>
     </Screen>
   );
-}
-
-/** "185 lb × 8,8,7" -- or just the measurement when nothing was loaded. */
-function formatSession(entry: LiftEntry, metric?: Metric): string {
-  const load = entry.weight != null ? `${formatLiftWeight(entry.weight)} lb` : null;
-  // Reps read naturally after a load ("185 lb × 8,8,7"); a time or distance reads as its
-  // own thing, so it is not multiplied by anything.
-  const measure = entry.reps ? (metric === 'reps' || metric == null ? `× ${entry.reps}` : entry.reps) : null;
-  return [load, measure].filter(Boolean).join(' ') || '—';
 }
 
 function formatDate(date: string): string {

@@ -19,11 +19,28 @@ export const RETIRED_PROGRAMS = ['Upper 1', 'Lower 1', 'Upper 2', 'Lower 2'] as 
 /** What the second input on the Lifting screen is actually measuring. */
 export type Metric = 'reps' | 'time' | 'distance';
 
+/**
+ * How an exercise's load is expressed.
+ *
+ * `lb` is a number. `band` is not: bands come in colours and levels, and forcing one into
+ * the numeric weight column would let it be averaged, formatted with a decimal and compared
+ * against a dumbbell. `none` is for movements where any load field could only be blank.
+ */
+export type LoadKind = 'lb' | 'band' | 'none';
+
 export interface Exercise {
+  /** Short name, as it appears on the Lifting list and as stored in lift_entries. */
   name: string;
+  /** Spelled out, with no abbreviations. The short names are only defensible because
+   *  tapping one leads here -- so this is what makes "RDL (DB)" legible rather than
+   *  cryptic, and it is required rather than optional for exactly that reason. */
+  fullName: string;
   metric: Metric;
-  /** False for movements where a load field could only ever be left blank. */
-  tracksLoad: boolean;
+  load: LoadKind;
+  /** True where the movement can be scaled by assistance -- a chair under a pull-up. Shows
+   *  an Assisted toggle, because eight assisted reps and eight unassisted are not the same
+   *  set and a history that conflates them is worse than no history. */
+  canBeAssisted?: boolean;
   /** How to perform it, for a set you have not done before. */
   how: string;
   /** The common way it goes wrong -- the thing worth checking mid-set. */
@@ -43,122 +60,140 @@ export interface Exercise {
 export const EXERCISE_LIBRARY: Record<string, Exercise> = {
   'RDL (DB)': {
     name: 'RDL (DB)',
+    fullName: 'Romanian Deadlift (Dumbbell)',
     metric: 'reps',
-    tracksLoad: true,
+    load: 'lb',
     how: 'Stand holding dumbbells at your thighs. Push your hips back and let the weights travel down your legs, keeping a soft bend in the knee, until you feel a stretch in your hamstrings. Drive your hips forward to stand.',
     watch: 'This is a hinge, not a squat — the movement comes from your hips travelling backwards, not your knees bending. Stop lowering when your back would otherwise round.',
   },
   'Goblet Squat': {
     name: 'Goblet Squat',
+    fullName: 'Goblet Squat',
     metric: 'reps',
-    tracksLoad: true,
+    load: 'lb',
     how: 'Hold one dumbbell vertically against your chest. Sit straight down between your hips, keeping your elbows inside your knees, then drive back up through your midfoot.',
     watch: 'The weight at your chest should keep your torso upright. If you find yourself leaning forward to make the rep, the load is too heavy for the depth you are asking for.',
   },
   'Barbell Bench Press': {
     name: 'Barbell Bench Press',
+    fullName: 'Barbell Bench Press',
     metric: 'reps',
-    tracksLoad: true,
+    load: 'lb',
     how: 'Lie flat with your eyes under the bar, feet planted. Lower the bar to your lower chest under control, then press back up and slightly back towards your shoulders.',
     watch: 'Keep your shoulder blades pulled together and down into the bench throughout. Letting them roll forward at the bottom is what turns this into a shoulder problem.',
   },
   'Bent Over DB Row': {
     name: 'Bent Over DB Row',
+    fullName: 'Bent Over Dumbbell Row',
     metric: 'reps',
-    tracksLoad: true,
+    load: 'lb',
     how: 'Hinge forward to roughly 45 degrees with dumbbells hanging. Row both to your ribs, leading with your elbows, then lower under control.',
     watch: 'Your torso angle should not change as you row. Standing up slightly to finish each rep means your legs are doing what your back was meant to.',
   },
   'Band Standing Rotation': {
     name: 'Band Standing Rotation',
+    fullName: 'Band Standing Rotation',
     metric: 'reps',
-    tracksLoad: false,
+    load: 'band',
     how: 'Anchor a band at chest height and stand side-on with arms extended. Rotate away from the anchor, turning through your ribs and hips, then return slowly.',
     watch: 'Rotate your whole torso rather than swinging your arms across a fixed trunk. Your back foot should pivot as you turn, exactly as it would in a golf swing.',
   },
   Plank: {
     name: 'Plank',
+    fullName: 'Plank',
     metric: 'time',
-    tracksLoad: false,
+    load: 'none',
     how: 'Forearms under your shoulders, body in one line from head to heels. Squeeze your glutes and brace your stomach as though about to be pushed, and breathe normally.',
     watch: 'Hips sagging or riding up both mean the brace has gone. End the set when the line breaks rather than holding a broken position for the clock.',
   },
 
   'Barbell Deadlift': {
     name: 'Barbell Deadlift',
+    fullName: 'Barbell Deadlift',
     metric: 'reps',
-    tracksLoad: true,
+    load: 'lb',
     how: 'Bar over midfoot, shins close. Hinge to grip it, take the slack out of the bar, then push the floor away and stand tall. Lower by pushing your hips back first.',
     watch: 'Your hips and shoulders should rise together. Hips shooting up first leaves your back to finish the lift on its own — the single most common way this hurts people.',
   },
   'Walking Lunge w/ DBs': {
     name: 'Walking Lunge w/ DBs',
+    fullName: 'Walking Lunge with Dumbbells',
     metric: 'reps',
-    tracksLoad: true,
+    load: 'lb',
     how: 'Dumbbells at your sides. Step forward and lower until your back knee is just above the floor, then drive through your front heel into the next step.',
     watch: 'Keep your torso upright and your front knee tracking over your toes. A short step turns this into a knee exercise; a long one into a hip exercise.',
   },
   'Single Arm DB Row': {
     name: 'Single Arm DB Row',
+    fullName: 'Single Arm Dumbbell Row',
     metric: 'reps',
-    tracksLoad: true,
+    load: 'lb',
     how: 'Brace your free hand on a bench with your torso roughly parallel to the floor. Row the dumbbell to your hip, pause, and lower it fully until you feel the stretch.',
     watch: 'Do not let your torso rotate open as you pull. The reps that feel easiest are usually the ones where your shoulder has twisted towards the ceiling.',
   },
   'Med Ball Rotational Throw': {
     name: 'Med Ball Rotational Throw',
+    fullName: 'Medicine Ball Rotational Throw',
     metric: 'reps',
-    tracksLoad: false,
+    load: 'lb',
     how: 'Stand side-on to a wall, ball at your ribs. Push off your back foot, rotate through your hips, and throw hard into the wall. Catch or collect and reset.',
     watch: 'Speed is the point, not the weight of the ball. If you can do these slowly and in control, the ball is too heavy to be training power.',
   },
   'Band Pull-Aparts': {
     name: 'Band Pull-Aparts',
+    fullName: 'Band Pull-Aparts',
     metric: 'reps',
-    tracksLoad: false,
+    load: 'band',
     how: 'Hold a band at shoulder height with straight arms. Pull it apart until it touches your chest, squeezing your shoulder blades together, then return slowly.',
     watch: 'Keep your ribs down and your shoulders away from your ears. Shrugging turns a mid-back exercise into a neck one.',
   },
   'Farmer Carry': {
     name: 'Farmer Carry',
+    fullName: 'Farmer Carry',
     metric: 'distance',
-    tracksLoad: true,
+    load: 'lb',
     how: 'Pick up a heavy dumbbell in each hand, stand tall, and walk. Short controlled steps, shoulders back, breathing steadily.',
     watch: 'Grip usually fails before anything else, which is fine — but set the weights down deliberately rather than dropping them once it goes.',
   },
 
   'Standing OHP (barbell)': {
     name: 'Standing OHP (barbell)',
+    fullName: 'Standing Overhead Press (Barbell)',
     metric: 'reps',
-    tracksLoad: true,
+    load: 'lb',
     how: 'Bar on your front shoulders, hands just outside them, feet under your hips. Move your head back slightly and press straight up, finishing with the bar over your ears.',
     watch: 'Squeeze your glutes and brace your stomach so the press does not become a standing back arch. If you have to lean back to finish, the weight is too heavy.',
   },
   'Pull-ups': {
     name: 'Pull-ups',
+    fullName: 'Pull-ups',
     metric: 'reps',
-    tracksLoad: true,
+    load: 'none',
+    canBeAssisted: true,
     how: 'Hang from the bar with hands just outside your shoulders. Pull your elbows down to your ribs until your chin clears the bar, then lower under control to a full hang.',
-    watch: 'Start each rep from a dead hang rather than bouncing out of the bottom. Log added weight in the load field; leave it blank for bodyweight.',
+    watch: 'Start each rep from a dead hang rather than bouncing out of the bottom. If you used a chair or a foot on something to take weight off, mark the set assisted — it is a different exercise otherwise.',
   },
   'DB Chest Fly': {
     name: 'DB Chest Fly',
+    fullName: 'Dumbbell Chest Fly',
     metric: 'reps',
-    tracksLoad: true,
+    load: 'lb',
     how: 'Lie on a bench with dumbbells above your chest, elbows slightly bent. Open your arms wide until you feel a stretch across your chest, then bring them back together.',
     watch: 'Keep the elbow angle fixed throughout — if it opens and closes you are pressing, not flying, and the stretch that makes this worth doing disappears.',
   },
   'Med Ball Rotational Slam': {
     name: 'Med Ball Rotational Slam',
+    fullName: 'Medicine Ball Rotational Slam',
     metric: 'reps',
-    tracksLoad: false,
+    load: 'lb',
     how: 'Hold the ball overhead and slightly to one side. Rotate and slam it down past the opposite hip, following through with your hips and back foot.',
     watch: 'Throw it as hard as you can. Pacing yourself defeats the purpose — this is here for rotational power, not conditioning.',
   },
   'Hip Mobility Flow': {
     name: 'Hip Mobility Flow',
+    fullName: 'Hip Mobility Flow',
     metric: 'time',
-    tracksLoad: false,
+    load: 'none',
     how: 'Ten minutes moving through 90/90 hip switches, a couch stretch each side, deep squat holds and the world’s greatest stretch. Move slowly and breathe out into each position.',
     watch: 'Rotate through the positions rather than repeating your three favourites. Different tight spots need different work, and the ones you avoid are usually the ones that need it.',
   },
@@ -229,4 +264,15 @@ export function metricLabel(metric: Metric): string {
  *  written in the units the metric is actually recorded in. */
 export function metricPlaceholder(metric: Metric): string {
   return { reps: '8,8,7,6', time: '45s', distance: '40yd' }[metric];
+}
+
+/** Column heading for the load input, or null when the exercise carries no load. */
+export function loadLabel(load: LoadKind): string | null {
+  return { lb: 'LB', band: 'BAND', none: null }[load];
+}
+
+/** Placeholder for the load input. Bands get a colour rather than a number, which is the
+ *  whole reason they are not stored in the numeric weight column. */
+export function loadPlaceholder(load: LoadKind): string {
+  return { lb: '—', band: 'Green', none: '' }[load];
 }

@@ -42,8 +42,17 @@ export interface LiftEntry {
   date: string; // YYYY-MM-DD
   dayType: DayType;
   exerciseName: string;
+  /** Numeric load in pounds. Null for exercises loaded some other way, or not at all. */
   weight: number | null;
-  reps: string | null; // e.g. "8,8,7,6"
+  /** Non-numeric load -- which band, by colour or level. Bands are not measured in pounds
+   *  and never will be comparably, so they get a label rather than a number forced into
+   *  `weight` where it would be averaged and formatted as a weight. */
+  loadLabel: string | null;
+  reps: string | null; // e.g. "8,8,7,6", "45s", "40yd"
+  /** True when the set was assisted (a chair under a pull-up, say). Eight assisted reps
+   *  and eight unassisted are different sets, and without this the history says they are
+   *  the same. NOT NULL DEFAULT 0: an unflagged set is a real "no". */
+  assisted: boolean;
 }
 
 /** Calorie and protein targets are deliberately absent: they are derived from current
@@ -69,7 +78,7 @@ export interface Settings {
 /** Bump this and add a matching `if (version === N)` block below for every schema change.
  *  Blocks run in sequence and each one advances `version`, so a database created at any
  *  older version catches up by replaying only the migrations it hasn't seen yet. */
-const DATABASE_VERSION = 8;
+const DATABASE_VERSION = 9;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
@@ -183,6 +192,14 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
       await db.runAsync('UPDATE lift_entries SET exercise_name = ? WHERE exercise_name = ?', [to, from]);
     }
     version = 8;
+  }
+
+  if (version === 8) {
+    await db.execAsync(`
+    ALTER TABLE lift_entries ADD COLUMN load_label TEXT;
+    ALTER TABLE lift_entries ADD COLUMN assisted INTEGER NOT NULL DEFAULT 0;
+    `);
+    version = 9;
   }
 
   await db.execAsync(`PRAGMA user_version = ${version};`);

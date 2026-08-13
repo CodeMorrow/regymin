@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, Switch } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
@@ -15,8 +15,11 @@ import { Spacing } from '@/constants/theme';
 import {
   EXERCISES_BY_PROGRAM,
   exerciseByName,
+  loadLabel,
+  loadPlaceholder,
   metricLabel,
   metricPlaceholder,
+  type Metric,
   PROGRAMS,
   type ProgramName,
 } from '@/constants/exercises';
@@ -29,14 +32,16 @@ import {
 } from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
-import { DEFAULT_TRAINING_DAYS, formatLiftWeight, parseNumberInput, programForDate, toDateKey } from '@/lib/calculations';
+import { useTheme } from '@/hooks/use-theme';
+import { describeLiftSession } from '@/lib/lift-format';
+import { DEFAULT_TRAINING_DAYS, parseNumberInput, programForDate, toDateKey } from '@/lib/calculations';
 
-type ExerciseInputs = Record<string, { weight: string; reps: string }>;
+type ExerciseInputs = Record<string, { weight: string; reps: string; assisted: boolean }>;
 
 function emptyInputsFor(program: ProgramName): ExerciseInputs {
   const inputs: ExerciseInputs = {};
   for (const ex of EXERCISES_BY_PROGRAM[program]) {
-    inputs[ex.name] = { weight: '', reps: '' };
+    inputs[ex.name] = { weight: '', reps: '', assisted: false };
   }
   return inputs;
 }
@@ -44,6 +49,7 @@ function emptyInputsFor(program: ProgramName): ExerciseInputs {
 export default function LiftingScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
+  const theme = useTheme();
   const today = toDateKey(new Date());
   // Opens on whatever your schedule suggests for today, purely to save a tap. Every
   // program stays selectable on every date -- an unscheduled session is a normal thing to
@@ -78,8 +84,11 @@ export default function LiftingScreen() {
         const base = emptyInputsFor(dayType);
         for (const entry of existing) {
           base[entry.exerciseName] = {
-            weight: entry.weight?.toString() ?? '',
+            // One field on screen: a numeric weight and a band label are the same input,
+            // and which one it is comes from the exercise, not the stored row.
+            weight: entry.weight?.toString() ?? entry.loadLabel ?? '',
             reps: entry.reps ?? '',
+            assisted: entry.assisted,
           };
         }
         setInputs(base);
@@ -129,17 +138,22 @@ export default function LiftingScreen() {
         await serializeWrite(() =>
           db.withTransactionAsync(async () => {
             for (const ex of EXERCISES_BY_PROGRAM[dayType]) {
-              const { weight, reps } = inputs[ex.name];
-              if (!weight && !reps) {
+              const { weight, reps, assisted } = inputs[ex.name];
+              if (!weight && !reps && !assisted) {
                 await deleteLiftEntry(db, date, ex.name);
                 continue;
               }
+              const kind = exerciseByName(ex.name)?.load ?? 'lb';
               await upsertLiftEntry(db, {
                 date,
                 dayType,
                 exerciseName: ex.name,
-                weight: parseNumberInput(weight),
+                // A band goes to the label column, never to the numeric one -- parsing
+                // "Green" as a number would silently store null and lose it.
+                weight: kind === 'band' ? null : parseNumberInput(weight),
+                loadLabel: kind === 'band' ? weight || null : null,
                 reps: reps || null,
+                assisted,
               });
             }
           })
@@ -172,7 +186,8 @@ export default function LiftingScreen() {
       {EXERCISES_BY_PROGRAM[dayType].map((ex) => {
         const details = exerciseByName(ex.name);
         const metric = details?.metric ?? 'reps';
-        const tracksLoad = details?.tracksLoad ?? true;
+        const load = details?.load ?? 'lb';
+        const loadHeading = loadLabel(load);
         return (
         <Card key={ex.name} style={styles.exerciseCard}>
           <ThemedView style={styles.exerciseHeading}>
@@ -195,27 +210,27 @@ export default function LiftingScreen() {
           {/* The number you actually need mid-set. Without it the only way to find last
               week's load was to date-step backwards through the screen. */}
           <ThemedText type="small" themeColor={previous[ex.name] ? 'accent' : 'textMuted'}>
-            {describePrevious(previous[ex.name])}
+            {describePrevious(previous[ex.name], metric)}
           </ThemedText>
 
           <ThemedView style={styles.inputsRow}>
-            {tracksLoad && (
+            {loadHeading && (
             <ThemedView style={styles.weightCol}>
               <ThemedText type="sectionTitle" themeColor="textSecondary">
-                LB
+                {loadHeading}
               </ThemedText>
               <ThemedTextInput
                 value={inputs[ex.name]?.weight ?? ''}
                 onChangeText={(text) =>
                   setInputs((prev) => ({ ...prev, [ex.name]: { ...prev[ex.name], weight: text } }))
                 }
-                keyboardType="decimal-pad"
-                inputMode="decimal"
+                keyboardType={load === 'band' ? 'default' : 'decimal-pad'}
+                inputMode={load === 'band' ? 'text' : 'decimal'}
                 style={styles.input}
-                placeholder="—"
+                placeholder={loadPlaceholder(load)}
                 // "LB" alone is meaningless out of context: VoiceOver reads controls in
                 // isolation, so each input names its exercise.
-                accessibilityLabel={`${ex.name}, weight in pounds`}
+                accessibilityLabel={`${ex.name}, ${load === 'band' ? 'which band' : 'weight in pounds'}`}
                 editable={!isLoading}
               />
             </ThemedView>
@@ -235,6 +250,22 @@ export default function LiftingScreen() {
               />
             </ThemedView>
           </ThemedView>
+
+          {details?.canBeAssisted && (
+            <ThemedView style={styles.assistedRow}>
+              <ThemedText type="small" themeColor="textSecondary">
+                Assisted
+              </ThemedText>
+              <Switch
+                value={inputs[ex.name]?.assisted ?? false}
+                onValueChange={(next) =>
+                  setInputs((prev) => ({ ...prev, [ex.name]: { ...prev[ex.name], assisted: next } }))
+                }
+                disabled={isLoading}
+                trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+              />
+            </ThemedView>
+          )}
         </Card>
         );
       })}
@@ -243,13 +274,11 @@ export default function LiftingScreen() {
 }
 
 /** "Last: 185 lb × 8,8,7 (Aug 4)", or a nudge when there is nothing to beat yet. */
-function describePrevious(entry: LiftEntry | null | undefined): string {
+function describePrevious(entry: LiftEntry | null | undefined, metric?: Metric): string {
   if (!entry) return 'No previous session logged';
-  const parts = [entry.weight != null ? `${formatLiftWeight(entry.weight)} lb` : null, entry.reps ? `× ${entry.reps}` : null]
-    .filter(Boolean)
-    .join(' ');
+  const parts = describeLiftSession(entry, metric);
   const when = new Date(`${entry.date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  return `Last: ${parts || '—'} (${when})`;
+  return `Last: ${parts} (${when})`;
 }
 
 const styles = StyleSheet.create({
@@ -267,6 +296,13 @@ const styles = StyleSheet.create({
   // Shrinkable so a long exercise name wraps instead of shoving the target off the row.
   exerciseName: { flexShrink: 1 },
   pressed: { opacity: 0.6 },
+  assistedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
   inputsRow: {
     flexDirection: 'row',
     gap: Spacing.two,

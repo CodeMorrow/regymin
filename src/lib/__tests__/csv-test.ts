@@ -25,7 +25,9 @@ function makeLift(over: Partial<LiftEntry> = {}): LiftEntry {
     dayType: 'Upper 1',
     exerciseName: 'Bench Press',
     weight: 185,
+    loadLabel: null,
     reps: '8,8,7,6',
+    assisted: false,
     ...over,
   };
 }
@@ -207,7 +209,7 @@ describe('buildLiftEntriesCsv', () => {
   });
 
   it('writes every column in header order', () => {
-    expect(lines(buildLiftEntriesCsv([makeLift()]))[1]).toBe('2026-08-10,Upper 1,Bench Press,185,"8,8,7,6"');
+    expect(lines(buildLiftEntriesCsv([makeLift()]))[1]).toBe('2026-08-10,Upper 1,Bench Press,185,,"8,8,7,6",no');
   });
 
   it('has one header per column it writes', () => {
@@ -220,8 +222,16 @@ describe('buildLiftEntriesCsv', () => {
 
   it('leaves an unlogged weight or reps empty', () => {
     expect(lines(buildLiftEntriesCsv([makeLift({ weight: null, reps: null })]))[1]).toBe(
-      '2026-08-10,Upper 1,Bench Press,,'
+      '2026-08-10,Upper 1,Bench Press,,,,no'
     );
+  });
+
+  it('exports a band label and the assisted flag', () => {
+    const rows = lines(
+      buildLiftEntriesCsv([makeLift({ weight: null, loadLabel: 'Green', reps: '15,15', assisted: true })])
+    );
+    expect(rows[0].split(',')).toEqual(expect.arrayContaining(['Band', 'Assisted']));
+    expect(rows[1]).toBe('2026-08-10,Upper 1,Bench Press,,Green,"15,15",yes');
   });
 
   it('sorts by date, then exercise within a date', () => {

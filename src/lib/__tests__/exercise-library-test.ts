@@ -3,6 +3,8 @@ import {
   EXERCISES_BY_PROGRAM,
   PROGRAMS,
   exerciseByName,
+  loadLabel,
+  loadPlaceholder,
   metricLabel,
   metricPlaceholder,
 } from '@/constants/exercises';
@@ -28,6 +30,19 @@ describe('library integrity', () => {
     // instructions and no swap options -- silently, and only on the day you next train.
     const missing = programEntries.filter((e) => exerciseByName(e.name) == null).map((e) => e.name);
     expect(missing).toEqual([]);
+  });
+
+  it('spells out every abbreviation somewhere', () => {
+    // Short names on the Lifting list are only defensible because tapping one explains it.
+    // Any name carrying an abbreviation must therefore have a fullName that differs.
+    const ABBREVIATIONS = /\bDB\b|\bDBs\b|\bOHP\b|\bRDL\b|w\//;
+    for (const exercise of Object.values(EXERCISE_LIBRARY)) {
+      expect(exercise.fullName.length).toBeGreaterThan(0);
+      if (ABBREVIATIONS.test(exercise.name)) {
+        expect(exercise.fullName).not.toBe(exercise.name);
+        expect(ABBREVIATIONS.test(exercise.fullName)).toBe(false);
+      }
+    }
   });
 
   it('gives every exercise real instructions', () => {
@@ -64,9 +79,44 @@ describe('metrics', () => {
   });
 
   it('does not ask for a load on a mobility flow', () => {
-    // A "LB" field on a hip mobility flow is a field that can only ever be left blank.
-    expect(exerciseByName('Hip Mobility Flow')?.tracksLoad).toBe(false);
-    expect(exerciseByName('Barbell Deadlift')?.tracksLoad).toBe(true);
+    // A load field on a hip mobility flow is a field that can only ever be left blank.
+    expect(exerciseByName('Hip Mobility Flow')?.load).toBe('none');
+    expect(exerciseByName('Barbell Deadlift')?.load).toBe('lb');
+  });
+
+  it('records bands as a label, not a weight', () => {
+    // A band is a colour or a level. Forced into the numeric weight column it would be
+    // averaged, formatted with a decimal and compared against a dumbbell.
+    expect(exerciseByName('Band Pull-Aparts')?.load).toBe('band');
+    expect(exerciseByName('Band Standing Rotation')?.load).toBe('band');
+  });
+
+  it('records med balls in pounds, because that is how they are sold', () => {
+    expect(exerciseByName('Med Ball Rotational Throw')?.load).toBe('lb');
+    expect(exerciseByName('Med Ball Rotational Slam')?.load).toBe('lb');
+  });
+
+  it('logs pull-ups as reps only, with an assisted flag', () => {
+    const pullups = exerciseByName('Pull-ups')!;
+    expect(pullups.load).toBe('none');
+    expect(pullups.canBeAssisted).toBe(true);
+  });
+
+  it('does not offer an assisted toggle on a loaded barbell lift', () => {
+    // Assistance is not a thing you do to a deadlift; the toggle would be noise.
+    expect(exerciseByName('Barbell Deadlift')?.canBeAssisted).toBeFalsy();
+  });
+
+  it('labels the load input for how that load is expressed', () => {
+    expect(loadLabel('lb')).toBe('LB');
+    expect(loadLabel('band')).toBe('BAND');
+    // Null rather than an empty string: the caller must decide not to render the column.
+    expect(loadLabel('none')).toBeNull();
+  });
+
+  it('hints a band colour rather than a number', () => {
+    expect(loadPlaceholder('band')).toBe('Green');
+    expect(loadPlaceholder('lb')).toBe('—');
   });
 
   it('labels the input for what is being measured', () => {

@@ -63,7 +63,7 @@ export const DAILY_HEADERS = [
   'Notes',
 ] as const;
 
-export const LIFT_HEADERS = ['Date', 'Day type', 'Exercise', 'Weight (lb)', 'Reps'] as const;
+export const LIFT_HEADERS = ['Date', 'Day type', 'Exercise', 'Weight (lb)', 'Band', 'Reps', 'Assisted'] as const;
 
 /** Every daily entry, oldest first. The builder owns the order rather than trusting its
  *  caller -- screens list newest-first, but a file read top to bottom should run forwards
@@ -96,7 +96,16 @@ export function buildDailyEntriesCsv(entries: readonly DailyEntry[]): string {
 export function buildLiftEntriesCsv(entries: readonly LiftEntry[]): string {
   const rows = [...entries]
     .sort((a, b) => a.date.localeCompare(b.date) || a.exerciseName.localeCompare(b.exerciseName))
-    .map((e) => [e.date, e.dayType, e.exerciseName, csvNumber(e.weight), e.reps]);
+    .map((e) => [
+      e.date,
+      e.dayType,
+      e.exerciseName,
+      csvNumber(e.weight),
+      e.loadLabel,
+      e.reps,
+      // yes/no rather than 1/0, and never blank: an unflagged set is a real "no".
+      e.assisted ? 'yes' : 'no',
+    ]);
   return toCsv(LIFT_HEADERS, rows);
 }
 
