@@ -275,5 +275,8 @@ function errorForStatus(status: number, message: string): CloudError {
   if (status === 429 || status >= 500) {
     return new CloudError('unavailable', 'The backup service is unavailable right now. Try again in a moment.');
   }
-  return new CloudError('unknown', message ? `Backup failed: ${message}` : 'Backup failed.');
+  // Not "Backup failed": this same path handles sign-in, and saying the backup failed when
+  // nothing was ever uploaded sends you looking in the wrong place. Google's own message
+  // is passed through -- it is the only thing here specific enough to act on.
+  return new CloudError('unknown', message ? `Firebase rejected the request: ${message}` : 'The request failed.');
 }
