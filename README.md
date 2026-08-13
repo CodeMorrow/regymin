@@ -157,7 +157,27 @@ while the tape measures the outcome that process exists to produce. It sits *bel
 low-energy gate, because both say "hold" and wrecked sleep is the more actionable
 explanation. Not measuring changes nothing — a null waist leaves the older rules intact.
 
-## Export
+## Backup and export
+
+Settings → **Export** offers three files. **Back up database** is the one that can restore
+you; the two CSVs are for reading.
+
+### The backup
+
+A complete copy of the database — every table, openable by any SQLite tool, restorable byte
+for byte.
+
+It is produced with `serializeAsync`, **not** by copying the file at `databasePath`, and the
+difference is not theoretical. The database runs in WAL mode, so recent commits sit in the
+`-wal` sidecar until a checkpoint folds them in. Copying `regymin.db` alone produces a file
+that opens fine, passes an integrity check, and is silently missing your most recent days.
+Measured on a database with 4 KB of uncheckpointed WAL: the live database had 9 rows, the
+naive file copy had 7, the serialized copy had 9.
+
+There is no in-app restore yet. Recovery today means putting the file back by hand;
+automatic restore is part of the cloud backup work.
+
+### The CSVs
 
 Settings → **Export** writes a CSV and opens the share sheet. Two files, because daily
 entries and lifts have different columns and the share sheet takes one file at a time:

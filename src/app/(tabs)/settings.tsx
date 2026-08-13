@@ -25,7 +25,8 @@ import type { DailyEntry, Settings } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
 import { buildDailyEntriesCsv, buildLiftEntriesCsv, exportFileName } from '@/lib/csv';
-import { exportCsv } from '@/lib/export-file';
+import { exportCsv, exportDatabaseFile } from '@/lib/export-file';
+import { backupFileName, serializeDatabase } from '@/lib/db-backup';
 import { isHealthAvailable, readHealthDay, requestHealthAccess } from '@/lib/health-source';
 import {
   calculateTargets,
@@ -161,6 +162,25 @@ export default function SettingsScreen() {
 
   /** Reads fresh from the database rather than reusing the screen's `entries` state --
    *  that was loaded on focus, and a backup should reflect what is stored right now. */
+  /** The whole database, not a rendering of it. This is the one that survives a lost
+   *  phone: the CSVs are for reading, this is for restoring. */
+  const handleBackup = () => {
+    runExport(
+      async () => {
+        setExportNote(null);
+        const today = toDateKey(new Date());
+        const result = await exportDatabaseFile(backupFileName(today), await serializeDatabase(db));
+        setExportNote(
+          result.status === 'shared'
+            ? 'Backup exported. Keep it somewhere that is not this phone.'
+            : `Sharing is unavailable here. File written to ${result.uri}`
+        );
+      },
+      'Backup failed',
+      'Your database could not be exported. Please try again.'
+    );
+  };
+
   const handleExport = (kind: 'daily' | 'lifts') => {
     runExport(
       async () => {
@@ -353,8 +373,18 @@ export default function SettingsScreen() {
           EXPORT
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          Writes a CSV and opens the share sheet — save it to Files, mail it to yourself, drop
-          it in a spreadsheet. Your data otherwise lives only on this phone.
+          Your data otherwise lives only on this phone. The backup is the one that can restore
+          it; the CSVs are for reading in a spreadsheet.
+        </ThemedText>
+        <Button
+          label={isExporting ? 'Exporting…' : 'Back up database'}
+          onPress={handleBackup}
+          disabled={isExporting}
+        />
+        <ThemedText type="small" themeColor="textMuted">
+          A complete copy — every table, openable by any SQLite tool. Save it to Files or iCloud
+          Drive. There is no in-app restore yet, so recovery today means putting the file back
+          by hand; automatic restore comes with the cloud backup.
         </ThemedText>
         <Button
           label={isExporting ? 'Exporting…' : 'Export daily log'}
