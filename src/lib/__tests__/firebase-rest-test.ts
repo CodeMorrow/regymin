@@ -1,0 +1,283 @@
+import {
+  CloudError,
+  EXPIRY_SKEW_MS,
+  appleSignInRequest,
+  backupDocumentUrl,
+  decodeBackupDocument,
+  encodeBackupDocument,
+  fetchBackupDocument,
+  isSessionExpired,
+  refreshRequest,
+  sessionFromRefresh,
+  sessionFromSignIn,
+  writeBackupDocument,
+} from '@/lib/firebase-rest';
+
+const CONFIG = { apiKey: 'test-api-key', projectId: 'regymin-test' };
+
+/** Replaces global fetch for one test, and hands back the calls it recorded. */
+function stubFetch(...responses: { status: number; body?: unknown }[]) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const queue = [...responses];
+  const fetchMock = jest.fn(async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    const next = queue.shift() ?? { status: 200, body: {} };
+    return {
+      ok: next.status >= 200 && next.status < 300,
+      status: next.status,
+      async json() {
+        return next.body ?? {};
+      },
+      async text() {
+        return JSON.stringify(next.body ?? {});
+      },
+    };
+  });
+  global.fetch = fetchMock as unknown as typeof fetch;
+  return { calls, fetchMock };
+}
+
+const ORIGINAL_FETCH = global.fetch;
+afterEach(() => {
+  global.fetch = ORIGINAL_FETCH;
+});
+
+describe('appleSignInRequest', () => {
+  it('posts the Apple identity token to the identity toolkit with the project API key', () => {
+    const { url, init } = appleSignInRequest(CONFIG, { identityToken: 'apple.jwt', rawNonce: 'abc123' });
+    expect(url).toBe('https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=test-api-key');
+    expect(init.method).toBe('POST');
+  });
+
+  it('sends the raw nonce, not the hashed one Apple was given', () => {
+    // Apple embeds SHA-256(nonce) in the token. Firebase re-hashes what we send and
+    // compares; sending the hash would hash it twice and every sign-in would fail.
+    const { init } = appleSignInRequest(CONFIG, { identityToken: 'apple.jwt', rawNonce: 'abc123' });
+    const body = JSON.parse(String(init.body));
+    expect(body.postBody).toContain('nonce=abc123');
+    expect(body.postBody).toContain('providerId=apple.com');
+    expect(body.postBody).toContain('id_token=apple.jwt');
+    expect(body.returnSecureToken).toBe(true);
+  });
+
+  it('percent-encodes every value it puts in the form body', () => {
+    // postBody is form-encoded inside a JSON field. A `+` or `=` in a token is a real
+    // possibility in base64url padding and would silently truncate the value. Today's
+    // nonce is a UUID and today's key is alphanumeric, so neither needs escaping -- this
+    // pins the encoding in place before something changes and it does.
+    const { url, init } = appleSignInRequest(
+      { apiKey: 'key&evil=1', projectId: 'p' },
+      { identityToken: 'a+b=c&d', rawNonce: 'n+once' }
+    );
+    const { postBody } = JSON.parse(String(init.body));
+    expect(postBody).toContain('id_token=a%2Bb%3Dc%26d');
+    expect(postBody).toContain('nonce=n%2Bonce');
+    expect(url).toContain('key=key%26evil%3D1');
+  });
+
+  it('names the project as the request origin', () => {
+    // requestUri is required even for a native flow; Firebase rejects the call without it.
+    const body = JSON.parse(String(appleSignInRequest(CONFIG, { identityToken: 't', rawNonce: 'n' }).init.body));
+    expect(body.requestUri).toContain('regymin-test');
+  });
+});
+
+describe('refreshRequest', () => {
+  it('exchanges a refresh token at the secure token endpoint', () => {
+    const { url, init } = refreshRequest(CONFIG, 'refresh-me');
+    expect(url).toBe('https://securetoken.googleapis.com/v1/token?key=test-api-key');
+    // This endpoint takes a form body, not JSON -- unlike every other call here.
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/x-www-form-urlencoded');
+    expect(String(init.body)).toBe('grant_type=refresh_token&refresh_token=refresh-me');
+  });
+
+  it('percent-encodes the refresh token', () => {
+    expect(String(refreshRequest(CONFIG, 'a+b/c').init.body)).toContain('refresh_token=a%2Bb%2Fc');
+  });
+});
+
+describe('sessions', () => {
+  const NOW = Date.parse('2026-08-12T18:00:00.000Z');
+
+  it('turns a sign-in response into a session with an absolute expiry', () => {
+    // expiresIn is a relative number of seconds, and arrives as a string. Storing it
+    // verbatim would leave the app comparing a duration against a clock.
+    const session = sessionFromSignIn(
+      { localId: 'uid-1', idToken: 'id.jwt', refreshToken: 'refresh.jwt', expiresIn: '3600' },
+      NOW
+    );
+    expect(session).toEqual({
+      uid: 'uid-1',
+      idToken: 'id.jwt',
+      refreshToken: 'refresh.jwt',
+      expiresAt: NOW + 3600 * 1000,
+    });
+  });
+
+  it('reads the snake_case fields the refresh endpoint uses instead', () => {
+    // The two endpoints disagree on casing. This is Google's API, not a typo.
+    expect(
+      sessionFromRefresh(
+        { user_id: 'uid-1', id_token: 'new.jwt', refresh_token: 'new.refresh', expires_in: '3600' },
+        NOW
+      )
+    ).toEqual({ uid: 'uid-1', idToken: 'new.jwt', refreshToken: 'new.refresh', expiresAt: NOW + 3600 * 1000 });
+  });
+
+  it('treats a token as expired slightly before it actually is', () => {
+    // A token that expires during the upload is a failed backup. The skew buys enough
+    // room to finish the request that is about to start.
+    const session = { uid: 'u', idToken: 'i', refreshToken: 'r', expiresAt: NOW + EXPIRY_SKEW_MS - 1 };
+    expect(isSessionExpired(session, NOW)).toBe(true);
+    expect(isSessionExpired({ ...session, expiresAt: NOW + EXPIRY_SKEW_MS + 1 }, NOW)).toBe(false);
+  });
+
+  it('treats a session with no expiry as expired', () => {
+    expect(isSessionExpired({ uid: 'u', idToken: 'i', refreshToken: 'r', expiresAt: 0 }, NOW)).toBe(true);
+  });
+});
+
+describe('the backup document', () => {
+  it('lives at one document per signed-in user', () => {
+    expect(backupDocumentUrl(CONFIG, 'uid-1')).toBe(
+      'https://firestore.googleapis.com/v1/projects/regymin-test/databases/(default)/documents/backups/uid-1'
+    );
+  });
+
+  it('stores the payload as one opaque string', () => {
+    // Nothing ever queries inside it, and Firestore cannot store an array of objects
+    // without rewriting every row into its typed-value format. One string field is both
+    // cheaper and exactly as useful.
+    const doc = encodeBackupDocument({
+      json: '{"format":1}',
+      createdAt: '2026-08-12T18:00:00.000Z',
+      appVersion: '1.0.0',
+      schemaVersion: 9,
+    });
+    expect(doc.fields.payload).toEqual({ stringValue: '{"format":1}' });
+    expect(doc.fields.createdAt).toEqual({ timestampValue: '2026-08-12T18:00:00.000Z' });
+  });
+
+  it('writes an integer as the string Firestore requires', () => {
+    // Firestore's REST encoding carries integers as strings; a raw number is rejected.
+    const doc = encodeBackupDocument({ json: '{}', createdAt: 'x', appVersion: '1.0.0', schemaVersion: 9 });
+    expect(doc.fields.schemaVersion).toEqual({ integerValue: '9' });
+  });
+
+  it('reads a stored document back', () => {
+    const stored = encodeBackupDocument({
+      json: '{"format":1}',
+      createdAt: '2026-08-12T18:00:00.000Z',
+      appVersion: '1.0.0',
+      schemaVersion: 9,
+    });
+    expect(decodeBackupDocument(stored)).toEqual({
+      json: '{"format":1}',
+      createdAt: '2026-08-12T18:00:00.000Z',
+      appVersion: '1.0.0',
+      schemaVersion: 9,
+    });
+  });
+
+  it('returns null for a document with no payload rather than an empty backup', () => {
+    // An empty restore that reports success would wipe the device. Absence must be
+    // distinguishable from an empty string.
+    expect(decodeBackupDocument({ fields: {} })).toBeNull();
+    expect(decodeBackupDocument({})).toBeNull();
+    expect(decodeBackupDocument(null)).toBeNull();
+  });
+
+  it('returns null when the payload field is the wrong type', () => {
+    // Not a hypothetical: the document could have been written by hand in the Firebase
+    // console. Anything that is not a string cannot be JSON.parsed, and passing it along
+    // would surface as an unreadable stack trace instead of "no backup".
+    expect(decodeBackupDocument({ fields: { payload: { integerValue: '1' } } })).toBeNull();
+    expect(decodeBackupDocument({ fields: { payload: { stringValue: 42 } } })).toBeNull();
+  });
+});
+
+describe('writeBackupDocument', () => {
+  const SESSION = { uid: 'uid-1', idToken: 'id.jwt', refreshToken: 'r', expiresAt: Date.now() + 3_600_000 };
+
+  it('PATCHes the user document with a bearer token', async () => {
+    const { calls } = stubFetch({ status: 200, body: {} });
+    await writeBackupDocument(CONFIG, SESSION, {
+      json: '{"format":1}',
+      createdAt: '2026-08-12T18:00:00.000Z',
+      appVersion: '1.0.0',
+      schemaVersion: 9,
+    });
+    expect(calls[0].url).toContain('/documents/backups/uid-1');
+    // PATCH rather than POST: the document id is the uid, so there is exactly one backup
+    // per account and each write replaces the last.
+    expect(calls[0].init.method).toBe('PATCH');
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer id.jwt');
+  });
+
+  it('reports an expired sign-in in terms of what to do about it', async () => {
+    stubFetch({ status: 401, body: { error: { message: 'Invalid token' } } });
+    await expect(
+      writeBackupDocument(CONFIG, SESSION, { json: '{}', createdAt: 'x', appVersion: '1', schemaVersion: 9 })
+    ).rejects.toThrow(/sign in again/i);
+  });
+
+  it('reports a rejected permission separately from an expired token', async () => {
+    // Both are 4xx and both mean "no", but only one is fixed by signing in again. Sending
+    // someone back through Apple sign-in when the security rules are wrong is a loop.
+    stubFetch({ status: 403, body: { error: { message: 'Missing or insufficient permissions' } } });
+    const error = await writeBackupDocument(CONFIG, SESSION, {
+      json: '{}',
+      createdAt: 'x',
+      appVersion: '1',
+      schemaVersion: 9,
+    }).catch((e) => e);
+    expect(error.code).toBe('permission-denied');
+    expect(error.message).toMatch(/security rules/i);
+  });
+
+  it('surfaces a network failure as something you can act on', async () => {
+    global.fetch = jest.fn(async () => {
+      throw new TypeError('Network request failed');
+    }) as unknown as typeof fetch;
+    const error = await writeBackupDocument(CONFIG, SESSION, {
+      json: '{}',
+      createdAt: 'x',
+      appVersion: '1',
+      schemaVersion: 9,
+    }).catch((e) => e);
+    expect(error).toBeInstanceOf(CloudError);
+    expect(error.message).toMatch(/connection/i);
+  });
+});
+
+describe('fetchBackupDocument', () => {
+  const SESSION = { uid: 'uid-1', idToken: 'id.jwt', refreshToken: 'r', expiresAt: Date.now() + 3_600_000 };
+
+  it('returns null when nothing has been backed up yet', async () => {
+    // 404 is the normal state on a fresh account, not a failure to report.
+    stubFetch({ status: 404, body: { error: { message: 'Document not found' } } });
+    await expect(fetchBackupDocument(CONFIG, SESSION)).resolves.toBeNull();
+  });
+
+  it('returns the stored payload', async () => {
+    const stored = encodeBackupDocument({
+      json: '{"format":1}',
+      createdAt: '2026-08-12T18:00:00.000Z',
+      appVersion: '1.0.0',
+      schemaVersion: 9,
+    });
+    const { calls } = stubFetch({ status: 200, body: stored });
+    await expect(fetchBackupDocument(CONFIG, SESSION)).resolves.toEqual({
+      json: '{"format":1}',
+      createdAt: '2026-08-12T18:00:00.000Z',
+      appVersion: '1.0.0',
+      schemaVersion: 9,
+    });
+    expect(calls[0].init.method).toBe('GET');
+  });
+
+  it('still raises a real error', async () => {
+    stubFetch({ status: 500, body: { error: { message: 'Internal' } } });
+    await expect(fetchBackupDocument(CONFIG, SESSION)).rejects.toThrow(CloudError);
+  });
+});

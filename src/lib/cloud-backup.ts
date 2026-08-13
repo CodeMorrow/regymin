@@ -1,0 +1,236 @@
+import { DATABASE_VERSION } from '@/db/schema';
+import type { DailyEntry, LiftEntry, Settings } from '@/db/schema';
+import { DEFAULT_TRAINING_DAYS, toFiniteOrNull } from '@/lib/calculations';
+
+/**
+ * The shape of a cloud backup, and the rules for reading one back.
+ *
+ * Deliberately a plain JSON document rather than the .db file: a restore has to survive
+ * being written by an older build of the app, and a schema-versioned object can be
+ * upgraded on the way in. A binary database file can only be opened or not.
+ *
+ * Everything here is pure. Reading the database, talking to Firestore and writing the rows
+ * back live elsewhere, so the part that decides what is safe to restore is the part that
+ * can be tested exhaustively.
+ */
+
+/** The envelope. Bump only if the *outer* shape changes; the columns inside are tracked
+ *  by `schemaVersion` instead. */
+export const BACKUP_FORMAT = 1;
+
+/** A Firestore document may not exceed 1 MiB, counting field names, the document path and
+ *  internal overhead as well as the value. The payload therefore gets a budget below the
+ *  limit rather than up against it. A year of daily logging is roughly 130 KB. */
+export const MAX_BACKUP_BYTES = 900_000;
+
+/** A lift as backed up: everything except the local AUTOINCREMENT rowid, which is
+ *  meaningless off this device. */
+export type BackupLift = Omit<LiftEntry, 'id'>;
+
+export interface BackupPayload {
+  format: number;
+  /** `PRAGMA user_version` when the backup was taken -- which columns it contains. */
+  schemaVersion: number;
+  createdAt: string; // ISO 8601
+  appVersion: string;
+  dailyEntries: DailyEntry[];
+  liftEntries: BackupLift[];
+  settings: Omit<Settings, 'id'>;
+}
+
+export type ParseResult =
+  | { ok: true; payload: BackupPayload }
+  | { ok: false; reason: string };
+
+export interface BackupInput {
+  dailyEntries: DailyEntry[];
+  liftEntries: LiftEntry[];
+  settings: Omit<Settings, 'id'>;
+  appVersion: string;
+  createdAt: string;
+}
+
+export function buildBackup(input: BackupInput): BackupPayload {
+  return {
+    format: BACKUP_FORMAT,
+    schemaVersion: DATABASE_VERSION,
+    createdAt: input.createdAt,
+    appVersion: input.appVersion,
+    dailyEntries: input.dailyEntries.map((entry) => dailyEntryFields({ ...entry })),
+    liftEntries: input.liftEntries.map(({ id: _id, ...lift }) => lift),
+    settings: settingsFields(input.settings),
+  };
+}
+
+export function encodeBackup(payload: BackupPayload): string {
+  return JSON.stringify(payload);
+}
+
+export function backupByteLength(json: string): number {
+  // UTF-8 bytes, not characters: the limit is on bytes, and one emoji in a note is one
+  // character and four bytes.
+  return new TextEncoder().encode(json).length;
+}
+
+export function exceedsBackupLimit(json: string): boolean {
+  return backupByteLength(json) > MAX_BACKUP_BYTES;
+}
+
+export interface BackupSummary {
+  days: number;
+  lifts: number;
+  firstDate: string | null;
+  lastDate: string | null;
+  createdAt: string;
+}
+
+/** What to show before overwriting anything, so a restore is a decision rather than a leap. */
+export function summarizeBackup(payload: BackupPayload): BackupSummary {
+  const dates = payload.dailyEntries.map((e) => e.date).sort();
+  return {
+    days: payload.dailyEntries.length,
+    lifts: payload.liftEntries.length,
+    firstDate: dates[0] ?? null,
+    lastDate: dates[dates.length - 1] ?? null,
+    createdAt: payload.createdAt,
+  };
+}
+
+/**
+ * Validates a stored document and normalizes it into exactly the app's shape.
+ *
+ * Two kinds of problem, handled differently on purpose:
+ *
+ * - Something is missing or wrong in a way that would *lose* data -- an entry with no date,
+ *   a backup from a newer schema carrying columns this build cannot store. These reject the
+ *   whole restore. Silently dropping rows is the precise failure a backup exists to prevent.
+ * - Something is merely absent because an older build never wrote it. These get the same
+ *   default the migration gave existing rows.
+ */
+export function parseBackup(raw: unknown): ParseResult {
+  if (!isRecord(raw)) return fail('This is not a Regymin backup.');
+  if (raw.format !== BACKUP_FORMAT) {
+    return fail('This backup uses a format Regymin does not recognize.');
+  }
+  const schemaVersion = numberOr(raw.schemaVersion, 0);
+  if (schemaVersion > DATABASE_VERSION) {
+    return fail('This backup was written by a newer version of Regymin. Update the app, then restore.');
+  }
+  if (!Array.isArray(raw.dailyEntries)) return fail('This backup has no daily entries.');
+  if (!Array.isArray(raw.liftEntries)) return fail('This backup has no lift entries.');
+  if (!isRecord(raw.settings)) return fail('This backup has no settings.');
+
+  const dailyEntries: DailyEntry[] = [];
+  for (const [index, row] of raw.dailyEntries.entries()) {
+    // 1-based: the message is read by a person deciding whether to trust the file.
+    if (!isRecord(row) || typeof row.date !== 'string' || row.date === '') {
+      return fail(`Daily entry ${index + 1} has no date, so this backup cannot be restored.`);
+    }
+    dailyEntries.push(dailyEntryFields(row));
+  }
+
+  const liftEntries: BackupLift[] = [];
+  for (const [index, row] of raw.liftEntries.entries()) {
+    if (!isRecord(row) || typeof row.date !== 'string' || row.date === '') {
+      return fail(`Lift ${index + 1} has no date, so this backup cannot be restored.`);
+    }
+    if (typeof row.exerciseName !== 'string' || row.exerciseName === '') {
+      return fail(`Lift ${index + 1} has no exercise name, so this backup cannot be restored.`);
+    }
+    liftEntries.push(liftFields(row));
+  }
+
+  return {
+    ok: true,
+    payload: {
+      format: BACKUP_FORMAT,
+      schemaVersion,
+      createdAt: stringOr(raw.createdAt, ''),
+      appVersion: stringOr(raw.appVersion, ''),
+      dailyEntries,
+      liftEntries,
+      settings: settingsFields(raw.settings),
+    },
+  };
+}
+
+/** Rebuilds an entry field by field, so a stored document can never introduce a key the
+ *  app does not have -- the parsed value goes straight into an INSERT. */
+function dailyEntryFields(row: Record<string, unknown>): DailyEntry {
+  return {
+    date: String(row.date),
+    weight: num(row.weight),
+    waistInches: num(row.waistInches),
+    calories: num(row.calories),
+    protein: num(row.protein),
+    water: num(row.water),
+    sleepHours: num(row.sleepHours),
+    sleepQuality: num(row.sleepQuality),
+    steps: num(row.steps),
+    energyRating: num(row.energyRating),
+    workoutType: nullableString(row.workoutType),
+    lifeHappened: bool(row.lifeHappened),
+    notes: nullableString(row.notes),
+  };
+}
+
+function liftFields(row: Record<string, unknown>): BackupLift {
+  return {
+    date: String(row.date),
+    dayType: stringOr(row.dayType, ''),
+    exerciseName: String(row.exerciseName),
+    weight: num(row.weight),
+    loadLabel: nullableString(row.loadLabel),
+    reps: nullableString(row.reps),
+    assisted: bool(row.assisted),
+  };
+}
+
+function settingsFields(row: Record<string, unknown>): Omit<Settings, 'id'> {
+  const days = Array.isArray(row.trainingDays)
+    ? row.trainingDays.map((d) => num(d)).filter((d): d is number => d != null)
+    : [];
+  return {
+    startWeight: num(row.startWeight),
+    goalWeight: num(row.goalWeight),
+    heightInches: num(row.heightInches),
+    age: num(row.age),
+    deficitTarget: num(row.deficitTarget),
+    // A week with no training days is not a schedule the app can lay out, so an empty or
+    // absent list falls back to the recommendation rather than to nothing.
+    trainingDays: days.length > 0 ? days : DEFAULT_TRAINING_DAYS,
+    healthSyncEnabled: bool(row.healthSyncEnabled),
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function fail(reason: string): ParseResult {
+  return { ok: false, reason };
+}
+
+/** Anything that is not a finite number becomes a missing measurement. JSON cannot carry
+ *  NaN or Infinity, so a build that tried arrives as null or as the string "NaN". */
+function num(value: unknown): number | null {
+  return typeof value === 'number' ? toFiniteOrNull(value) : null;
+}
+
+function numberOr(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function stringOr(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function nullableString(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
+/** SQLite stores booleans as 0/1, so a 1 from a hand-edited backup has to become `true`
+ *  rather than stay a number the app would then compare with ===. */
+function bool(value: unknown): boolean {
+  return value === true || value === 1;
+}

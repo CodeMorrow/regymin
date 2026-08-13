@@ -1,0 +1,312 @@
+import { DATABASE_VERSION } from '@/db/schema';
+import type { LiftEntry, Settings } from '@/db/schema';
+import {
+  BACKUP_FORMAT,
+  MAX_BACKUP_BYTES,
+  backupByteLength,
+  buildBackup,
+  encodeBackup,
+  exceedsBackupLimit,
+  parseBackup,
+  summarizeBackup,
+} from '@/lib/cloud-backup';
+
+import { makeEntry } from './fixtures';
+
+function makeSettings(over: Partial<Settings> = {}): Omit<Settings, 'id'> {
+  const { id: _id, ...rest } = {
+    id: 1 as const,
+    startWeight: 230,
+    goalWeight: 195,
+    heightInches: 74,
+    age: 37,
+    deficitTarget: 500,
+    trainingDays: [1, 3, 5],
+    healthSyncEnabled: true,
+    ...over,
+  };
+  return rest;
+}
+
+function makeLift(over: Partial<LiftEntry> = {}): LiftEntry {
+  return {
+    id: 42,
+    date: '2026-08-10',
+    dayType: 'Full Body',
+    exerciseName: 'Barbell Deadlift',
+    weight: 225,
+    loadLabel: null,
+    reps: '8,8,7',
+    assisted: false,
+    ...over,
+  };
+}
+
+function build(over: Partial<Parameters<typeof buildBackup>[0]> = {}) {
+  return buildBackup({
+    dailyEntries: [makeEntry('2026-08-10', { weight: 229.2 })],
+    liftEntries: [makeLift()],
+    settings: makeSettings(),
+    appVersion: '1.0.0',
+    createdAt: '2026-08-12T18:00:00.000Z',
+    ...over,
+  });
+}
+
+/** Whatever `parseBackup` accepts, unwrapped -- or a failed test naming the reason. */
+function parsed(raw: unknown) {
+  const result = parseBackup(raw);
+  if (!result.ok) throw new Error(`expected a valid backup, got: ${result.reason}`);
+  return result.payload;
+}
+
+function reasonFor(raw: unknown): string {
+  const result = parseBackup(raw);
+  if (result.ok) throw new Error('expected the backup to be rejected');
+  return result.reason;
+}
+
+describe('buildBackup', () => {
+  it('stamps the format and the schema version it was taken at', () => {
+    // Both are read back before anything is written to the database. The format describes
+    // this envelope; the schema version describes the columns inside it.
+    const payload = build();
+    expect(payload.format).toBe(BACKUP_FORMAT);
+    expect(payload.schemaVersion).toBe(DATABASE_VERSION);
+  });
+
+  it('records when it was taken and by which build', () => {
+    const payload = build();
+    expect(payload.createdAt).toBe('2026-08-12T18:00:00.000Z');
+    expect(payload.appVersion).toBe('1.0.0');
+  });
+
+  it('carries every daily entry', () => {
+    const payload = build({ dailyEntries: [makeEntry('2026-08-09'), makeEntry('2026-08-10')] });
+    expect(payload.dailyEntries.map((e) => e.date)).toEqual(['2026-08-09', '2026-08-10']);
+  });
+
+  it('drops the local lift id', () => {
+    // `id` is an AUTOINCREMENT rowid. It means nothing off this device, and restoring it
+    // would collide with rowids the restoring database has already handed out.
+    const payload = build();
+    expect(payload.liftEntries[0]).not.toHaveProperty('id');
+    expect(payload.liftEntries[0].exerciseName).toBe('Barbell Deadlift');
+  });
+
+  it('drops the settings singleton id', () => {
+    expect(build().settings).not.toHaveProperty('id');
+  });
+
+  it('keeps a null measurement null rather than dropping the key', () => {
+    // JSON.stringify omits undefined but keeps null. A dropped key and a null read the
+    // same on the way back only if the parser defaults it -- so keep it explicit here.
+    const payload = build({ dailyEntries: [makeEntry('2026-08-10')] });
+    expect(payload.dailyEntries[0].weight).toBeNull();
+    expect('weight' in payload.dailyEntries[0]).toBe(true);
+  });
+});
+
+describe('encodeBackup', () => {
+  it('round-trips through JSON unchanged', () => {
+    const payload = build();
+    expect(parsed(JSON.parse(encodeBackup(payload)))).toEqual(payload);
+  });
+
+  it('survives a note containing quotes and newlines', () => {
+    const notes = 'felt "strong"\nback a bit tight';
+    const payload = build({ dailyEntries: [makeEntry('2026-08-10', { notes })] });
+    expect(parsed(JSON.parse(encodeBackup(payload))).dailyEntries[0].notes).toBe(notes);
+  });
+});
+
+describe('backupByteLength', () => {
+  it('counts UTF-8 bytes, not characters', () => {
+    // The Firestore limit is on bytes. An emoji in a note is one character and four bytes,
+    // and counting characters would under-report right up to the point of a rejected write.
+    expect(backupByteLength('abc')).toBe(3);
+    expect(backupByteLength('💪')).toBe(4);
+  });
+
+  it('leaves headroom under the Firestore 1 MiB document limit', () => {
+    // The limit covers field names, the document path and internal overhead as well as the
+    // value, so the payload budget has to sit below it rather than at it.
+    expect(MAX_BACKUP_BYTES).toBeLessThan(1024 * 1024);
+  });
+
+  it('passes a realistic backup and fails an oversized one', () => {
+    expect(exceedsBackupLimit(encodeBackup(build()))).toBe(false);
+    expect(exceedsBackupLimit('x'.repeat(MAX_BACKUP_BYTES + 1))).toBe(true);
+  });
+
+  it('accepts a payload exactly at the limit', () => {
+    expect(exceedsBackupLimit('x'.repeat(MAX_BACKUP_BYTES))).toBe(false);
+  });
+});
+
+describe('parseBackup rejects what it cannot safely restore', () => {
+  it('refuses a value that is not an object', () => {
+    expect(reasonFor(null)).toMatch(/not a Regymin backup/i);
+    expect(reasonFor('{}')).toMatch(/not a Regymin backup/i);
+    expect(reasonFor([])).toMatch(/not a Regymin backup/i);
+  });
+
+  it('refuses an unknown envelope format', () => {
+    expect(reasonFor({ ...build(), format: 99 })).toMatch(/format/i);
+  });
+
+  it('refuses a backup written by a newer schema', () => {
+    // The newer build stored columns this one has no place to put. Restoring would drop
+    // them silently, which is worse than refusing -- so say to update the app instead.
+    const reason = reasonFor({ ...build(), schemaVersion: DATABASE_VERSION + 1 });
+    expect(reason).toMatch(/newer version/i);
+    expect(reason).toMatch(/update/i);
+  });
+
+  it('accepts a backup written by an older schema', () => {
+    // The older payload simply lacks the newer columns; the parser fills them in.
+    expect(parsed({ ...build(), schemaVersion: 1 }).schemaVersion).toBe(1);
+  });
+
+  it('refuses missing or non-array entry lists', () => {
+    expect(reasonFor({ ...build(), dailyEntries: undefined })).toMatch(/daily/i);
+    expect(reasonFor({ ...build(), liftEntries: 'none' })).toMatch(/lift/i);
+  });
+
+  it('refuses missing settings', () => {
+    expect(reasonFor({ ...build(), settings: null })).toMatch(/settings/i);
+  });
+
+  it('refuses a daily entry with no date, naming where it is', () => {
+    // Never dropped quietly: a restore that silently discards a row is the exact failure
+    // a backup exists to prevent.
+    const payload = build();
+    const broken = { ...payload, dailyEntries: [makeEntry('2026-08-09'), { weight: 200 }] };
+    expect(reasonFor(broken)).toMatch(/daily entry 2\b/i);
+  });
+
+  it('refuses a daily entry whose date is an empty string', () => {
+    // `date` is the primary key. An empty one is not a row with a missing field, it is a
+    // row that would collide with every other empty-dated row and overwrite them.
+    const payload = build();
+    expect(reasonFor({ ...payload, dailyEntries: [{ ...payload.dailyEntries[0], date: '' }] })).toMatch(
+      /daily entry 1\b/i
+    );
+  });
+
+  it('refuses a lift whose date is an empty string', () => {
+    const payload = build();
+    expect(reasonFor({ ...payload, liftEntries: [{ ...payload.liftEntries[0], date: '' }] })).toMatch(/lift 1\b/i);
+  });
+
+  it('refuses a lift with no exercise name', () => {
+    const payload = build();
+    const { exerciseName: _drop, ...noName } = payload.liftEntries[0];
+    expect(reasonFor({ ...payload, liftEntries: [noName] })).toMatch(/lift 1\b/i);
+  });
+});
+
+describe('parseBackup normalizes what it accepts', () => {
+  it('fills a column the older backup did not have', () => {
+    const payload = build();
+    const { sleepQuality: _a, lifeHappened: _b, ...older } = payload.dailyEntries[0];
+    const restored = parsed({ ...payload, schemaVersion: 5, dailyEntries: [older] });
+    expect(restored.dailyEntries[0].sleepQuality).toBeNull();
+    // An absent flag is a real "no", the same default the v7 migration gave every
+    // existing row -- not a null that would break the boolean type.
+    expect(restored.dailyEntries[0].lifeHappened).toBe(false);
+  });
+
+  it('turns a non-finite number back into a missing measurement', () => {
+    // JSON has no NaN or Infinity, so these arrive as null or as a string like "NaN"
+    // depending on what wrote them. Either way it is not a weight.
+    const payload = build();
+    const restored = parsed({
+      ...payload,
+      dailyEntries: [{ ...payload.dailyEntries[0], weight: 'NaN', steps: null }],
+    });
+    expect(restored.dailyEntries[0].weight).toBeNull();
+    expect(restored.dailyEntries[0].steps).toBeNull();
+  });
+
+  it('drops a NaN or Infinity that arrived as a real number', () => {
+    // Not reachable through JSON, but `parseBackup` is the last gate before an INSERT and
+    // is called on in-memory objects too. SQLite would take the value and every later
+    // average would come out NaN.
+    const payload = build();
+    const restored = parsed({
+      ...payload,
+      dailyEntries: [{ ...payload.dailyEntries[0], weight: NaN, calories: Infinity }],
+    });
+    expect(restored.dailyEntries[0].weight).toBeNull();
+    expect(restored.dailyEntries[0].calories).toBeNull();
+  });
+
+  it('keeps a real zero', () => {
+    const payload = build();
+    const restored = parsed({ ...payload, dailyEntries: [{ ...payload.dailyEntries[0], steps: 0 }] });
+    expect(restored.dailyEntries[0].steps).toBe(0);
+  });
+
+  it('restores band loads and the assisted flag', () => {
+    const payload = build({
+      liftEntries: [makeLift({ weight: null, loadLabel: 'Green', reps: '15,15', assisted: true })],
+    });
+    const lift = parsed(JSON.parse(encodeBackup(payload))).liftEntries[0];
+    expect(lift.weight).toBeNull();
+    expect(lift.loadLabel).toBe('Green');
+    expect(lift.assisted).toBe(true);
+  });
+
+  it('coerces a truthy non-boolean flag rather than storing it verbatim', () => {
+    // SQLite stores these as 0/1 and the app compares with ===. A 1 arriving from a
+    // hand-edited backup must become true, not stay a number.
+    const payload = build();
+    const restored = parsed({
+      ...payload,
+      liftEntries: [{ ...payload.liftEntries[0], assisted: 1 }],
+      dailyEntries: [{ ...payload.dailyEntries[0], lifeHappened: 1 }],
+    });
+    expect(restored.liftEntries[0].assisted).toBe(true);
+    expect(restored.dailyEntries[0].lifeHappened).toBe(true);
+  });
+
+  it('falls back to the default training days when they are missing or empty', () => {
+    const payload = build();
+    const restored = parsed({ ...payload, settings: { ...payload.settings, trainingDays: [] } });
+    expect(restored.settings.trainingDays).toEqual([1, 3, 5]);
+  });
+
+  it('keeps chosen training days', () => {
+    const payload = build({ settings: makeSettings({ trainingDays: [2, 4, 6] }) });
+    expect(parsed(payload).settings.trainingDays).toEqual([2, 4, 6]);
+  });
+
+  it('does not carry over anything the payload made up', () => {
+    // A restore writes straight into the database; the parser is the only thing standing
+    // between a stored document and an UPDATE, so it must produce exactly the app's shape.
+    const restored = parsed({ ...build(), somethingElse: 'ignored' });
+    expect(restored).not.toHaveProperty('somethingElse');
+  });
+});
+
+describe('summarizeBackup', () => {
+  it('counts what is in the backup and the span it covers', () => {
+    const payload = build({
+      dailyEntries: [makeEntry('2026-08-10'), makeEntry('2026-06-01'), makeEntry('2026-07-04')],
+      liftEntries: [makeLift(), makeLift({ exerciseName: 'Pull-ups' })],
+    });
+    expect(summarizeBackup(payload)).toEqual({
+      days: 3,
+      lifts: 2,
+      firstDate: '2026-06-01',
+      lastDate: '2026-08-10',
+      createdAt: '2026-08-12T18:00:00.000Z',
+    });
+  });
+
+  it('reports no span for an empty backup rather than an invented one', () => {
+    const summary = summarizeBackup(build({ dailyEntries: [], liftEntries: [] }));
+    expect(summary).toMatchObject({ days: 0, lifts: 0, firstDate: null, lastDate: null });
+  });
+});

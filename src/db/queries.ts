@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
+import type { BackupPayload } from '@/lib/cloud-backup';
 import {
   DEFAULT_DEFICIT_CALORIES,
   DEFAULT_TRAINING_DAYS,
@@ -322,6 +323,39 @@ export async function upsertLiftEntry(
 
 export async function deleteLiftEntry(db: SQLiteDatabase, date: string, exerciseName: string): Promise<void> {
   await db.runAsync('DELETE FROM lift_entries WHERE date = ? AND exercise_name = ?', [date, exerciseName]);
+}
+
+/**
+ * Overwrites everything on this device with the contents of a backup.
+ *
+ * Replace, not merge: "restore" has to mean the device ends up matching the backup, or
+ * there is no way to get back to a state you recognize. Rows that exist here and not in
+ * the backup are therefore deleted -- which is exactly why every caller confirms first.
+ *
+ * The whole thing is one transaction. The dangerous window is after the DELETEs and
+ * before the last INSERT: a failure there without a transaction would leave you holding
+ * neither your own data nor the backup's.
+ *
+ * Safe to call `withTransactionAsync` directly, like resetAllData -- its call site goes
+ * through `serializeWrite`, so this is not already running as a queued task.
+ */
+export async function replaceAllData(db: SQLiteDatabase, payload: BackupPayload): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    await db.execAsync(`
+      DELETE FROM daily_entries;
+      DELETE FROM lift_entries;
+    `);
+    // Row at a time rather than one batched statement: a year of entries would exceed
+    // SQLite's bound-parameter limit, and the loop reuses the same validated SQL the
+    // screens write through.
+    for (const entry of payload.dailyEntries) {
+      await upsertDailyEntry(db, entry);
+    }
+    for (const lift of payload.liftEntries) {
+      await upsertLiftEntry(db, lift);
+    }
+    await updateSettings(db, payload.settings);
+  });
 }
 
 export async function resetAllData(db: SQLiteDatabase): Promise<void> {
