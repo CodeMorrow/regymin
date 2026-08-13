@@ -21,6 +21,7 @@ import {
   metricPlaceholder,
   type Metric,
   PROGRAMS,
+  SELECTABLE_PROGRAMS,
   type ProgramName,
 } from '@/constants/exercises';
 import {
@@ -173,7 +174,16 @@ export default function LiftingScreen() {
           {/* Date first: the floating settings button overlays the top-right corner, and
               the program names are long enough that the third chip lands underneath it. */}
           <DateStepper date={date} onChange={setDate} disabled={isSaving} />
-          <SegmentedControl options={PROGRAMS} value={dayType} onChange={setDayType} disabled={isSaving} />
+          {/* Every program, including the extras -- they are pickable any day but never
+              scheduled, so they appear here and never in programForDate. `wrap` because five
+              chips do not fit one row on a phone. */}
+          <SegmentedControl
+            options={SELECTABLE_PROGRAMS}
+            value={dayType}
+            onChange={setDayType}
+            wrap
+            disabled={isSaving}
+          />
         </ThemedView>
       }
       footer={

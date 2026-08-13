@@ -1,6 +1,6 @@
 import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek, subDays } from 'date-fns';
 
-import { PROGRAMS, RETIRED_PROGRAMS, type ProgramName } from '@/constants/exercises';
+import { EXTRA_PROGRAMS, PROGRAMS, RETIRED_PROGRAMS, type ScheduledProgram } from '@/constants/exercises';
 import type { DailyEntry } from '@/db/schema';
 
 export function toDateKey(date: Date): string {
@@ -258,7 +258,7 @@ export function parseTrainingDays(stored: string | null): number[] {
  * Programs are dealt out across the chosen days in week order and cycle once they run out,
  * so training five days a week runs Full Body / Posterior / Push/Pull / Full Body / Posterior.
  */
-export function programForDate(date: string, trainingDays: readonly number[]): ProgramName | null {
+export function programForDate(date: string, trainingDays: readonly number[]): ScheduledProgram | null {
   const ordered = orderTrainingDays(trainingDays);
   const index = ordered.indexOf(parseISO(date).getDay());
   if (index === -1) return null;
@@ -274,15 +274,27 @@ export function workoutTypeForDate(date: string, trainingDays: readonly number[]
   return parseISO(date).getDay() === 0 ? GOLF_LABEL : REST_LABEL;
 }
 
-/** True for anything that counts as a training session, including the retired upper/lower
- *  names, so past weeks keep the completion they were logged with. */
+/**
+ * True for anything that counts as a training session.
+ *
+ * Includes the retired upper/lower names, so past weeks keep the completion they were
+ * logged with. Deliberately excludes the extra programs: ten minutes of mobility is not one
+ * of your three training days, and counting it would let a Tuesday stretch read as 4 of 3
+ * and make the Training non-negotiable stop meaning anything.
+ */
 export function isTrainingProgram(label: string | null): boolean {
   if (label == null) return false;
   return (PROGRAMS as readonly string[]).includes(label) || (RETIRED_PROGRAMS as readonly string[]).includes(label);
 }
 
-/** Every label the Log screen offers, current programs first. */
-export const WORKOUT_TYPE_OPTIONS: readonly string[] = [...PROGRAMS, REST_LABEL, GOLF_LABEL];
+/** Every label the Log screen offers. Extras sit after the scheduled programs and before
+ *  the rest days -- pickable any day, never assigned to one. */
+export const WORKOUT_TYPE_OPTIONS: readonly string[] = [
+  ...PROGRAMS,
+  ...EXTRA_PROGRAMS,
+  REST_LABEL,
+  GOLF_LABEL,
+];
 
 /** The 1-5 subjective energy/mood scale, as display strings (the Log screen renders them
  *  as a segmented control rather than a free-text field, so the domain stays 1-5). */

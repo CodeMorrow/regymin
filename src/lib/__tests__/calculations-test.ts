@@ -160,8 +160,16 @@ describe('workout cycle', () => {
     expect(workoutTypeForDate('2026-08-05', [1, 3, 5])).toBe('Posterior'); // Wednesday
   });
 
-  it('offers every program plus the rest labels', () => {
-    expect(WORKOUT_TYPE_OPTIONS).toEqual(['Full Body', 'Posterior', 'Push/Pull', 'Rest/Walk', 'Golf/Rest']);
+  it('offers every program, extras included, plus the rest labels', () => {
+    expect(WORKOUT_TYPE_OPTIONS).toEqual([
+      'Full Body',
+      'Posterior',
+      'Push/Pull',
+      'Mobility',
+      'Core',
+      'Rest/Walk',
+      'Golf/Rest',
+    ]);
   });
 
   it('has no duplicate labels', () => {

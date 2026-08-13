@@ -40,6 +40,29 @@ Two things worth knowing when something looks wrong:
   `expo-constants` *before* the module is required. Requiring it there resolves fine and
   then throws from a property getter, which escapes a try/catch and crashes the render.
 
+## Mobility and Core
+
+Two extra programs, selectable on any day and **never scheduled for you**. They exist
+because "I want to stretch today" and "I want to do abs today" had no answer — mobility was
+one exercise buried at the end of Push/Pull, and core work was scattered across programs.
+
+Both are built from movements the workout catalog already names: the mobility session from
+its Flexibility/Mobility bank, the core session from the planks, holds and rotations its
+variations use. Nothing invented.
+
+Two rules keep them honest, and both would be quietly wrong by default:
+
+- **They are not in `PROGRAMS`.** That list does double duty — what you can select, and what
+  gets dealt across your training days. Adding them to it would start landing a stretching
+  session on a Thursday as though it were a lifting day. `SELECTABLE_PROGRAMS` is the union;
+  only `PROGRAMS` cycles.
+- **They are not training sessions.** `isTrainingProgram` excludes them, so a Tuesday
+  mobility session cannot make the week read 4 of 3 and quietly hollow out the Training
+  non-negotiable.
+
+Mobility is entirely equipment-free apart from the band dislocates, which is the point — it
+is the session you can do anywhere, including the day you have nothing with you.
+
 ## Exercise detail screen
 
 Tap any exercise on the Lifting screen for how to perform it, what commonly goes wrong, and

@@ -6,7 +6,25 @@
  * between sets; the detail screen carries the explanation.
  */
 export const PROGRAMS = ['Full Body', 'Posterior', 'Push/Pull'] as const;
-export type ProgramName = (typeof PROGRAMS)[number];
+
+/**
+ * Sessions you can always pick, but which are never scheduled for you.
+ *
+ * Kept apart from PROGRAMS because that list does double duty: it is both what you can
+ * select and what gets dealt across your training days. Adding these to it would start
+ * landing a stretching session on a Thursday as though it were a lifting day.
+ *
+ * They also do not count toward "N of N sessions" -- see isTrainingProgram. Ten minutes of
+ * mobility is not one of your three training days, and counting it would make the Training
+ * non-negotiable stop meaning anything.
+ */
+export const EXTRA_PROGRAMS = ['Mobility', 'Core'] as const;
+
+/** Everything the Lifting screen offers, in the order it offers them. */
+export const SELECTABLE_PROGRAMS = [...PROGRAMS, ...EXTRA_PROGRAMS] as const;
+
+export type ScheduledProgram = (typeof PROGRAMS)[number];
+export type ProgramName = (typeof SELECTABLE_PROGRAMS)[number];
 
 /**
  * Program names written by earlier versions of the app.
@@ -197,6 +215,120 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     how: 'Ten minutes moving through 90/90 hip switches, a couch stretch each side, deep squat holds and the world’s greatest stretch. Move slowly and breathe out into each position.',
     watch: 'Rotate through the positions rather than repeating your three favourites. Different tight spots need different work, and the ones you avoid are usually the ones that need it.',
   },
+
+  '90/90 Hip Switches': {
+    name: '90/90 Hip Switches',
+    fullName: '90/90 Hip Switches',
+    metric: 'reps',
+    load: 'none',
+    how: 'Sit with one leg bent in front at 90 degrees and the other out to the side at 90. Keeping your chest tall, rotate both knees over to the other side and settle into the new position.',
+    watch: 'Move from the hips rather than levering yourself round with your hands. If your back rounds to get there, sit up on a cushion and take a smaller range.',
+  },
+  'Couch Stretch': {
+    name: 'Couch Stretch',
+    fullName: 'Couch Stretch (Hip Flexor)',
+    metric: 'time',
+    load: 'none',
+    how: 'Kneel with your back foot up against a wall or couch and the other foot planted in front. Squeeze the glute on the kneeling side and bring your torso upright until you feel the front of the hip open.',
+    watch: 'The glute squeeze is what makes this work. Without it your lower back arches and takes the stretch instead of your hip flexor.',
+  },
+  "World's Greatest Stretch": {
+    name: "World's Greatest Stretch",
+    fullName: "World's Greatest Stretch",
+    metric: 'reps',
+    load: 'none',
+    how: 'From a lunge, put the inside hand on the floor and drive the opposite elbow towards it. Then rotate that arm up towards the ceiling, following it with your eyes, and return.',
+    watch: 'Keep the back leg straight and the back knee off the floor. Letting it drop turns a full-body flow into a hip stretch you already did.',
+  },
+  'Thoracic Rotations': {
+    name: 'Thoracic Rotations',
+    fullName: 'Thoracic Spine Rotations',
+    metric: 'reps',
+    load: 'none',
+    how: 'On all fours, put one hand behind your head. Rotate that elbow down under your body, then open it up towards the ceiling as far as it will go.',
+    watch: 'Rotate through your upper back, not your lower one. Your hips should stay square to the floor throughout.',
+  },
+  'Deep Squat Hold': {
+    name: 'Deep Squat Hold',
+    fullName: 'Deep Squat Hold',
+    metric: 'time',
+    load: 'none',
+    how: 'Sit into the bottom of a squat, feet flat, and stay there. Use your elbows against the inside of your knees to open your hips, and breathe.',
+    watch: 'Heels down. If they lift, hold a light dumbbell out in front as a counterweight rather than letting your weight roll forward.',
+  },
+  'Shoulder Dislocates': {
+    name: 'Shoulder Dislocates',
+    fullName: 'Band Shoulder Dislocates',
+    metric: 'reps',
+    load: 'band',
+    how: 'Hold a band wide with straight arms in front of you. Raise it overhead and behind you as far as comfortable, then reverse the path slowly.',
+    watch: 'Go wider than feels necessary. A narrow grip forces the end range through your shoulder rather than around it -- this is the one to be conservative with.',
+  },
+  'Ankle Rocks': {
+    name: 'Ankle Rocks',
+    fullName: 'Ankle Dorsiflexion Rocks',
+    metric: 'reps',
+    load: 'none',
+    how: 'In a half-kneeling position with your front foot a few inches from a wall, drive your knee forward over your toes towards the wall, then back.',
+    watch: 'Keep the heel down. Once it lifts you are stretching your calf by cheating rather than opening the ankle.',
+  },
+  'Cat-Cow': {
+    name: 'Cat-Cow',
+    fullName: 'Cat-Cow',
+    metric: 'reps',
+    load: 'none',
+    how: 'On all fours, alternate between arching your back and rounding it, moving one vertebra at a time and letting your head follow.',
+    watch: 'Slower than feels natural, and to both ends of the range. Rushing it makes it a warm-up gesture rather than actual spinal movement.',
+  },
+  'Standing Hamstring Stretch': {
+    name: 'Standing Hamstring Stretch',
+    fullName: 'Standing Hamstring Stretch with Reach',
+    metric: 'time',
+    load: 'none',
+    how: 'One heel forward with the leg straight, hinge at the hips and reach towards that foot, keeping your back long rather than curled.',
+    watch: 'Hinge rather than curl. Rounding your back to reach further stretches your spine and leaves the hamstring alone.',
+  },
+
+  'Side Plank': {
+    name: 'Side Plank',
+    fullName: 'Side Plank',
+    metric: 'time',
+    load: 'none',
+    how: 'On one forearm with your body in a straight line, feet stacked or staggered. Push the floor away and lift your hips until there is a clean line from ankle to ear.',
+    watch: 'Do not let the top hip roll backwards. Point your chest and hips squarely at the wall in front of you for the whole hold.',
+  },
+  'Hollow Body Hold': {
+    name: 'Hollow Body Hold',
+    fullName: 'Hollow Body Hold',
+    metric: 'time',
+    load: 'none',
+    how: 'On your back, press your lower back flat into the floor, then lift your shoulders and legs until only your mid-back is in contact.',
+    watch: 'The lower back must stay flat. The moment a gap opens under it, bring your legs higher — that is the version you can actually hold.',
+  },
+  'Band Pallof Press': {
+    name: 'Band Pallof Press',
+    fullName: 'Band Pallof Press (Anti-Rotation)',
+    metric: 'reps',
+    load: 'band',
+    how: 'Anchor a band at chest height, stand side-on and hold it at your sternum. Press it straight out and back in while refusing to let it twist you.',
+    watch: 'This is the opposite of the standing rotation — the work is in not turning. If your torso moves at all, step closer to the anchor.',
+  },
+  'Med Ball Woodchop': {
+    name: 'Med Ball Woodchop',
+    fullName: 'Medicine Ball Woodchop',
+    metric: 'reps',
+    load: 'lb',
+    how: 'Hold the ball high on one side and bring it down diagonally past the opposite hip, pivoting your back foot as you go, then reverse.',
+    watch: 'Drive it with your hips and trunk, not your arms. If only your arms move you are swinging a weight rather than training rotation.',
+  },
+  'Dead Bug': {
+    name: 'Dead Bug',
+    fullName: 'Dead Bug',
+    metric: 'reps',
+    load: 'none',
+    how: 'On your back, arms up and knees over hips. Lower one arm and the opposite leg towards the floor, keeping your back flat, then return and swap.',
+    watch: 'Move slowly enough that your lower back never lifts. The range you can hold flat is the range that counts.',
+  },
 };
 
 /** How an exercise appears in a program: the movement, plus the volume prescribed for it. */
@@ -239,6 +371,27 @@ export const EXERCISES_BY_PROGRAM: Record<ProgramName, ProgramEntry[]> = {
     { name: 'DB Chest Fly', targetSets: 3, targetReps: '10-12' },
     { name: 'Med Ball Rotational Slam', targetSets: 3, targetReps: '10/side' },
     { name: 'Hip Mobility Flow', targetSets: 1, targetReps: '10 min' },
+  ],
+
+  // Extras: always selectable, never scheduled. Built from the catalog's own mobility bank
+  // and the core movements its variations already name -- nothing invented.
+  Mobility: [
+    { name: '90/90 Hip Switches', targetSets: 2, targetReps: '8/side' },
+    { name: 'Couch Stretch', targetSets: 2, targetReps: '45s/side' },
+    { name: "World's Greatest Stretch", targetSets: 2, targetReps: '5/side' },
+    { name: 'Thoracic Rotations', targetSets: 2, targetReps: '8/side' },
+    { name: 'Deep Squat Hold', targetSets: 3, targetReps: '30-60s' },
+    { name: 'Ankle Rocks', targetSets: 2, targetReps: '10/side' },
+    { name: 'Cat-Cow', targetSets: 2, targetReps: '10' },
+    { name: 'Standing Hamstring Stretch', targetSets: 2, targetReps: '30s/side' },
+  ],
+  Core: [
+    { name: 'Dead Bug', targetSets: 3, targetReps: '8/side' },
+    { name: 'Plank', targetSets: 3, targetReps: '30-45s' },
+    { name: 'Side Plank', targetSets: 3, targetReps: '30s/side' },
+    { name: 'Hollow Body Hold', targetSets: 3, targetReps: '20-30s' },
+    { name: 'Band Pallof Press', targetSets: 3, targetReps: '10/side' },
+    { name: 'Med Ball Woodchop', targetSets: 3, targetReps: '10/side' },
   ],
 };
 
