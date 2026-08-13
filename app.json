@@ -11,6 +11,7 @@
       "icon": "./assets/AppIcon.icon",
       "bundleIdentifier": "com.jmorrow3906.regymin",
       "supportsTablet": false,
+      "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -48,7 +49,9 @@
           "background": false
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-secure-store",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": true,
@@ -58,6 +61,10 @@
       "router": {},
       "eas": {
         "projectId": "c438faaa-9ad5-45d1-aba5-85dd68fcea80"
+      },
+      "firebase": {
+        "apiKey": "",
+        "projectId": ""
       }
     },
     "owner": "jmorrow3906"

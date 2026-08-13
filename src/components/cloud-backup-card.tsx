@@ -1,0 +1,220 @@
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { Alert, StyleSheet } from 'react-native';
+
+import { Button } from '@/components/button';
+import { Card } from '@/components/card';
+import { ThemedText } from '@/components/themed-text';
+import { Spacing } from '@/constants/theme';
+import { isAppleSignInAvailable, lastBackupAt, signOut as signOutOfCloud, signedInUid } from '@/lib/cloud-auth';
+import type { BackupSummary } from '@/lib/cloud-backup';
+import { backupNow, isCloudConfigured, loadRemoteBackup, restoreBackup, signInToCloud } from '@/lib/cloud-sync';
+import { CloudError } from '@/lib/firebase-rest';
+
+/**
+ * Off-device backup, as a card you operate rather than a thing that happens to you.
+ *
+ * Every action here is a button press. There is no background upload and no automatic
+ * restore, because both would need a merge strategy, and a wrong merge on a dataset with
+ * one copy is unrecoverable. What this buys is the thing the file export cannot: your data
+ * comes back on a new phone by signing in, not by having remembered to save a file.
+ */
+export function CloudBackupCard({ onRestored }: { onRestored: () => void }) {
+  const db = useSQLiteContext();
+  const [uid, setUid] = useState<string | null>(null);
+  const [lastBackup, setLastBackup] = useState<string | null>(null);
+  const [busy, setBusy] = useState<null | 'signin' | 'backup' | 'restore'>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [appleAvailable, setAppleAvailable] = useState<boolean | null>(null);
+  const configured = isCloudConfigured();
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      (async () => {
+        const [id, when, available] = await Promise.all([
+          signedInUid(),
+          lastBackupAt(),
+          isAppleSignInAvailable(),
+        ]);
+        if (cancelled) return;
+        setUid(id);
+        setLastBackup(when);
+        setAppleAvailable(available);
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [])
+  );
+
+  /** One place that turns a thrown error into something worth reading. CloudError already
+   *  carries a message written for a person; anything else is a bug and gets a generic
+   *  line plus a console entry. */
+  const runCloud = async (kind: 'signin' | 'backup' | 'restore', task: () => Promise<void>) => {
+    setBusy(kind);
+    setNote(null);
+    try {
+      await task();
+    } catch (error) {
+      if (error instanceof CloudError) {
+        setNote(error.message);
+      } else if (isCancelledSignIn(error)) {
+        // Dismissing the Apple sheet is a decision, not a failure. Saying nothing is right.
+      } else {
+        console.error('Cloud backup failed:', error);
+        setNote('Something went wrong. Nothing on this device was changed.');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleSignIn = () =>
+    runCloud('signin', async () => {
+      setUid(await signInToCloud());
+      setNote('Signed in. Back up whenever you like.');
+    });
+
+  const handleBackup = () =>
+    runCloud('backup', async () => {
+      const summary = await backupNow(db);
+      setUid(await signedInUid());
+      setLastBackup(summary.createdAt);
+      setNote(`Backed up ${summary.days} ${summary.days === 1 ? 'day' : 'days'} and ${summary.lifts} lifts.`);
+    });
+
+  const handleRestore = () =>
+    runCloud('restore', async () => {
+      const remote = await loadRemoteBackup();
+      setUid(await signedInUid());
+      if (!remote) {
+        setNote('There is no cloud backup for this account yet.');
+        return;
+      }
+      // Confirmed against what is actually in the backup, not against a promise about it:
+      // the fetch and the validation have both already happened by this point.
+      Alert.alert('Restore from cloud?', describeRestore(remote.summary), [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Replace my data',
+          style: 'destructive',
+          onPress: () =>
+            runCloud('restore', async () => {
+              await restoreBackup(db, remote.payload);
+              setNote(`Restored ${remote.summary.days} days and ${remote.summary.lifts} lifts.`);
+              onRestored();
+            }),
+        },
+      ]);
+    });
+
+  const handleSignOut = () =>
+    runCloud('signin', async () => {
+      await signOutOfCloud();
+      setUid(null);
+      setLastBackup(null);
+      setNote('Signed out. Your data on this phone is untouched.');
+    });
+
+  if (!configured) {
+    return (
+      <Card style={styles.card}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          CLOUD BACKUP
+        </ThemedText>
+        <ThemedText type="small" themeColor="textMuted">
+          This build has no Firebase project configured, so cloud backup is unavailable. The
+          database export above still works.
+        </ThemedText>
+      </Card>
+    );
+  }
+
+  const isBusy = busy != null;
+
+  return (
+    <Card style={styles.card}>
+      <ThemedText type="sectionTitle" themeColor="textSecondary">
+        CLOUD BACKUP
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        A copy of everything, kept under your Apple ID. This is the one that survives a lost
+        phone — sign in on the new one and restore.
+      </ThemedText>
+
+      {appleAvailable === false ? (
+        <ThemedText type="small" themeColor="textMuted">
+          Sign in with Apple is not available here. Cloud backup needs a real build on an iOS
+          device — it does not work in Expo Go.
+        </ThemedText>
+      ) : uid == null ? (
+        <>
+          <Button
+            label={busy === 'signin' ? 'Signing in…' : 'Sign in with Apple'}
+            onPress={handleSignIn}
+            disabled={isBusy || appleAvailable == null}
+          />
+          <ThemedText type="small" themeColor="textMuted">
+            Nothing is uploaded until you press Back up. Signing in only creates the account the
+            backup belongs to.
+          </ThemedText>
+        </>
+      ) : (
+        <>
+          <ThemedText type="small" themeColor="textSecondary">
+            {lastBackup ? `Last backed up ${formatWhen(lastBackup)}.` : 'Signed in. Nothing backed up yet.'}
+          </ThemedText>
+          <Button
+            label={busy === 'backup' ? 'Backing up…' : 'Back up now'}
+            onPress={handleBackup}
+            disabled={isBusy}
+          />
+          <Button
+            label={busy === 'restore' ? 'Restoring…' : 'Restore from cloud'}
+            variant="secondary"
+            onPress={handleRestore}
+            disabled={isBusy}
+          />
+          <ThemedText type="small" themeColor="textMuted">
+            Restoring replaces everything on this phone with the backup. It is not a merge, and
+            it cannot be undone.
+          </ThemedText>
+          <Button label="Sign out" variant="secondary" onPress={handleSignOut} disabled={isBusy} />
+        </>
+      )}
+
+      {note ? (
+        <ThemedText type="small" themeColor="accent">
+          {note}
+        </ThemedText>
+      ) : null}
+    </Card>
+  );
+}
+
+/** Spells out both halves of the trade: what arrives, and what it lands on top of. */
+function describeRestore(summary: BackupSummary): string {
+  const span =
+    summary.firstDate && summary.lastDate ? ` covering ${summary.firstDate} to ${summary.lastDate}` : '';
+  return (
+    `The backup holds ${summary.days} days and ${summary.lifts} lifts${span}, taken ${formatWhen(summary.createdAt)}.\n\n` +
+    'Everything currently on this phone will be replaced. This cannot be undone.'
+  );
+}
+
+function formatWhen(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'at an unknown time';
+  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/** Apple throws with this code when the sheet is dismissed. It is not an error state. */
+function isCancelledSignIn(error: unknown): boolean {
+  return (error as { code?: string })?.code === 'ERR_REQUEST_CANCELED';
+}
+
+const styles = StyleSheet.create({
+  card: { gap: Spacing.two },
+});

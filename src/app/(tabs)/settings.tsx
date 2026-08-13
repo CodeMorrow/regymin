@@ -5,6 +5,7 @@ import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { CloudBackupCard } from '@/components/cloud-backup-card';
 import { Field } from '@/components/field';
 import { Screen } from '@/components/screen';
 import { WeekdayPicker } from '@/components/weekday-picker';
@@ -88,37 +89,46 @@ export default function SettingsScreen() {
   // Starts true: the first useFocusEffect fire below always kicks off a load immediately.
   const [isLoading, setIsLoading] = useState(true);
 
+  /** Extracted from the focus effect so a cloud restore can call it directly: a restore
+   *  rewrites the settings row while this screen is already focused, so waiting for the
+   *  next focus would leave the fields showing what was replaced. */
+  const load = useCallback(
+    async (signal: { cancelled: boolean }) => {
+      const cancelled = () => signal.cancelled;
+      setIsLoading(true);
+      try {
+        const [s, all, first] = await Promise.all([getSettings(db), listDailyEntries(db), getFirstEntryDate(db)]);
+        if (cancelled()) return;
+        setEntries(all);
+        setFirstEntryDate(first);
+        setValues({
+          startWeight: s.startWeight?.toString() ?? '',
+          goalWeight: s.goalWeight?.toString() ?? '',
+          heightInches: s.heightInches?.toString() ?? '',
+          age: s.age?.toString() ?? '',
+          deficitTarget: s.deficitTarget?.toString() ?? '',
+        });
+        setSettings(s);
+        setHealthSyncEnabled(s.healthSyncEnabled);
+        setTrainingDays(s.trainingDays);
+        setSaved(false);
+      } catch (error) {
+        console.error('Failed to load settings:', error);
+      } finally {
+        if (!cancelled()) setIsLoading(false);
+      }
+    },
+    [db]
+  );
+
   useFocusEffect(
     useCallback(() => {
-      let cancelled = false;
-      (async () => {
-        setIsLoading(true);
-        try {
-          const [s, all, first] = await Promise.all([getSettings(db), listDailyEntries(db), getFirstEntryDate(db)]);
-          if (cancelled) return;
-          setEntries(all);
-          setFirstEntryDate(first);
-          setValues({
-            startWeight: s.startWeight?.toString() ?? '',
-            goalWeight: s.goalWeight?.toString() ?? '',
-            heightInches: s.heightInches?.toString() ?? '',
-            age: s.age?.toString() ?? '',
-            deficitTarget: s.deficitTarget?.toString() ?? '',
-          });
-          setSettings(s);
-          setHealthSyncEnabled(s.healthSyncEnabled);
-          setTrainingDays(s.trainingDays);
-          setSaved(false);
-        } catch (error) {
-          console.error('Failed to load settings:', error);
-        } finally {
-          if (!cancelled) setIsLoading(false);
-        }
-      })();
+      const signal = { cancelled: false };
+      load(signal);
       return () => {
-        cancelled = true;
+        signal.cancelled = true;
       };
-    }, [db])
+    }, [load])
   );
 
   const handleSave = () => {
@@ -406,6 +416,8 @@ export default function SettingsScreen() {
           </ThemedText>
         ) : null}
       </Card>
+
+      <CloudBackupCard onRestored={() => load({ cancelled: false })} />
 
       <Pressable
         onPress={handleReset}
