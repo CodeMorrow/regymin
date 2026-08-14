@@ -99,19 +99,24 @@ export function FinisherWheel({ wedges, onLand, disabled }: FinisherWheelProps) 
               ))}
               {wedges.map((circuit, index) => {
                 const mid = index * wedgeAngle + wedgeAngle / 2;
+                // Labels on the left half would otherwise render upside down. Rotating
+                // them a further 180 and anchoring from the other end puts the text at the
+                // same place on the wheel, reading left to right. The x flips with it, so
+                // that the extra half turn lands the anchor back where it started.
+                const flipped = mid > 90 && mid < 270;
                 return (
                   <SvgText
                     key={circuit.name}
-                    // Placed along the radius and rotated to match, so a long name has the
-                    // whole spoke to use rather than the narrow width of the wedge.
-                    x={CENTER + RADIUS * 0.94}
+                    // Placed along the radius rather than across the wedge, so a long name
+                    // has the whole spoke to use instead of the narrow arc.
+                    x={CENTER + RADIUS * 0.94 * (flipped ? -1 : 1)}
                     y={CENTER}
                     fill={theme.text}
                     fontSize={12}
                     fontWeight="600"
-                    textAnchor="end"
+                    textAnchor={flipped ? 'start' : 'end'}
                     alignmentBaseline="middle"
-                    rotation={mid}
+                    rotation={flipped ? mid + 180 : mid}
                     origin={`${CENTER}, ${CENTER}`}>
                     {circuit.name}
                   </SvgText>
