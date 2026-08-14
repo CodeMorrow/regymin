@@ -3,10 +3,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import {
+  getDailyEntry,
   getSettings,
   listAllLiftEntries,
   listDailyEntries,
   replaceAllData,
+  setFinisher,
   upsertDailyEntry,
   upsertLiftEntry,
   updateSettings,
@@ -155,5 +157,34 @@ describe('replaceAllData', () => {
     );
     await replaceAllData(db, payload({ dailyEntries: many, liftEntries: [] }));
     expect(await listDailyEntries(db)).toHaveLength(400);
+  });
+});
+
+describe('setFinisher', () => {
+  it('records the circuit on a day that already exists, touching nothing else', async () => {
+    const db = await freshDb();
+    await upsertDailyEntry(db, makeEntry('2026-08-10', { weight: 229.2, calories: 2380 }));
+    await setFinisher(db, '2026-08-10', 'Afterburner');
+    // The wheel lands from the Lifting screen, which owns none of these. Writing a whole
+    // daily entry from there would null out everything the Log screen had saved.
+    expect(await getDailyEntry(db, '2026-08-10')).toMatchObject({
+      finisher: 'Afterburner',
+      weight: 229.2,
+      calories: 2380,
+    });
+  });
+
+  it('creates the day when nothing has been logged yet', async () => {
+    // Spinning before filling in the Log screen is an ordinary order to do things in.
+    const db = await freshDb();
+    await setFinisher(db, '2026-08-11', 'Ember');
+    expect((await getDailyEntry(db, '2026-08-11'))!.finisher).toBe('Ember');
+  });
+
+  it('replaces a previous spin rather than accumulating', async () => {
+    const db = await freshDb();
+    await setFinisher(db, '2026-08-10', 'Ember');
+    await setFinisher(db, '2026-08-10', 'Overflow');
+    expect((await getDailyEntry(db, '2026-08-10'))!.finisher).toBe('Overflow');
   });
 });

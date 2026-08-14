@@ -29,12 +29,16 @@ import {
   getPreviousLiftEntry,
   listLiftEntriesForDate,
   serializeWrite,
+  setFinisher,
   upsertLiftEntry,
 } from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
 import { describeLiftSession } from '@/lib/lift-format';
+import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
+import { FinisherWheel } from '@/components/finisher-wheel';
+import { sessionProgress } from '@/lib/session';
 import { DEFAULT_TRAINING_DAYS, parseNumberInput, programForDate, toDateKey } from '@/lib/calculations';
 
 type ExerciseInputs = Record<string, { weight: string; reps: string; assisted: boolean }>;
@@ -69,6 +73,9 @@ export default function LiftingScreen() {
   // still keyed by the *previous* day's exercise names, and inputs[ex.name] is undefined
   // for the new day's exercises.
   const [isLoading, setIsLoading] = useState(false);
+  /** The wheel is revealed on demand rather than always shown: a finisher is optional, and
+   *  a wheel sitting at the bottom of every session reads as something you owe. */
+  const [wheel, setWheel] = useState<Finisher[] | null>(null);
 
   // Deliberately useEffect on date/dayType, NOT useFocusEffect: reloading the inputs every
   // time the screen regains focus would discard weights typed but not yet saved when you
@@ -128,6 +135,29 @@ export default function LiftingScreen() {
       };
     }, [db, date, dayType])
   );
+
+  // Derived from what is on screen, so the action updates as you type rather than only
+  // after a save. There is no stored "complete" flag to disagree with the sets.
+  const progress = sessionProgress(
+    dayType,
+    Object.entries(inputs).map(([exerciseName, v]) => ({ exerciseName, reps: v.reps }))
+  );
+
+  const openWheel = () => {
+    // Drawn once when the wheel opens rather than per spin, so pressing Spin again does
+    // not quietly reshuffle the board you were looking at.
+    setWheel(drawWheel(finishersFor(dayType)));
+  };
+
+  const handleLanded = (circuit: Finisher) => {
+    // Written the moment it lands, not on a confirm: closing the app between the two would
+    // otherwise lose the result of a spin you already saw.
+    serializeWrite(() => setFinisher(db, date, circuit.name)).catch((error) =>
+      console.error('Failed to record finisher:', error)
+    );
+    setWheel(null);
+    router.push({ pathname: '/finisher', params: { name: circuit.name } });
+  };
 
   const handleSave = () => {
     run(
@@ -279,6 +309,34 @@ export default function LiftingScreen() {
         </Card>
         );
       })}
+
+      <Card style={styles.finishCard}>
+        {wheel ? (
+          <>
+            <ThemedText type="sectionTitle" themeColor="textSecondary">
+              FINISHER
+            </ThemedText>
+            <FinisherWheel wedges={wheel} onLand={handleLanded} disabled={isSaving} />
+            <Button label="Not today" variant="secondary" onPress={() => setWheel(null)} />
+          </>
+        ) : progress.isComplete ? (
+          <>
+            <ThemedText type="defaultBold">Session complete — {progress.total} of {progress.total} logged.</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              Five to ten minutes of bodyweight work, chosen for you. Entirely optional.
+            </ThemedText>
+            {/* Two paths, and ending the workout is a first-class one. That is what makes
+                the finisher optional -- not a wedge on the wheel that randomly excuses
+                you, which would make skipping assigned rather than chosen. */}
+            <Button label="Spin for a finisher" onPress={openWheel} disabled={isSaving} />
+            <Button label="End workout" variant="secondary" onPress={() => router.push('/')} />
+          </>
+        ) : (
+          <ThemedText type="small" themeColor="textMuted">
+            {progress.logged} of {progress.total} logged. Fill in the rest to finish the session.
+          </ThemedText>
+        )}
+      </Card>
     </Screen>
   );
 }
@@ -293,6 +351,7 @@ function describePrevious(entry: LiftEntry | null | undefined, metric?: Metric):
 
 const styles = StyleSheet.create({
   header: { gap: Spacing.two },
+  finishCard: { gap: Spacing.two },
   exerciseCard: {
     gap: Spacing.two,
   },

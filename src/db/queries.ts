@@ -219,6 +219,22 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
   );
 }
 
+/**
+ * Writes just the finisher you landed on.
+ *
+ * Separate from upsertDailyEntry for the same reason setHealthSyncEnabled is: the wheel
+ * lands while you are on the Lifting screen, and saving a whole daily entry from there
+ * would write nulls over everything the Log screen owns. Inserts the row if the day has
+ * not been logged yet -- spinning before logging is a perfectly ordinary order.
+ */
+export async function setFinisher(db: SQLiteDatabase, date: string, finisher: string | null): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO daily_entries (date, finisher) VALUES (?, ?)
+     ON CONFLICT(date) DO UPDATE SET finisher = excluded.finisher`,
+    [date, finisher]
+  );
+}
+
 /** Writes just the Health opt-in.
  *
  *  Separate from updateSettings on purpose: a switch should persist the instant you flip

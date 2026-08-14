@@ -21,9 +21,10 @@ export default function RootLayout() {
               reach a screen that is not a tab. */}
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="(tabs)" />
-            {/* The only screen with a native header: it needs the back button, and its
-                title is the exercise you tapped. */}
+            {/* The detail screens, and the only ones with a native header: each needs the
+                back button, and each takes its title from what you opened. */}
             <Stack.Screen name="exercise" options={{ headerShown: true, headerBackTitle: 'Back' }} />
+            <Stack.Screen name="finisher" options={{ headerShown: true, headerBackTitle: 'Back' }} />
           </Stack>
         </ThemeProvider>
       </SQLiteProvider>
