@@ -160,11 +160,14 @@ describe('workout cycle', () => {
     expect(workoutTypeForDate('2026-08-05', [1, 3, 5])).toBe('Posterior'); // Wednesday
   });
 
-  it('offers every program, extras included, plus the rest labels', () => {
+  it('offers every program, run and extras included, plus the rest labels', () => {
+    // Run sits with the scheduled programs rather than the extras, because it counts
+    // toward the week the way a lift does and Mobility deliberately does not.
     expect(WORKOUT_TYPE_OPTIONS).toEqual([
       'Full Body',
       'Posterior',
       'Push/Pull',
+      'Run',
       'Mobility',
       'Core',
       'Rest/Walk',

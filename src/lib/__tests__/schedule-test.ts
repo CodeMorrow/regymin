@@ -1,5 +1,6 @@
 import { PROGRAMS } from '@/constants/exercises';
 import {
+  buildWeeklyReview,
   DEFAULT_TRAINING_DAYS,
   isTrainingProgram,
   parseTrainingDays,
@@ -8,11 +9,24 @@ import {
   suggestedTrainingDays,
   workoutCompletion,
   workoutTypeForDate,
+  formatDuration,
+  parseDurationInput,
+  parseRunDays,
+  plannedSessionDays,
+  runPace,
+  serializeWeekdays,
   REST_LABEL,
   GOLF_LABEL,
+  RUN_LABEL,
 } from '@/lib/calculations';
 
-import { makeEntry, WEEK_C } from './fixtures';
+import { makeEntry, WEEK_A, WEEK_C } from './fixtures';
+
+/** A Monday two weeks after WEEK_A, so the review has a completed week to look back on. */
+const AS_OF = '2026-08-10';
+
+/** The profile inputs the review needs but this file does not exercise. */
+const PROFILE = { heightInches: 74, age: 37, deficitCalories: 500, startWeight: 230 };
 
 // WEEK_C is Monday 2026-08-03, so these run Mon..Sun through one week.
 const MON = '2026-08-03';
@@ -206,5 +220,223 @@ describe('training day storage', () => {
     expect(parseTrainingDays('8,9')).toEqual(DEFAULT_TRAINING_DAYS);
     expect(serializeTrainingDays([])).toBe('');
     expect(parseTrainingDays(serializeTrainingDays([]))).toEqual(DEFAULT_TRAINING_DAYS);
+  });
+});
+
+describe('parseRunDays', () => {
+  it('accepts an empty schedule, unlike training days', () => {
+    // The two columns look identical and behave differently on purpose. An empty training
+    // week is not a choice the app offers, so it falls back to Mon/Wed/Fri. Not running at
+    // all is an ordinary answer, so it must survive as an empty list rather than inventing
+    // three runs a week for someone who never asked for one.
+    expect(parseRunDays('')).toEqual([]);
+    expect(parseRunDays(null)).toEqual([]);
+    expect(parseTrainingDays('')).toEqual(DEFAULT_TRAINING_DAYS);
+  });
+
+  it('parses and orders the days you chose', () => {
+    expect(parseRunDays('6,2')).toEqual([2, 6]);
+  });
+
+  it('drops nonsense without falling back to a schedule you did not pick', () => {
+    expect(parseRunDays('8,9')).toEqual([]);
+    expect(parseRunDays('2,9,6')).toEqual([2, 6]);
+  });
+
+  it('round-trips through the column', () => {
+    expect(parseRunDays(serializeWeekdays([6, 2]))).toEqual([2, 6]);
+    expect(serializeWeekdays([])).toBe('');
+  });
+});
+
+describe('workoutTypeForDate with runs', () => {
+  it('labels a run day as a run', () => {
+    expect(workoutTypeForDate(TUE, [1, 3, 5], [2, 6])).toBe(RUN_LABEL);
+    expect(workoutTypeForDate(SAT, [1, 3, 5], [2, 6])).toBe(RUN_LABEL);
+  });
+
+  it('leaves the lifting days alone', () => {
+    expect(workoutTypeForDate(MON, [1, 3, 5], [2, 6])).toBe(PROGRAMS[0]);
+  });
+
+  it('gives the lift priority when a day is both', () => {
+    // Only one workout type fits on a daily entry, so a doubled-up day has to pick one.
+    // The lift is the scheduled session with a program behind it; the label is editable
+    // either way, so this is a default rather than a restriction.
+    expect(workoutTypeForDate(MON, [1, 3, 5], [1])).toBe(PROGRAMS[0]);
+  });
+
+  it('still rests on a day that is neither', () => {
+    expect(workoutTypeForDate(THU, [1, 3, 5], [2, 6])).toBe(REST_LABEL);
+    expect(workoutTypeForDate(SUN, [1, 3, 5], [2, 6])).toBe(GOLF_LABEL);
+  });
+
+  it('behaves exactly as before when nothing is scheduled to run', () => {
+    // Every existing caller passes two arguments; adding runs must not move any of them.
+    expect(workoutTypeForDate(TUE, [1, 3, 5], [])).toBe(REST_LABEL);
+    expect(workoutTypeForDate(TUE, [1, 3, 5])).toBe(REST_LABEL);
+  });
+
+  it('does not deal a lifting program onto a run day', () => {
+    // The programs cycle across the training days only. If runs shifted that cycle, adding
+    // a Saturday run would silently change which program lands on Monday.
+    expect(programForDate(MON, [1, 3, 5])).toBe(PROGRAMS[0]);
+    expect(programForDate(SAT, [1, 3, 5])).toBeNull();
+  });
+});
+
+describe('a run counts as a session', () => {
+  it('counts toward the week, unlike mobility', () => {
+    expect(isTrainingProgram(RUN_LABEL)).toBe(true);
+    expect(isTrainingProgram('Mobility')).toBe(false);
+  });
+
+  it('adds run days to the planned total', () => {
+    expect(plannedSessionDays([1, 3, 5], [2, 6])).toBe(5);
+    expect(plannedSessionDays([1, 3, 5], [])).toBe(3);
+  });
+
+  it('counts a doubled-up day once', () => {
+    // One daily entry per date carries one workout type, so a day you both lift and run
+    // can only ever be logged as one session. Planning it as two would make a fully
+    // adherent week read as 4 of 5 forever.
+    expect(plannedSessionDays([1, 3, 5], [1, 6])).toBe(4);
+  });
+});
+
+describe('runPace', () => {
+  it('reports minutes per mile', () => {
+    // 3.1 miles in 29:42.
+    expect(runPace(3.1, 1782)).toBe('9:35 /mi');
+  });
+
+  it('pads the seconds so it reads as a clock', () => {
+    // 8:05, not 8:5 -- and the bug only shows on the one run in six that lands here.
+    expect(runPace(2, 970)).toBe('8:05 /mi');
+  });
+
+  it('has nothing to show until both halves are logged', () => {
+    expect(runPace(3.1, null)).toBeNull();
+    expect(runPace(null, 1782)).toBeNull();
+    expect(runPace(null, null)).toBeNull();
+  });
+
+  it('refuses to divide by a zero distance', () => {
+    expect(runPace(0, 1782)).toBeNull();
+  });
+
+  it('refuses a zero or negative duration', () => {
+    expect(runPace(3.1, 0)).toBeNull();
+    expect(runPace(3.1, -60)).toBeNull();
+  });
+
+  it('handles a pace slower than ten minutes without breaking the format', () => {
+    expect(runPace(1, 754)).toBe('12:34 /mi');
+  });
+
+  it('rolls 59.6 seconds up to the next minute rather than showing :60', () => {
+    // Rounding the seconds independently of the minutes is the classic way to render
+    // "9:60 /mi", which is not a time.
+    expect(runPace(1, 599.7)).toBe('10:00 /mi');
+  });
+});
+
+describe('parseDurationInput', () => {
+  it('reads mm:ss', () => {
+    expect(parseDurationInput('29:42')).toBe(1782);
+  });
+
+  it('reads a bare number as minutes', () => {
+    // Typing "30" for a half-hour run is the obvious thing to do, and reading it as 30
+    // seconds would record a pace of about 30 seconds a mile.
+    expect(parseDurationInput('30')).toBe(1800);
+  });
+
+  it('reads a decimal number as minutes too', () => {
+    expect(parseDurationInput('29.5')).toBe(1770);
+  });
+
+  it('reads h:mm:ss for a long one', () => {
+    expect(parseDurationInput('1:05:30')).toBe(3930);
+  });
+
+  it('treats empty as not logged', () => {
+    expect(parseDurationInput('')).toBeNull();
+    expect(parseDurationInput('   ')).toBeNull();
+  });
+
+  it('rejects nonsense rather than guessing', () => {
+    expect(parseDurationInput('abc')).toBeNull();
+    expect(parseDurationInput('12:ab')).toBeNull();
+    expect(parseDurationInput('-5')).toBeNull();
+  });
+
+  it('rejects an out-of-range seconds field', () => {
+    // "5:75" is not a time. Accepting it would silently mean 6:15.
+    expect(parseDurationInput('5:75')).toBeNull();
+  });
+
+  it('tolerates a single-digit seconds field', () => {
+    expect(parseDurationInput('8:5')).toBe(485);
+  });
+});
+
+describe('formatDuration', () => {
+  it('writes mm:ss', () => {
+    expect(formatDuration(1782)).toBe('29:42');
+  });
+
+  it('pads the seconds', () => {
+    expect(formatDuration(485)).toBe('8:05');
+  });
+
+  it('writes h:mm:ss past an hour', () => {
+    expect(formatDuration(3930)).toBe('1:05:30');
+  });
+
+  it('has nothing to show for a missing duration', () => {
+    expect(formatDuration(null)).toBe('');
+  });
+
+  it('round-trips what the input accepts', () => {
+    for (const seconds of [485, 1782, 1800, 3930]) {
+      expect(parseDurationInput(formatDuration(seconds))).toBe(seconds);
+    }
+  });
+});
+
+describe('the weekly review counts runs', () => {
+  it('plans for lift days plus run days', () => {
+    // Two runs a week on top of Mon/Wed/Fri is a five-session week. Leaving the runs out
+    // of the denominator would show 3 of 3 on a week you actually trained five times.
+    const review = buildWeeklyReview([makeEntry('2026-08-04', { weight: 229 })], {
+      asOfDate: AS_OF,
+      firstEntryDate: WEEK_A,
+      ...PROFILE,
+      trainingDays: [1, 3, 5],
+      runDays: [2, 6],
+    })!;
+    expect(review.workouts.planned).toBe(5);
+  });
+
+  it('leaves a week with no runs exactly as it was', () => {
+    const review = buildWeeklyReview([makeEntry('2026-08-04', { weight: 229 })], {
+      asOfDate: AS_OF,
+      firstEntryDate: WEEK_A,
+      ...PROFILE,
+      trainingDays: [1, 3, 5],
+    })!;
+    expect(review.workouts.planned).toBe(3);
+  });
+
+  it('counts a logged run toward the week', () => {
+    const review = buildWeeklyReview([makeEntry('2026-08-04', { workoutType: RUN_LABEL })], {
+      asOfDate: AS_OF,
+      firstEntryDate: WEEK_A,
+      ...PROFILE,
+      trainingDays: [1, 3, 5],
+      runDays: [2],
+    })!;
+    expect(review.workouts.logged).toBe(1);
   });
 });

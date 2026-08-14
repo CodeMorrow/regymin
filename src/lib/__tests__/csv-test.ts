@@ -133,7 +133,7 @@ describe('buildDailyEntriesCsv', () => {
       notes: 'felt strong',
     });
     expect(lines(buildDailyEntriesCsv([entry]))[1]).toBe(
-      '2026-08-10,229.2,38.5,2380,198,96,7.2,3,9100,4,Upper 1,yes,felt strong'
+      '2026-08-10,229.2,38.5,2380,198,96,7.2,3,9100,4,Upper 1,yes,,,,felt strong'
     );
   });
 
@@ -143,7 +143,7 @@ describe('buildDailyEntriesCsv', () => {
   });
 
   it('leaves unlogged fields empty', () => {
-    expect(lines(buildDailyEntriesCsv([makeEntry('2026-08-10')]))[1]).toBe('2026-08-10,,,,,,,,,,,no,');
+    expect(lines(buildDailyEntriesCsv([makeEntry('2026-08-10')]))[1]).toBe('2026-08-10,,,,,,,,,,,no,,,,');
   });
 
   it('sorts oldest first regardless of input order', () => {
@@ -151,9 +151,9 @@ describe('buildDailyEntriesCsv', () => {
     // in time, so the builder owns the order rather than trusting its caller.
     const csv = lines(buildDailyEntriesCsv([makeEntry('2026-08-10'), makeEntry('2026-08-08'), makeEntry('2026-08-09')]));
     expect(csv.slice(1)).toEqual([
-      '2026-08-08,,,,,,,,,,,no,',
-      '2026-08-09,,,,,,,,,,,no,',
-      '2026-08-10,,,,,,,,,,,no,',
+      '2026-08-08,,,,,,,,,,,no,,,,',
+      '2026-08-09,,,,,,,,,,,no,,,,',
+      '2026-08-10,,,,,,,,,,,no,,,,',
     ]);
   });
 
@@ -165,14 +165,14 @@ describe('buildDailyEntriesCsv', () => {
 
   it('escapes a note containing a comma', () => {
     const csv = lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { notes: 'tired, but lifted' })]));
-    expect(csv[1]).toBe('2026-08-10,,,,,,,,,,,no,"tired, but lifted"');
+    expect(csv[1]).toBe('2026-08-10,,,,,,,,,,,no,,,,"tired, but lifted"');
   });
 
   it('keeps a note with a newline on one row', () => {
     const csv = buildDailyEntriesCsv([makeEntry('2026-08-10', { notes: 'a\nb' })]);
     // Three physical lines (header, and a row split across two), but still one record:
     // the newline lives inside quotes.
-    expect(lines(csv)[1]).toBe('2026-08-10,,,,,,,,,,,no,"a\nb"');
+    expect(lines(csv)[1]).toBe('2026-08-10,,,,,,,,,,,no,,,,"a\nb"');
   });
 
   it('exports the waist measurement', () => {
@@ -180,13 +180,13 @@ describe('buildDailyEntriesCsv', () => {
     // rather than becoming a 0-inch waist in whatever reads the file.
     const rows = lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { waistInches: 38.5 })]));
     expect(rows[0].split(',')).toContain('Waist (in)');
-    expect(rows[1]).toBe('2026-08-10,,38.5,,,,,,,,,no,');
+    expect(rows[1]).toBe('2026-08-10,,38.5,,,,,,,,,no,,,,');
   });
 
   it('exports the sleep-quality rating', () => {
     const rows = lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { sleepQuality: 4 })]));
     expect(rows[0].split(',')).toContain('Sleep quality (1-5)');
-    expect(rows[1]).toBe('2026-08-10,,,,,,,4,,,,no,');
+    expect(rows[1]).toBe('2026-08-10,,,,,,,4,,,,no,,,,');
   });
 
   it('writes the life-happened flag as yes/no, not 1/0', () => {
@@ -263,5 +263,40 @@ describe('exportFileName', () => {
 
   it('distinguishes the two exports', () => {
     expect(exportFileName('lifts', '2026-08-10')).toBe('regymin-lifts-2026-08-10.csv');
+  });
+});
+
+describe('runs and finishers in the daily export', () => {
+  it('exports the run as distance and seconds', () => {
+    // Seconds rather than "29:42": a spreadsheet can divide a number to get pace, and
+    // cannot divide a clock string. The app formats it; the file keeps it computable.
+    const rows = lines(
+      buildDailyEntriesCsv([makeEntry('2026-08-10', { runDistanceMi: 3.1, runDurationSec: 1782 })])
+    );
+    expect(rows[0].split(',')).toEqual(expect.arrayContaining(['Run (mi)', 'Run time (s)']));
+    expect(rows[1]).toBe('2026-08-10,,,,,,,,,,,no,3.1,1782,,');
+  });
+
+  it('leaves a day with no run blank rather than zero', () => {
+    const rows = lines(buildDailyEntriesCsv([makeEntry('2026-08-10')]));
+    expect(rows[1]).toBe('2026-08-10,,,,,,,,,,,no,,,,');
+  });
+
+  it('writes a non-finite duration as empty rather than "NaN"', () => {
+    // Same guard every other number gets. A duration reaches the file straight from the
+    // database, and "NaN" in a spreadsheet column is worse than a blank.
+    const rows = lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { runDurationSec: NaN })]));
+    expect(rows[1]).toBe('2026-08-10,,,,,,,,,,,no,,,,');
+  });
+
+  it('exports the finisher you landed on', () => {
+    const rows = lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { finisher: 'Afterburner' })]));
+    expect(rows[0].split(',')).toContain('Finisher');
+    expect(rows[1]).toContain(',Afterburner,');
+  });
+
+  it('still writes one header per column', () => {
+    const entry = makeEntry('2026-08-10', { runDistanceMi: 3.1, runDurationSec: 1782, finisher: 'Afterburner' });
+    expect(lines(buildDailyEntriesCsv([entry]))[1].split(',')).toHaveLength(DAILY_HEADERS.length);
   });
 });

@@ -170,6 +170,9 @@ function dailyEntryFields(row: Record<string, unknown>): DailyEntry {
     energyRating: num(row.energyRating),
     workoutType: nullableString(row.workoutType),
     lifeHappened: bool(row.lifeHappened),
+    runDistanceMi: num(row.runDistanceMi),
+    runDurationSec: num(row.runDurationSec),
+    finisher: nullableString(row.finisher),
     notes: nullableString(row.notes),
   };
 }
@@ -199,6 +202,11 @@ function settingsFields(row: Record<string, unknown>): Omit<Settings, 'id'> {
     // A week with no training days is not a schedule the app can lay out, so an empty or
     // absent list falls back to the recommendation rather than to nothing.
     trainingDays: days.length > 0 ? days : DEFAULT_TRAINING_DAYS,
+    // No fallback, unlike trainingDays: an empty run schedule is a real answer, and a
+    // backup taken before runs existed must not come back claiming you run three days a week.
+    runDays: Array.isArray(row.runDays)
+      ? row.runDays.map((d) => num(d)).filter((d): d is number => d != null)
+      : [],
     healthSyncEnabled: bool(row.healthSyncEnabled),
   };
 }

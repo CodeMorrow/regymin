@@ -67,6 +67,10 @@ export default function SettingsScreen() {
   const [saved, setSaved] = useState(false);
   const [healthSyncEnabled, setHealthSyncEnabled] = useState(false);
   const [trainingDays, setTrainingDays] = useState<number[]>(DEFAULT_TRAINING_DAYS);
+  // Separate from trainingDays on purpose: the lifting programs deal themselves across the
+  // training days and cycle, so folding runs in would mean running on a different weekday
+  // every week. Empty is a real answer -- you may not run at all.
+  const [runDays, setRunDays] = useState<number[]>([]);
   /** Result of the last manual 'Check now', so blank fields are diagnosable on device. */
   const [healthCheck, setHealthCheck] = useState<string | null>(null);
   const theme = useTheme();
@@ -111,6 +115,7 @@ export default function SettingsScreen() {
         setSettings(s);
         setHealthSyncEnabled(s.healthSyncEnabled);
         setTrainingDays(s.trainingDays);
+        setRunDays(s.runDays);
         setSaved(false);
       } catch (error) {
         console.error('Failed to load settings:', error);
@@ -142,6 +147,7 @@ export default function SettingsScreen() {
             age: parseIntInput(values.age),
             deficitTarget: parseIntInput(values.deficitTarget),
             trainingDays,
+            runDays,
             healthSyncEnabled,
           })
         );
@@ -375,6 +381,25 @@ export default function SettingsScreen() {
         <ThemedText type="small" themeColor="textMuted">
           A plan, not a rule. Train on a day you did not pick and it still counts toward the
           week — this only decides what the app suggests. Save to apply.
+        </ThemedText>
+      </Card>
+
+      <Card style={styles.splitCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          RUN DAYS
+        </ThemedText>
+        {/* Kept apart from the training days rather than folded in. The lifting programs
+            deal themselves across the training days and cycle, so a run in that rotation
+            would land on a different weekday every week. Empty is allowed here. */}
+        <WeekdayPicker value={runDays} onChange={setRunDays} disabled={isBusy || isLoading} allowEmpty />
+        <ThemedText type="small" themeColor="textSecondary">
+          {runDays.length === 0
+            ? 'No runs scheduled.'
+            : `${runDays.length} run${runDays.length === 1 ? '' : 's'} a week, on top of your lifting days.`}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textMuted">
+          A run counts as a session, so these add to the week&apos;s total. Pick none if you do
+          not run — nothing else changes.
         </ThemedText>
       </Card>
 

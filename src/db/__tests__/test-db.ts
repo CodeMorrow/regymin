@@ -144,6 +144,16 @@ export function seedV8Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   `);
 }
 
+/** The v9 schema: v8 plus band loads and the assisted flag. */
+export function seedV9Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV8Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE lift_entries ADD COLUMN load_label TEXT;
+    ALTER TABLE lift_entries ADD COLUMN assisted INTEGER NOT NULL DEFAULT 0;
+    PRAGMA user_version = 9;
+  `);
+}
+
 /** The v2 schema: v1 plus the energy_rating column. */
 export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   seedV1Schema(db);

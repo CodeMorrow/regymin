@@ -41,3 +41,8 @@ example
 # generated native folders
 /ios
 /android
+
+# Source material: Darebee workout PDFs, 177MB. Kept locally as a reference to
+# transcribe from, never committed -- they are someone else's publications, and
+# EAS uploads the project directory on every build.
+workouts/

@@ -23,9 +23,13 @@ import {
   DEFAULT_TRAINING_DAYS,
   SLEEP_QUALITY_OPTIONS,
   workoutTypeForDate,
+  formatDuration,
+  parseDurationInput,
   parseIntInput,
   parseNumberInput,
+  runPace,
   toDateKey,
+  RUN_LABEL,
   WORKOUT_TYPE_OPTIONS,
 } from '@/lib/calculations';
 
@@ -77,6 +81,11 @@ export default function LogScreen() {
   const [energy, setEnergy] = useState('');
   const [sleepQuality, setSleepQuality] = useState('');
   const [lifeHappened, setLifeHappened] = useState(false);
+  const [runDistance, setRunDistance] = useState('');
+  const [runDuration, setRunDuration] = useState('');
+  /** Written by the wheel, shown here, never editable as text -- a field would let the log
+   *  disagree with what you actually spun. */
+  const [finisher, setFinisher] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   /** Fields filled from Health rather than typed, so the screen can say where they came from. */
   const [fromHealth, setFromHealth] = useState<Set<FieldKey>>(new Set());
@@ -87,6 +96,13 @@ export default function LogScreen() {
   // resolves writes the *previous* date's field values under the *new* date's key.
   const [isLoading, setIsLoading] = useState(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // If a saved value isn't one of the fixed options (e.g. from before this became a
+  // controlled vocabulary), show it as an extra selectable chip instead of hiding it.
+  // The run card appears when the day is a run, or when one is already logged -- so an
+  // unplanned run is still recordable, without two fields sitting on every other day.
+  const showRun = workoutType === RUN_LABEL || runDistance !== '' || runDuration !== '';
+  const pace = runPace(parseNumberInput(runDistance), parseDurationInput(runDuration));
 
   // If a saved value isn't one of the fixed options (e.g. from before this became a
   // controlled vocabulary), show it as an extra selectable chip instead of hiding it.
@@ -112,6 +128,9 @@ export default function LogScreen() {
           waistInches: null,
           sleepQuality: null,
           lifeHappened: false,
+          runDistanceMi: null,
+          runDurationSec: null,
+          finisher: null,
           calories: null,
           protein: null,
           water: null,
@@ -144,10 +163,13 @@ export default function LogScreen() {
           steps: entry.steps?.toString() ?? '',
         });
         setFromHealth(filled);
-        setWorkoutType(entry.workoutType ?? workoutTypeForDate(date, settings.trainingDays));
+        setWorkoutType(entry.workoutType ?? workoutTypeForDate(date, settings.trainingDays, settings.runDays));
         setEnergy(entry.energyRating?.toString() ?? '');
         setSleepQuality(entry.sleepQuality?.toString() ?? '');
         setLifeHappened(entry.lifeHappened);
+        setRunDistance(entry.runDistanceMi?.toString() ?? '');
+        setRunDuration(formatDuration(entry.runDurationSec));
+        setFinisher(entry.finisher);
         setNotes(entry.notes ?? '');
         setSaved(false);
       } catch (error) {
@@ -181,6 +203,9 @@ export default function LogScreen() {
       sleepQuality: parseIntInput(sleepQuality),
       lifeHappened,
       workoutType,
+      runDistanceMi: parseNumberInput(runDistance),
+      runDurationSec: parseDurationInput(runDuration),
+      finisher,
       notes: notes || null,
     };
     run(
@@ -217,6 +242,41 @@ export default function LogScreen() {
           disabled={isSaving || isLoading}
         />
       </Card>
+
+      {showRun ? (
+        <Card style={styles.groupCard}>
+          <ThemedText type="sectionTitle" themeColor="textSecondary">
+            RUN
+          </ThemedText>
+          <ThemedView style={styles.runRow}>
+            <ThemedView style={styles.fieldCell}>
+              <Field
+                label="Distance"
+                unit="mi"
+                value={runDistance}
+                onChangeText={setRunDistance}
+                keyboardType="decimal-pad"
+                editable={!isLoading}
+              />
+            </ThemedView>
+            <ThemedView style={styles.fieldCell}>
+              <Field
+                label="Time"
+                unit="mm:ss"
+                value={runDuration}
+                onChangeText={setRunDuration}
+                keyboardType="numbers-and-punctuation"
+                editable={!isLoading}
+              />
+            </ThemedView>
+          </ThemedView>
+          {/* Derived, never stored: a saved pace could disagree with the two numbers it
+              came from, and nothing would say which was right. */}
+          <ThemedText type="small" themeColor={pace ? 'accent' : 'textMuted'}>
+            {pace ? `${pace} pace` : 'Pace shows once distance and time are both in.'}
+          </ThemedText>
+        </Card>
+      ) : null}
 
       <ThemedView style={styles.fieldGrid}>
         {FIELDS.map((f) => (
@@ -319,6 +379,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  runRow: {
+    flexDirection: 'row',
     gap: Spacing.two,
     backgroundColor: 'transparent',
   },

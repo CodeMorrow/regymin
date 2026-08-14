@@ -22,6 +22,7 @@ function makeSettings(over: Partial<Settings> = {}): Omit<Settings, 'id'> {
     age: 37,
     deficitTarget: 500,
     trainingDays: [1, 3, 5],
+    runDays: [],
     healthSyncEnabled: true,
     ...over,
   };
@@ -275,6 +276,16 @@ describe('parseBackup normalizes what it accepts', () => {
     const payload = build();
     const restored = parsed({ ...payload, settings: { ...payload.settings, trainingDays: [] } });
     expect(restored.settings.trainingDays).toEqual([1, 3, 5]);
+  });
+
+  it('carries the run schedule, and keeps an empty one empty', () => {
+    // Unlike trainingDays this has no fallback: a backup taken before runs existed must
+    // not come back claiming you run three days a week.
+    expect(parsed(build({ settings: makeSettings({ runDays: [2, 6] }) })).settings.runDays).toEqual([2, 6]);
+    expect(parsed(build()).settings.runDays).toEqual([]);
+    const payload = build();
+    const { runDays: _drop, ...older } = payload.settings;
+    expect(parsed({ ...payload, schemaVersion: 9, settings: older }).settings.runDays).toEqual([]);
   });
 
   it('keeps chosen training days', () => {

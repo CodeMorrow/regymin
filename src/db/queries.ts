@@ -5,8 +5,10 @@ import type { BackupPayload } from '@/lib/cloud-backup';
 import {
   DEFAULT_DEFICIT_CALORIES,
   DEFAULT_TRAINING_DAYS,
+  parseRunDays,
   parseTrainingDays,
   serializeTrainingDays,
+  serializeWeekdays,
   toFiniteOrNull,
 } from '@/lib/calculations';
 
@@ -56,6 +58,9 @@ type DailyEntryRow = {
   energy_rating: number | null;
   workout_type: string | null;
   life_happened: number;
+  run_distance_mi: number | null;
+  run_duration_sec: number | null;
+  finisher: string | null;
   notes: string | null;
 };
 
@@ -74,6 +79,9 @@ function rowToDailyEntry(row: DailyEntryRow): DailyEntry {
     workoutType: row.workout_type,
     // SQLite has no boolean type; stored as 0/1.
     lifeHappened: row.life_happened === 1,
+    runDistanceMi: row.run_distance_mi,
+    runDurationSec: row.run_duration_sec,
+    finisher: row.finisher,
     notes: row.notes,
   };
 }
@@ -110,8 +118,8 @@ export async function listDailyEntriesInRange(
 
 export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): Promise<void> {
   await db.runAsync(
-    `INSERT INTO daily_entries (date, weight, waist_inches, calories, protein, water, sleep_hours, sleep_quality, steps, energy_rating, workout_type, life_happened, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO daily_entries (date, weight, waist_inches, calories, protein, water, sleep_hours, sleep_quality, steps, energy_rating, workout_type, life_happened, run_distance_mi, run_duration_sec, finisher, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(date) DO UPDATE SET
        weight = excluded.weight,
        waist_inches = excluded.waist_inches,
@@ -124,6 +132,9 @@ export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): P
        energy_rating = excluded.energy_rating,
        workout_type = excluded.workout_type,
        life_happened = excluded.life_happened,
+       run_distance_mi = excluded.run_distance_mi,
+       run_duration_sec = excluded.run_duration_sec,
+       finisher = excluded.finisher,
        notes = excluded.notes`,
     [
       entry.date,
@@ -138,6 +149,9 @@ export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): P
       toSqlNumber(entry.energyRating),
       entry.workoutType,
       entry.lifeHappened ? 1 : 0,
+      toSqlNumber(entry.runDistanceMi),
+      toSqlNumber(entry.runDurationSec),
+      entry.finisher,
       entry.notes,
     ]
   );
@@ -152,6 +166,7 @@ type SettingsRow = {
   deficit_target: number | null;
   health_sync_enabled: number;
   training_days: string | null;
+  run_days: string | null;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -165,6 +180,7 @@ function rowToSettings(row: SettingsRow): Settings {
     // SQLite has no boolean type; stored as 0/1.
     healthSyncEnabled: row.health_sync_enabled === 1,
     trainingDays: parseTrainingDays(row.training_days),
+    runDays: parseRunDays(row.run_days),
   };
 }
 
@@ -180,6 +196,7 @@ export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
       deficitTarget: null,
       healthSyncEnabled: false,
       trainingDays: DEFAULT_TRAINING_DAYS,
+      runDays: [],
     };
   }
   return rowToSettings(row);
@@ -188,7 +205,7 @@ export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
 export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings, 'id'>): Promise<void> {
   await db.runAsync(
     `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, age = ?, deficit_target = ?,
-       health_sync_enabled = ?, training_days = ? WHERE id = 1`,
+       health_sync_enabled = ?, training_days = ?, run_days = ? WHERE id = 1`,
     [
       toSqlNumber(settings.startWeight),
       toSqlNumber(settings.goalWeight),
@@ -197,6 +214,7 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
       toSqlNumber(settings.deficitTarget),
       settings.healthSyncEnabled ? 1 : 0,
       serializeTrainingDays(settings.trainingDays),
+      serializeWeekdays(settings.runDays),
     ]
   );
 }
@@ -369,7 +387,7 @@ export async function resetAllData(db: SQLiteDatabase): Promise<void> {
       DELETE FROM lift_entries;
       UPDATE settings SET start_weight = NULL, goal_weight = NULL, height_inches = NULL, age = NULL,
         deficit_target = ${DEFAULT_DEFICIT_CALORIES}, health_sync_enabled = 0,
-        training_days = '${serializeTrainingDays(DEFAULT_TRAINING_DAYS)}' WHERE id = 1;
+        training_days = '${serializeTrainingDays(DEFAULT_TRAINING_DAYS)}', run_days = '' WHERE id = 1;
     `);
   });
 }

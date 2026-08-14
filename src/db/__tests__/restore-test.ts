@@ -48,6 +48,7 @@ function payload(over: Partial<Parameters<typeof buildBackup>[0]> = {}): BackupP
       age: 37,
       deficitTarget: 500,
       trainingDays: [2, 4, 6],
+      runDays: [],
       healthSyncEnabled: true,
     },
     appVersion: '1.0.0',
@@ -76,6 +77,7 @@ describe('replaceAllData', () => {
       goalWeight: 195,
       age: 37,
       trainingDays: [2, 4, 6],
+      runDays: [],
       healthSyncEnabled: true,
     });
   });
@@ -128,6 +130,7 @@ describe('replaceAllData', () => {
       age: 37,
       deficitTarget: 400,
       trainingDays: [1, 3, 5],
+      runDays: [],
       healthSyncEnabled: false,
     });
 

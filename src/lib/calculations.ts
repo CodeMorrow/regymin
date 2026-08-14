@@ -196,6 +196,10 @@ export function lbsLost(currentAvg: number | null, startWeight: number | null): 
   return startWeight - currentAvg;
 }
 
+/** A scheduled run. A workout type like the lifting programs, not an extra: it counts
+ *  toward the week the same way a lift does. */
+export const RUN_LABEL = 'Run';
+
 /** Shown on a day you did not schedule. */
 export const REST_LABEL = 'Rest/Walk';
 /** Sunday's default when it is not a training day -- kept from the original split. */
@@ -230,10 +234,25 @@ function orderTrainingDays(days: readonly number[]): number[] {
   return WEEK_ORDER.filter((d) => days.includes(d));
 }
 
-/** Serializes for the `training_days` column. Weekday numbers, Mon-first, comma separated
- *  -- readable in the database and in a CSV export, unlike a bitmask. */
-export function serializeTrainingDays(days: readonly number[]): string {
+/** Serializes a weekday set for storage. Weekday numbers, Mon-first, comma separated --
+ *  readable in the database and in a CSV export, unlike a bitmask. Shared by both
+ *  schedules; only the parsing differs between them. */
+export function serializeWeekdays(days: readonly number[]): string {
   return orderTrainingDays(days).join(',');
+}
+
+export const serializeTrainingDays = serializeWeekdays;
+
+/**
+ * Parses the `run_days` column.
+ *
+ * Identical to `parseTrainingDays` except in the one way that matters: an empty result
+ * stays empty. Not running at all is an ordinary answer, so falling back to a default the
+ * way the training schedule does would invent runs for someone who never asked for one,
+ * and make every past week read as incomplete.
+ */
+export function parseRunDays(stored: string | null): number[] {
+  return orderTrainingDays([...new Set(parseWeekdayList(stored))]);
 }
 
 /** Parses the stored column. Anything that would leave no training days at all falls back
@@ -241,15 +260,19 @@ export function serializeTrainingDays(days: readonly number[]): string {
  *  make, and treating a corrupt value as "never train" would quietly make every week
  *  0 of 0 and the Training non-negotiable meaningless. */
 export function parseTrainingDays(stored: string | null): number[] {
-  const parsed = (stored ?? '')
+  const ordered = orderTrainingDays([...new Set(parseWeekdayList(stored))]);
+  return ordered.length > 0 ? ordered : DEFAULT_TRAINING_DAYS;
+}
+
+/** The shared half: valid weekday numbers, in the order they were stored. */
+function parseWeekdayList(stored: string | null): number[] {
+  return (stored ?? '')
     .split(',')
     // Empty parts are dropped before Number(), because Number('') is 0 -- a valid weekday.
     // Without this an empty column parsed as "train on Sunday" rather than falling back.
     .filter((part) => part.trim() !== '')
     .map((part) => Number(part.trim()))
     .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6);
-  const ordered = orderTrainingDays([...new Set(parsed)]);
-  return ordered.length > 0 ? ordered : DEFAULT_TRAINING_DAYS;
 }
 
 /**
@@ -268,10 +291,84 @@ export function programForDate(date: string, trainingDays: readonly number[]): S
 /** The Log screen's workout label for a date: the scheduled program, or a rest label.
  *  Only ever a default -- the label is editable per entry, and logging a session on an
  *  unscheduled day is normal rather than exceptional. */
-export function workoutTypeForDate(date: string, trainingDays: readonly number[]): string {
+export function workoutTypeForDate(
+  date: string,
+  trainingDays: readonly number[],
+  runDays: readonly number[] = []
+): string {
+  // The lift wins a day that is both. Only one workout type fits on a daily entry, and the
+  // lift is the one with a program behind it. Editable either way, so this is a default.
   const program = programForDate(date, trainingDays);
   if (program) return program;
+  if (runDays.includes(parseISO(date).getDay())) return RUN_LABEL;
   return parseISO(date).getDay() === 0 ? GOLF_LABEL : REST_LABEL;
+}
+
+/**
+ * How many sessions a week is planned to hold.
+ *
+ * A union, not a sum: one daily entry per date carries one workout type, so a day you both
+ * lift and run can only ever be logged as one session. Counting it twice would make a
+ * perfectly adherent week read as 4 of 5 forever.
+ */
+export function plannedSessionDays(trainingDays: readonly number[], runDays: readonly number[]): number {
+  return new Set([...trainingDays, ...runDays]).size;
+}
+
+/**
+ * Reads a run duration typed as "29:42", "1:05:30", or a bare number of minutes.
+ *
+ * A bare number means minutes, not seconds. Typing "30" for a half-hour run is the obvious
+ * thing to do, and reading it as thirty seconds would record a pace around 30 seconds a
+ * mile -- wrong in a way that looks like a number rather than an error.
+ */
+export function parseDurationInput(raw: string): number | null {
+  const text = raw.trim();
+  if (text === '') return null;
+
+  if (!text.includes(':')) {
+    const minutes = Number(text);
+    if (!Number.isFinite(minutes) || minutes < 0) return null;
+    return Math.round(minutes * 60);
+  }
+
+  const parts = text.split(':');
+  if (parts.length > 3) return null;
+  const numbers = parts.map((part) => Number(part.trim()));
+  if (numbers.some((n) => !Number.isInteger(n) || n < 0)) return null;
+  // Every field but the first is a sixtieth of the one before it, so 5:75 is not a time.
+  // Accepting it would silently mean 6:15.
+  if (numbers.slice(1).some((n) => n > 59)) return null;
+
+  return numbers.reduce((total, n) => total * 60 + n, 0);
+}
+
+/** The inverse, for showing a stored duration back in the field it was typed into. */
+export function formatDuration(seconds: number | null): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return '';
+  const whole = Math.round(seconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const secs = whole % 60;
+  const mm = hours > 0 ? String(minutes).padStart(2, '0') : String(minutes);
+  return `${hours > 0 ? `${hours}:` : ''}${mm}:${String(secs).padStart(2, '0')}`;
+}
+
+/**
+ * Minutes per mile, as a clock string, or null when there is nothing to divide.
+ *
+ * Derived rather than stored, like the calorie targets: a saved pace could disagree with
+ * the distance and time it came from, and there would be no way to tell which was right.
+ */
+export function runPace(distanceMi: number | null, durationSec: number | null): string | null {
+  if (distanceMi == null || durationSec == null) return null;
+  if (!(distanceMi > 0) || !(durationSec > 0)) return null;
+  // Rounded to whole seconds *before* splitting, so 599.7s becomes 10:00 rather than the
+  // 9:60 you get from rounding the seconds independently of the minutes.
+  const secondsPerMile = Math.round(durationSec / distanceMi);
+  const minutes = Math.floor(secondsPerMile / 60);
+  const seconds = secondsPerMile % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')} /mi`;
 }
 
 /**
@@ -284,6 +381,7 @@ export function workoutTypeForDate(date: string, trainingDays: readonly number[]
  */
 export function isTrainingProgram(label: string | null): boolean {
   if (label == null) return false;
+  if (label === RUN_LABEL) return true;
   return (PROGRAMS as readonly string[]).includes(label) || (RETIRED_PROGRAMS as readonly string[]).includes(label);
 }
 
@@ -291,6 +389,7 @@ export function isTrainingProgram(label: string | null): boolean {
  *  the rest days -- pickable any day, never assigned to one. */
 export const WORKOUT_TYPE_OPTIONS: readonly string[] = [
   ...PROGRAMS,
+  RUN_LABEL,
   ...EXTRA_PROGRAMS,
   REST_LABEL,
   GOLF_LABEL,
@@ -578,6 +677,10 @@ export interface WeeklyReviewInputs {
    *  how many sessions you meant to do, never which days they landed on, because a session
    *  moved from Monday to Tuesday is not a missed session. */
   trainingDays?: readonly number[];
+  /** Weekday numbers you intend to run. Counted alongside the training days, because a run
+   *  is a session -- unlike Mobility, which deliberately does not count. Unioned with them
+   *  rather than added, since a day you both lift and run is still one logged session. */
+  runDays?: readonly number[];
 }
 
 export interface WeeklyReview {
@@ -626,6 +729,9 @@ export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInp
   const lowEnergyDays = lowEnergyDayCount(entries, week.weekStart);
   const lowSleepQualityDays = lowSleepQualityDayCount(entries, week.weekStart);
   const weekEnd = toDateKey(addDays(parseISO(week.weekStart), 6));
+  // Lift days and run days, unioned rather than summed -- a day you do both still carries
+  // one workout type and can only be logged as one session.
+  const plannedSessions = plannedSessionDays(inputs.trainingDays ?? DEFAULT_TRAINING_DAYS, inputs.runDays ?? []);
 
   return {
     week,
@@ -638,14 +744,14 @@ export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInp
       week.weekStart,
       weekTargets,
       inputs.liftDates ?? [],
-      (inputs.trainingDays ?? DEFAULT_TRAINING_DAYS).length
+      plannedSessions
     ),
     currentTargets,
     workouts: workoutCompletion(
       entries,
       week.weekStart,
       inputs.liftDates ?? [],
-      (inputs.trainingDays ?? DEFAULT_TRAINING_DAYS).length
+      plannedSessions
     ),
     suggestion: suggestCalorieAdjustment(weeks, { adherencePct, lowEnergyDays, lowSleepQualityDays }),
   };

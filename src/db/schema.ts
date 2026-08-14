@@ -34,6 +34,18 @@ export interface DailyEntry {
    *  measurements are nullable because a missing weight is an absence of data; a missing
    *  flag is a real answer. */
   lifeHappened: boolean;
+  /** Miles run. Null on the great majority of days, and null must stay distinct from a
+   *  zero-mile run in every average. */
+  runDistanceMi: number | null;
+  /** Seconds run. Seconds rather than a "32:10" string because pace is division, and
+   *  division on text is where unit bugs live. Independent of the distance: a run you
+   *  timed but did not measure is still a run. Pace is derived from the two and never
+   *  stored -- see `runPace`. */
+  runDurationSec: number | null;
+  /** The finisher circuit you landed on, or null. There is no "skipped" value: the wheel
+   *  has no skip wedge, and ending a session without spinning is the absence of a
+   *  finisher rather than a finisher named after a refusal. */
+  finisher: string | null;
   notes: string | null;
 }
 
@@ -70,6 +82,12 @@ export interface Settings {
    *  app schedules around, never a restriction -- a session logged on any other day counts
    *  exactly the same. */
   trainingDays: number[];
+  /** Weekday numbers you intend to run, kept separate from `trainingDays` rather than
+   *  folded in. The lifting programs deal themselves across the training days and cycle,
+   *  so Monday is deliberately not always the same session -- dropping Run into that
+   *  rotation would preserve the variety but mean you run on a different weekday every
+   *  week, which is not what a run day is. Empty is a real answer: you may not run. */
+  runDays: number[];
   /** Opt-in to reading Apple Health. Off until you turn it on, so the app never prompts
    *  for health permissions on first launch. */
   healthSyncEnabled: boolean;
@@ -78,7 +96,7 @@ export interface Settings {
 /** Bump this and add a matching `if (version === N)` block below for every schema change.
  *  Blocks run in sequence and each one advances `version`, so a database created at any
  *  older version catches up by replaying only the migrations it hasn't seen yet. */
-export const DATABASE_VERSION = 9;
+export const DATABASE_VERSION = 10;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
@@ -200,6 +218,30 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     ALTER TABLE lift_entries ADD COLUMN assisted INTEGER NOT NULL DEFAULT 0;
     `);
     version = 9;
+  }
+
+  if (version === 9) {
+    // Run distance and duration are nullable, like every other measurement: most days have
+    // no run, and a default of 0 would read as a zero-mile run in any average. Duration is
+    // seconds rather than a "32:10" string because pace is division, and division on text
+    // is where unit bugs live. Pace itself is never stored -- it follows from these two, and
+    // a stored copy could disagree with them (same reason the calorie targets are derived).
+    //
+    // `finisher` holds the circuit you landed on, or null. There is no "skipped" value and
+    // deliberately so: the wheel has no skip wedge, because a wedge that randomly excuses
+    // you makes skipping *assigned* rather than optional. Ending the session without
+    // spinning is the normal other path, and it is simply the absence of a finisher.
+    //
+    // `run_days` is NOT NULL but defaults to empty, unlike training_days. An empty run
+    // schedule is a real answer -- you may not run at all -- whereas an empty training week
+    // is not a choice the app offers.
+    await db.execAsync(`
+    ALTER TABLE daily_entries ADD COLUMN run_distance_mi REAL;
+    ALTER TABLE daily_entries ADD COLUMN run_duration_sec INTEGER;
+    ALTER TABLE daily_entries ADD COLUMN finisher TEXT;
+    ALTER TABLE settings ADD COLUMN run_days TEXT NOT NULL DEFAULT '';
+    `);
+    version = 10;
   }
 
   await db.execAsync(`PRAGMA user_version = ${version};`);

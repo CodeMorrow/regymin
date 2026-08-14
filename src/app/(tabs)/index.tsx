@@ -94,6 +94,7 @@ export default function DashboardScreen() {
         startWeight: settings?.startWeight ?? null,
         liftDates,
         trainingDays: settings?.trainingDays,
+        runDays: settings?.runDays,
       }),
     [entries, firstEntryDate, settings, today, liftDates]
   );

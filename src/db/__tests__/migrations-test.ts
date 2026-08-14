@@ -15,9 +15,11 @@ import {
 } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 
-import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, userVersion } from './test-db';
+import { makeEntry } from '../../lib/__tests__/fixtures';
 
-const CURRENT_VERSION = 9;
+import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, userVersion } from './test-db';
+
+const CURRENT_VERSION = 10;
 
 describe('migrateDbIfNeeded — fresh install', () => {
   it('creates every table at the current version', async () => {
@@ -222,8 +224,7 @@ describe('migrateDbIfNeeded — upgrade from v6', () => {
   it('round-trips the flag in both directions', async () => {
     const db = createTestDb();
     await migrateDbIfNeeded(db);
-    const base = { date: '2026-08-05', weight: null, waistInches: null, sleepQuality: null, calories: null,
-      protein: null, water: null, sleepHours: null, steps: null, energyRating: null, workoutType: null, notes: null };
+    const base = makeEntry('2026-08-05');
 
     await upsertDailyEntry(db, { ...base, lifeHappened: true });
     expect((await getDailyEntry(db, '2026-08-05'))!.lifeHappened).toBe(true);
@@ -394,6 +395,82 @@ describe('migrateDbIfNeeded — upgrade from v8', () => {
   });
 });
 
+describe('migrateDbIfNeeded — upgrade from v9', () => {
+  it('adds the run and finisher columns without disturbing logged days', async () => {
+    const db = createTestDb();
+    seedV9Schema(db);
+    db.__raw.exec(`
+      INSERT INTO daily_entries (date, weight, calories, workout_type)
+      VALUES ('2026-08-05', 229.2, 2380, 'Posterior');
+    `);
+
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    const entry = (await getDailyEntry(db, '2026-08-05'))!;
+    expect(entry).toMatchObject({ weight: 229.2, calories: 2380, workoutType: 'Posterior' });
+    // A day logged before runs existed did not have a zero-mile run; it had no run at all.
+    expect(entry.runDistanceMi).toBeNull();
+    expect(entry.runDurationSec).toBeNull();
+    // No finisher on a day logged before the wheel existed.
+    expect(entry.finisher).toBeNull();
+  });
+
+  it('gives an existing install an empty run schedule rather than the lifting one', async () => {
+    // training_days backfilled to Mon/Wed/Fri because everyone was already training. Nobody
+    // was already running, so inheriting those days would invent three runs a week and make
+    // every past week read as incomplete.
+    const db = createTestDb();
+    seedV9Schema(db);
+    await migrateDbIfNeeded(db);
+    expect((await getSettings(db)).runDays).toEqual([]);
+    const row = db.__raw.prepare('SELECT run_days FROM settings WHERE id = 1').get() as { run_days: string };
+    expect(row.run_days).toBe('');
+  });
+
+  it('round-trips a run, and keeps distance and duration independent', async () => {
+    // A run you timed but did not measure is still a run. Neither column may stand in for
+    // the other, or pace would be computed from a number nobody entered.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertDailyEntry(db, makeEntry('2026-08-05', { runDistanceMi: 3.1, runDurationSec: 1782 }));
+    expect(await getDailyEntry(db, '2026-08-05')).toMatchObject({ runDistanceMi: 3.1, runDurationSec: 1782 });
+
+    await upsertDailyEntry(db, makeEntry('2026-08-06', { runDurationSec: 1500 }));
+    expect(await getDailyEntry(db, '2026-08-06')).toMatchObject({ runDistanceMi: null, runDurationSec: 1500 });
+  });
+
+  it('round-trips the circuit you landed on, and stays null when you did not spin', async () => {
+    // There is no "skipped" value: ending the session without spinning is the absence of a
+    // finisher, not a finisher whose name is a refusal.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertDailyEntry(db, makeEntry('2026-08-05', { finisher: 'Afterburner' }));
+    expect((await getDailyEntry(db, '2026-08-05'))!.finisher).toBe('Afterburner');
+
+    await upsertDailyEntry(db, makeEntry('2026-08-06'));
+    expect((await getDailyEntry(db, '2026-08-06'))!.finisher).toBeNull();
+  });
+
+  it('round-trips the chosen run days', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const settings = await getSettings(db);
+    await updateSettings(db, { ...settings, runDays: [2, 6] });
+    expect((await getSettings(db)).runDays).toEqual([2, 6]);
+  });
+
+  it('reaches the same schema from v9 as from a fresh install', async () => {
+    const fresh = createTestDb();
+    await migrateDbIfNeeded(fresh);
+    const upgraded = createTestDb();
+    seedV9Schema(upgraded);
+    await migrateDbIfNeeded(upgraded);
+    expect(columnsOf(upgraded, 'daily_entries')).toEqual(columnsOf(fresh, 'daily_entries'));
+    expect(columnsOf(upgraded, 'settings')).toEqual(columnsOf(fresh, 'settings'));
+  });
+});
+
 describe('migrateDbIfNeeded — safety', () => {
   it('is idempotent when run repeatedly', async () => {
     // The provider calls this on every launch, so a second run must be a no-op.
@@ -412,6 +489,9 @@ describe('migrateDbIfNeeded — safety', () => {
       energyRating: 3,
       workoutType: null,
       lifeHappened: false,
+      runDistanceMi: null,
+      runDurationSec: null,
+      finisher: null,
       notes: null,
     });
 
@@ -447,10 +527,14 @@ describe('migrateDbIfNeeded — safety', () => {
 
 describe('queries round-trip on the migrated schema', () => {
   const blank = {
+    ...makeEntry('unused'),
     weight: null,
     waistInches: null,
     sleepQuality: null,
     lifeHappened: false,
+    runDistanceMi: null,
+    runDurationSec: null,
+    finisher: null,
     calories: null,
     protein: null,
     water: null,
@@ -478,6 +562,9 @@ describe('queries round-trip on the migrated schema', () => {
       energyRating: 4,
       workoutType: 'Upper 1',
       lifeHappened: false,
+      runDistanceMi: null,
+      runDurationSec: null,
+      finisher: null,
       notes: 'good session',
     };
 
@@ -505,6 +592,9 @@ describe('queries round-trip on the migrated schema', () => {
       energyRating: 4,
       workoutType: 'Upper 1',
       lifeHappened: false,
+      runDistanceMi: null,
+      runDurationSec: null,
+      finisher: null,
       notes: 'first',
     });
 
@@ -521,6 +611,9 @@ describe('queries round-trip on the migrated schema', () => {
       energyRating: 2,
       workoutType: 'Lower 1',
       lifeHappened: true,
+      runDistanceMi: null,
+      runDurationSec: null,
+      finisher: null,
       notes: 'second',
     };
     await upsertDailyEntry(db, updated);
@@ -551,6 +644,7 @@ describe('queries round-trip on the migrated schema', () => {
       age: 37,
       deficitTarget: 500,
       trainingDays: [1, 3, 5],
+      runDays: [],
       healthSyncEnabled: false,
     });
 
@@ -579,6 +673,7 @@ describe('queries round-trip on the migrated schema', () => {
       age: null,
       deficitTarget: 500,
       trainingDays: [1, 3, 5],
+      runDays: [],
       healthSyncEnabled: true,
     });
     expect((await getSettings(db)).healthSyncEnabled).toBe(true);
@@ -594,6 +689,7 @@ describe('queries round-trip on the migrated schema', () => {
       age: 37,
       deficitTarget: 500,
       trainingDays: [1, 3, 5],
+      runDays: [],
       healthSyncEnabled: false,
     });
     expect(await getSettings(db)).toEqual({
@@ -604,6 +700,7 @@ describe('queries round-trip on the migrated schema', () => {
       age: 37,
       deficitTarget: 500,
       trainingDays: [1, 3, 5],
+      runDays: [],
       healthSyncEnabled: false,
     });
   });
@@ -708,6 +805,7 @@ describe('queries round-trip on the migrated schema', () => {
       age: 37,
       deficitTarget: 600,
       trainingDays: [1, 3, 5],
+      runDays: [],
       healthSyncEnabled: true,
     });
 

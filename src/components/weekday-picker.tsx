@@ -22,6 +22,10 @@ interface WeekdayPickerProps {
   value: readonly number[];
   onChange: (days: number[]) => void;
   disabled?: boolean;
+  /** Lets the selection go empty. Off by default, because the training schedule runs 1-7
+   *  days and an empty week is not a choice the app offers. The run schedule sets this:
+   *  not running at all is an ordinary answer. */
+  allowEmpty?: boolean;
 }
 
 /**
@@ -31,14 +35,15 @@ interface WeekdayPickerProps {
  * would give one shared component two selection models and a `multi` flag at every call site.
  *
  * Deselecting the last remaining day is refused rather than allowed: the schedule runs 1-7
- * days, and an empty week would make the Training non-negotiable read 0 of 0 forever.
+ * days, and an empty week would make the Training non-negotiable read 0 of 0 forever. The
+ * run schedule opts out of that with `allowEmpty`, since not running is a real answer.
  */
-export function WeekdayPicker({ value, onChange, disabled }: WeekdayPickerProps) {
+export function WeekdayPicker({ value, onChange, disabled, allowEmpty }: WeekdayPickerProps) {
   const theme = useTheme();
 
   const toggle = (day: number) => {
     const selected = value.includes(day);
-    if (selected && value.length === 1) return;
+    if (selected && value.length === 1 && !allowEmpty) return;
     onChange(selected ? value.filter((d) => d !== day) : [...value, day]);
   };
 
@@ -46,7 +51,7 @@ export function WeekdayPicker({ value, onChange, disabled }: WeekdayPickerProps)
     <ThemedView style={styles.row}>
       {DAYS.map((day, index) => {
         const selected = value.includes(day.value);
-        const isLastRemaining = selected && value.length === 1;
+        const isLastRemaining = selected && value.length === 1 && !allowEmpty;
         return (
           <Pressable
             // M/T/W/T/F/S/S repeats letters, so the key is the weekday number.
