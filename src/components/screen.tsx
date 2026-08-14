@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useKeyboardVisible } from '@/hooks/use-keyboard-visible';
 
 interface ScreenProps {
   children: ReactNode;
@@ -37,12 +38,21 @@ interface ScreenProps {
  * cap plus centring live on the inner column via `alignSelf`, never on the scroller.
  */
 export function Screen({ children, header, footer, scroll = true, avoidKeyboard = false, topInset = true }: ScreenProps) {
+  // The keyboard covers the floating tab bar completely, so the gap reserved for it becomes
+  // a band of dead space between the content and the keys -- on top of the padding
+  // KeyboardAvoidingView is already adding. Only consulted when this screen actually avoids
+  // the keyboard; elsewhere the tab bar stays visible and the inset is still needed.
+  const keyboardVisible = useKeyboardVisible() && avoidKeyboard;
+
   const body = scroll ? (
     <ScrollView
       style={styles.scroller}
       // With a pinned footer, the footer already reserves the tab-bar gap -- adding it here
       // too would leave a dead band of empty scroll below the last card.
-      contentContainerStyle={[styles.scrollContent, footer ? styles.scrollContentWithFooter : styles.scrollContentTail]}
+      contentContainerStyle={[
+        styles.scrollContent,
+        footer || keyboardVisible ? styles.scrollContentWithFooter : styles.scrollContentTail,
+      ]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
       showsVerticalScrollIndicator={false}>
@@ -61,7 +71,7 @@ export function Screen({ children, header, footer, scroll = true, avoidKeyboard 
       ) : null}
       {body}
       {footer ? (
-        <View style={[styles.bar, styles.footerBar]}>
+        <View style={[styles.bar, keyboardVisible ? styles.footerBarKeyboard : styles.footerBar]}>
           <View style={styles.column}>{footer}</View>
         </View>
       ) : null}
@@ -108,5 +118,9 @@ const styles = StyleSheet.create({
   },
   footerBar: {
     paddingBottom: BottomTabInset + Spacing.two,
+  },
+  /** Same bar with the tab-bar gap removed, for when the keyboard is covering it. */
+  footerBarKeyboard: {
+    paddingBottom: Spacing.two,
   },
 });

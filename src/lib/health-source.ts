@@ -123,7 +123,18 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
   const quantity = async (identifier: QuantityTypeIdentifier, unit: string) => {
     try {
       const samples = await hk.queryQuantitySamples(identifier, { ...options, unit });
-      return samples.map((s) => ({ quantity: s.quantity, date: new Date(s.endDate).toISOString() }));
+      return samples.map((s) => ({
+        quantity: s.quantity,
+        date: new Date(s.endDate).toISOString(),
+        // The window and the source are what let sumQuantity tell a duplicate apart from a
+        // second walk. Without them a Watch and a phone recording the same steps are added.
+        start: new Date(s.startDate).toISOString(),
+        end: new Date(s.endDate).toISOString(),
+        source: s.sourceRevision?.source?.bundleIdentifier ?? 'unknown',
+        // productType is "Watch6,1" and the like. Checked by prefix rather than by name,
+        // which is user-editable and localised.
+        fromWatch: (s.sourceRevision?.productType ?? '').startsWith('Watch'),
+      }));
     } catch {
       return [];
     }

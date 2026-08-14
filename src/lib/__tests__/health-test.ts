@@ -7,6 +7,7 @@ import {
   sumQuantity,
   totalSleepHours,
   type HealthDay,
+  type QuantitySample,
 } from '@/lib/health';
 
 import { makeEntry } from './fixtures';
@@ -47,10 +48,22 @@ describe('buildAuthRequest', () => {
   });
 });
 
+/** A sample from one source over a window of the day. Hours are local-naive so the test
+ *  reads as a timeline rather than as timezone arithmetic. */
+function sample(quantity: number, fromHour: number, toHour: number, source = 'phone'): QuantitySample {
+  return {
+    quantity,
+    start: `2026-08-10T${String(fromHour).padStart(2, '0')}:00:00.000Z`,
+    end: `2026-08-10T${String(toHour).padStart(2, '0')}:00:00.000Z`,
+    source,
+    fromWatch: source === 'watch',
+  };
+}
+
 describe('sumQuantity', () => {
   it('adds every sample in the day', () => {
     // Steps and nutrition arrive as many samples, not one daily total.
-    expect(sumQuantity([{ quantity: 2100 }, { quantity: 3400 }, { quantity: 900 }])).toBe(6400);
+    expect(sumQuantity([sample(2100, 8, 9), sample(3400, 12, 13), sample(900, 18, 19)])).toBe(6400);
   });
 
   it('returns null for no samples rather than zero', () => {
@@ -60,7 +73,59 @@ describe('sumQuantity', () => {
   });
 
   it('keeps a real zero', () => {
-    expect(sumQuantity([{ quantity: 0 }])).toBe(0);
+    expect(sumQuantity([sample(0, 8, 9)])).toBe(0);
+  });
+
+  it('does not count the same walk twice when a watch and a phone both saw it', () => {
+    // The bug this exists to prevent: wearing a Watch and carrying the phone records the
+    // same steps twice, and a naive sum reported 15,405 for a day Health showed as 8,206.
+    // The same rule totalSleepHours already applies to overlapping sleep samples.
+    expect(
+      sumQuantity([
+        sample(4000, 8, 9, 'watch'),
+        sample(3800, 8, 9, 'phone'),
+        sample(2000, 14, 15, 'watch'),
+        sample(1900, 14, 15, 'phone'),
+      ])
+    ).toBe(6000);
+  });
+
+  it('prefers the watch, which is the one actually on you', () => {
+    expect(sumQuantity([sample(3800, 8, 9, 'phone'), sample(4000, 8, 9, 'watch')])).toBe(4000);
+  });
+
+  it('still counts a stretch only the phone saw', () => {
+    // Watch on the charger for an hour. Those steps are real and must not be dropped
+    // along with the duplicates.
+    expect(
+      sumQuantity([sample(4000, 8, 9, 'watch'), sample(4000, 8, 9, 'phone'), sample(1200, 20, 21, 'phone')])
+    ).toBe(5200);
+  });
+
+  it('drops a partial overlap rather than counting it twice', () => {
+    // Sources rarely align exactly. Over-counting is the failure that matters here, so a
+    // sample that overlaps a preferred one at all is dropped.
+    expect(sumQuantity([sample(4000, 8, 10, 'watch'), sample(3800, 9, 11, 'phone')])).toBe(4000);
+  });
+
+  it('keeps samples that merely touch end to end', () => {
+    // 8-9 and 9-10 are consecutive, not overlapping. Treating a shared boundary as an
+    // overlap would silently halve a day recorded as back-to-back hours.
+    expect(sumQuantity([sample(1000, 8, 9, 'watch'), sample(1000, 9, 10, 'phone')])).toBe(2000);
+  });
+
+  it('adds nutrition from two apps logged at different times', () => {
+    // Not everything with several sources is a duplicate: two meals logged an hour apart
+    // by different apps are two meals.
+    expect(sumQuantity([sample(600, 12, 12, 'mfp'), sample(800, 18, 18, 'other')])).toBe(1400);
+  });
+
+  it('is deterministic when neither source is a watch', () => {
+    // Two phones, or two apps recording the same window. Something has to win, and it must
+    // be the same something every time or the daily total would flicker between reads.
+    const first = sumQuantity([sample(500, 8, 9, 'a'), sample(700, 8, 9, 'b')]);
+    const second = sumQuantity([sample(700, 8, 9, 'b'), sample(500, 8, 9, 'a')]);
+    expect(first).toBe(second);
   });
 });
 
