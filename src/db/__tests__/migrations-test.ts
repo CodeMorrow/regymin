@@ -1,4 +1,5 @@
 import {
+  deleteDailyEntry,
   deleteLiftEntry,
   getDailyEntry,
   getPreviousLiftEntry,
@@ -9,6 +10,7 @@ import {
   listDailyEntries,
   listLiftEntriesForDate,
   resetAllData,
+  setFinisher,
   updateSettings,
   upsertDailyEntry,
   upsertLiftEntry,
@@ -1003,6 +1005,55 @@ describe('queries round-trip on the migrated schema', () => {
     // numbers that no longer exist is a wipe that did not finish.
     expect(settings.dailyReminderMin).toBeNull();
     expect(settings.weeklyReminderMin).toBeNull();
+  });
+
+  it('writes only the columns it is given', async () => {
+    // The whole point of the partial write: the wheel records a finisher from the Lifting
+    // screen, and the Log screen -- mounted earlier, holding a stale null -- must not put
+    // it back to null on its next save.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertDailyEntry(db, { ...blank, date: '2026-08-05', weight: 228, notes: 'felt good' });
+    await setFinisher(db, '2026-08-05', 'Ember');
+
+    await upsertDailyEntry(db, { date: '2026-08-05', weight: 227 });
+
+    const entry = (await getDailyEntry(db, '2026-08-05'))!;
+    expect(entry.weight).toBe(227);
+    expect(entry.finisher).toBe('Ember');
+    expect(entry.notes).toBe('felt good');
+  });
+
+  it('still clears a column asked for explicitly', async () => {
+    // Undefined means "not mine to write". Null means null -- otherwise nothing could ever
+    // be un-set, and a mistyped weight would be permanent.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertDailyEntry(db, { ...blank, date: '2026-08-05', weight: 228 });
+    await upsertDailyEntry(db, { date: '2026-08-05', weight: null });
+    expect((await getDailyEntry(db, '2026-08-05'))!.weight).toBeNull();
+  });
+
+  it('creates the row from a date alone', async () => {
+    // How the wheel records a finisher on a day that has not been logged yet.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertDailyEntry(db, { date: '2026-08-06' });
+    expect(await getDailyEntry(db, '2026-08-06')).not.toBeNull();
+  });
+
+  it('deletes a day', async () => {
+    // A mis-tapped date used to be permanent short of resetting the whole app, and it
+    // counted toward both the weekly averages and the days-logged number.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertDailyEntry(db, { ...blank, date: '2026-08-05', weight: 228 });
+    await upsertDailyEntry(db, { ...blank, date: '2026-08-06', weight: 227 });
+
+    await deleteDailyEntry(db, '2026-08-05');
+
+    expect(await getDailyEntry(db, '2026-08-05')).toBeNull();
+    expect(await getDailyEntry(db, '2026-08-06')).not.toBeNull();
   });
 
   it('coerces a non-finite number to null instead of writing NaN', async () => {

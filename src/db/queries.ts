@@ -123,45 +123,75 @@ export async function listDailyEntriesInRange(
   return rows.map(rowToDailyEntry);
 }
 
-export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntry): Promise<void> {
+/** Every writable column of a daily entry, and the column it lives in. The one place the
+ *  mapping is stated, so a partial write cannot disagree with a whole one. */
+const DAILY_COLUMNS = {
+  weight: 'weight',
+  waistInches: 'waist_inches',
+  calories: 'calories',
+  protein: 'protein',
+  water: 'water',
+  sleepHours: 'sleep_hours',
+  sleepQuality: 'sleep_quality',
+  steps: 'steps',
+  energyRating: 'energy_rating',
+  workoutType: 'workout_type',
+  lifeHappened: 'life_happened',
+  runDistanceMi: 'run_distance_mi',
+  runDurationSec: 'run_duration_sec',
+  finisher: 'finisher',
+  notes: 'notes',
+} as const satisfies Record<Exclude<keyof DailyEntry, 'date'>, string>;
+
+type DailyField = keyof typeof DAILY_COLUMNS;
+
+/** A day, or the part of one a screen actually owns. */
+export type DailyEntryPatch = Partial<Omit<DailyEntry, 'date'>> & { date: string };
+
+function bindDaily(field: DailyField, value: DailyEntry[DailyField]): string | number | null {
+  // SQLite has no boolean type; stored as 0/1.
+  if (field === 'lifeHappened') return value ? 1 : 0;
+  if (typeof value === 'number') return toSqlNumber(value);
+  return (value as string | null) ?? null;
+}
+
+/**
+ * Writes a day, or only the columns given.
+ *
+ * Partial on purpose. A screen that holds a whole `DailyEntry` in React state and writes
+ * all of it can erase a column it never displayed: the wheel writes the finisher from the
+ * Lifting screen, and the Log screen -- mounted earlier, holding a stale null -- used to
+ * put that back to null on its next save. Undefined means "not mine to write"; null still
+ * means null, so a field can be cleared deliberately.
+ */
+export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntryPatch): Promise<void> {
+  const fields = (Object.keys(DAILY_COLUMNS) as DailyField[]).filter((field) => entry[field] !== undefined);
+  const columns = fields.map((field) => DAILY_COLUMNS[field]);
+  const values = fields.map((field) => bindDaily(field, entry[field] as DailyEntry[DailyField]));
+
+  // A date on its own is a real request -- it is how the wheel creates the row for a day
+  // that has not been logged yet -- and an empty SET clause is not valid SQL.
+  const update = columns.length
+    ? `DO UPDATE SET ${columns.map((c) => `${c} = excluded.${c}`).join(', ')}`
+    : 'DO NOTHING';
+
   await db.runAsync(
-    `INSERT INTO daily_entries (date, weight, waist_inches, calories, protein, water, sleep_hours, sleep_quality, steps, energy_rating, workout_type, life_happened, run_distance_mi, run_duration_sec, finisher, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(date) DO UPDATE SET
-       weight = excluded.weight,
-       waist_inches = excluded.waist_inches,
-       calories = excluded.calories,
-       protein = excluded.protein,
-       water = excluded.water,
-       sleep_hours = excluded.sleep_hours,
-       sleep_quality = excluded.sleep_quality,
-       steps = excluded.steps,
-       energy_rating = excluded.energy_rating,
-       workout_type = excluded.workout_type,
-       life_happened = excluded.life_happened,
-       run_distance_mi = excluded.run_distance_mi,
-       run_duration_sec = excluded.run_duration_sec,
-       finisher = excluded.finisher,
-       notes = excluded.notes`,
-    [
-      entry.date,
-      toSqlNumber(entry.weight),
-      toSqlNumber(entry.waistInches),
-      toSqlNumber(entry.calories),
-      toSqlNumber(entry.protein),
-      toSqlNumber(entry.water),
-      toSqlNumber(entry.sleepHours),
-      toSqlNumber(entry.sleepQuality),
-      toSqlNumber(entry.steps),
-      toSqlNumber(entry.energyRating),
-      entry.workoutType,
-      entry.lifeHappened ? 1 : 0,
-      toSqlNumber(entry.runDistanceMi),
-      toSqlNumber(entry.runDurationSec),
-      entry.finisher,
-      entry.notes,
-    ]
+    `INSERT INTO daily_entries (date${columns.map((c) => `, ${c}`).join('')})
+     VALUES (?${columns.map(() => ', ?').join('')})
+     ON CONFLICT(date) ${update}`,
+    [entry.date, ...values]
   );
+}
+
+/**
+ * Removes a day entirely.
+ *
+ * A mis-tapped date used to be permanent short of resetting the whole app, and it counted
+ * toward both the weekly averages and the days-logged number -- so a wrong row quietly bent
+ * two things the app asks you to trust.
+ */
+export async function deleteDailyEntry(db: SQLiteDatabase, date: string): Promise<void> {
+  await db.runAsync('DELETE FROM daily_entries WHERE date = ?', [date]);
 }
 
 type SettingsRow = {
@@ -252,11 +282,7 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
  * not been logged yet -- spinning before logging is a perfectly ordinary order.
  */
 export async function setFinisher(db: SQLiteDatabase, date: string, finisher: string | null): Promise<void> {
-  await db.runAsync(
-    `INSERT INTO daily_entries (date, finisher) VALUES (?, ?)
-     ON CONFLICT(date) DO UPDATE SET finisher = excluded.finisher`,
-    [date, finisher]
-  );
+  await upsertDailyEntry(db, { date, finisher });
 }
 
 /** Writes just the Health opt-in.

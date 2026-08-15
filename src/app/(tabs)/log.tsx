@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Pressable, StyleSheet, Switch } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
@@ -15,6 +15,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
+  deleteDailyEntry,
   getDailyEntry,
   getSettings,
   serializeWrite,
@@ -25,6 +26,7 @@ import { FinisherWheel } from '@/components/finisher-wheel';
 import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
 import { hasLoggedRun } from '@/lib/session';
 import { useAsyncAction } from '@/hooks/use-async-action';
+import type { DailyEntryPatch } from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
 import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
 import {
@@ -107,7 +109,16 @@ export default function LogScreen() {
   // Save must wait for this -- otherwise switching dates and saving before the reload
   // resolves writes the *previous* date's field values under the *new* date's key.
   const [isLoading, setIsLoading] = useState(false);
+  /** Whether this day exists in the database, so "clear" is only offered for a real row. */
+  const [hasEntry, setHasEntry] = useState(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Set by every field, cleared on load and on save. A ref rather than state because
+   *  nothing renders from it, and because the focus reload below must read it without
+   *  re-subscribing every time a character is typed. */
+  const dirtyRef = useRef(false);
+  const markDirty = () => {
+    dirtyRef.current = true;
+  };
 
   // If a saved value isn't one of the fixed options (e.g. from before this became a
   // controlled vocabulary), show it as an extra selectable chip instead of hiding it.
@@ -130,13 +141,20 @@ export default function LogScreen() {
     [workoutType]
   );
 
-  useEffect(() => {
+  // On focus, not just on mount. The wheel writes a finisher from the Lifting screen, and
+  // this screen used to hold whatever it read when it was first opened -- so coming back
+  // showed a day that was already out of date. Skipped while anything here is half-typed:
+  // freshness is not worth overwriting what you were in the middle of entering.
+  useFocusEffect(
+    useCallback(() => {
     let cancelled = false;
+    if (dirtyRef.current) return;
     (async () => {
       setIsLoading(true);
       try {
         const [existing, settings] = await Promise.all([getDailyEntry(db, date), getSettings(db)]);
         if (cancelled) return;
+        setHasEntry(existing != null);
 
         const stored: DailyEntry = existing ?? {
           date,
@@ -187,6 +205,7 @@ export default function LogScreen() {
         setRunDuration(formatDuration(entry.runDurationSec));
         setFinisher(entry.finisher);
         setNotes(entry.notes ?? '');
+        dirtyRef.current = false;
         setSaved(false);
       } catch (error) {
         console.error('Failed to load daily entry:', error);
@@ -197,7 +216,8 @@ export default function LogScreen() {
     return () => {
       cancelled = true;
     };
-  }, [date, db]);
+    }, [date, db])
+  );
 
   useEffect(() => {
     return () => {
@@ -218,8 +238,38 @@ export default function LogScreen() {
     router.push({ pathname: '/finisher', params: { name: circuit.name } });
   };
 
+  const handleClear = () => {
+    Alert.alert('Clear this day?', 'Everything logged for this date is removed. This cannot be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Clear',
+        style: 'destructive',
+        onPress: () =>
+          run(
+            async () => {
+              await serializeWrite(() => deleteDailyEntry(db, date));
+              setValues(emptyValues);
+              setEnergy('');
+              setSleepQuality('');
+              setLifeHappened(false);
+              setRunDistance('');
+              setRunDuration('');
+              setFinisher(null);
+              setNotes('');
+              setFromHealth(new Set());
+              setHasEntry(false);
+              dirtyRef.current = false;
+              setSaved(false);
+            },
+            'Could not clear the day',
+            'This day could not be removed. Please try again.'
+          ),
+      },
+    ]);
+  };
+
   const handleSave = () => {
-    const entry: DailyEntry = {
+    const entry: DailyEntryPatch = {
       date,
       weight: parseNumberInput(values.weight),
       waistInches: parseNumberInput(values.waistInches),
@@ -234,12 +284,16 @@ export default function LogScreen() {
       workoutType,
       runDistanceMi: parseNumberInput(runDistance),
       runDurationSec: parseDurationInput(runDuration),
-      finisher,
+      // `finisher` is deliberately absent. The wheel owns that column and writes it the
+      // moment it lands; including it here would write this screen's copy back over a
+      // finisher spun on the Lifting screen since this one was last read.
       notes: notes || null,
     };
     run(
       async () => {
         await serializeWrite(() => upsertDailyEntry(db, entry));
+        dirtyRef.current = false;
+        setHasEntry(true);
         setSaved(true);
         saveTimeoutRef.current = setTimeout(() => router.push('/'), 400);
       },
@@ -266,7 +320,10 @@ export default function LogScreen() {
         <SegmentedControl
           options={workoutOptions}
           value={workoutType}
-          onChange={setWorkoutType}
+          onChange={(next) => {
+            markDirty();
+            setWorkoutType(next);
+          }}
           wrap
           disabled={isSaving || isLoading}
         />
@@ -283,7 +340,10 @@ export default function LogScreen() {
                 label="Distance"
                 unit="mi"
                 value={runDistance}
-                onChangeText={setRunDistance}
+                onChangeText={(text) => {
+                  markDirty();
+                  setRunDistance(text);
+                }}
                 keyboardType="decimal-pad"
                 editable={!isLoading}
               />
@@ -293,7 +353,10 @@ export default function LogScreen() {
                 label="Time"
                 unit="mm:ss"
                 value={runDuration}
-                onChangeText={setRunDuration}
+                onChangeText={(text) => {
+                  markDirty();
+                  setRunDuration(text);
+                }}
                 keyboardType="numbers-and-punctuation"
                 editable={!isLoading}
               />
@@ -350,6 +413,7 @@ export default function LogScreen() {
               unit={f.unit}
               value={values[f.key]}
               onChangeText={(text) => {
+                markDirty();
                 setValues((prev) => ({ ...prev, [f.key]: text }));
                 // Editing makes the value yours; drop the "from Health" note.
                 setFromHealth((prev) => {
@@ -378,7 +442,10 @@ export default function LogScreen() {
           options={SLEEP_QUALITY_OPTIONS}
           value={sleepQuality}
           // Re-tapping clears back to unrated, matching the energy scale.
-          onChange={(v) => setSleepQuality((prev) => (prev === v ? '' : v))}
+          onChange={(v) => {
+            markDirty();
+            setSleepQuality((prev) => (prev === v ? '' : v));
+          }}
           accessibilityLabelFor={(v) => `Sleep quality ${v} of 5`}
           disabled={isSaving || isLoading}
         />
@@ -396,7 +463,10 @@ export default function LogScreen() {
           value={energy}
           // Re-tapping the selected rating clears it back to unrated -- without this
           // there's no way to undo a mis-tap on a field that's legitimately optional.
-          onChange={(v) => setEnergy((prev) => (prev === v ? '' : v))}
+          onChange={(v) => {
+            markDirty();
+            setEnergy((prev) => (prev === v ? '' : v));
+          }}
           accessibilityLabelFor={(v) => `Energy ${v} of 5`}
           disabled={isSaving || isLoading}
         />
@@ -407,7 +477,10 @@ export default function LogScreen() {
           <ThemedText type="defaultBold">Life happened</ThemedText>
           <Switch
             value={lifeHappened}
-            onValueChange={setLifeHappened}
+            onValueChange={(next) => {
+              markDirty();
+              setLifeHappened(next);
+            }}
             disabled={isSaving || isLoading}
             trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
           />
@@ -425,7 +498,10 @@ export default function LogScreen() {
         </ThemedText>
         <ThemedTextInput
           value={notes}
-          onChangeText={setNotes}
+          onChangeText={(text) => {
+            markDirty();
+            setNotes(text);
+          }}
           multiline
           style={styles.notesInput}
           placeholder="Anything worth remembering about today"
@@ -433,6 +509,18 @@ export default function LogScreen() {
           editable={!isLoading}
         />
       </Card>
+
+      {/* Only for a day that exists. A mis-tapped date used to be permanent short of
+          resetting the whole app, and it counted toward the weekly averages and the
+          days-logged number while it sat there. */}
+      {hasEntry ? (
+        <Card style={styles.groupCard}>
+          <Button label="Clear this day" variant="secondary" onPress={handleClear} disabled={isSaving || isLoading} />
+          <ThemedText type="small" themeColor="textMuted">
+            Removes this day from your history entirely. Lifts logged on it are kept.
+          </ThemedText>
+        </Card>
+      ) : null}
     </Screen>
   );
 }
