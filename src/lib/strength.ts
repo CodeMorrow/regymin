@@ -29,6 +29,8 @@ export interface StrengthSet {
   loadLabel: string | null;
   reps: string | null;
   assisted: boolean;
+  /** Reps left at the end of the last set, or null for a session that was never rated. */
+  rir: number | null;
 }
 
 /** Epley's formula is fitted to low-rep work and drifts badly above about a dozen reps. A
@@ -87,18 +89,43 @@ export function estimate1RM(weight: number, reps: number): number | null {
  * bands carry a label rather than a number, bodyweight movements carry no load at all, and
  * an assisted set's number depends entirely on how much help was used -- including it would
  * drag the trend around according to the height of the chair.
+ *
+ * Where the session was rated, the estimate is drawn from the *last* set plus the reps left
+ * in reserve. Two things are going on there. Epley answers "what is your max" from a set
+ * taken to failure, so a set with reps to spare is evidence of a bigger max than its rep
+ * count suggests -- 185 x 8 with two left is the same evidence as 185 x 10 to failure. And
+ * the rating describes the last set, because "how many did you have left" is a question
+ * about where you stopped; crediting the first set of the session with that reserve would
+ * claim it was as fresh at the end as at the start.
+ *
+ * Where it was not rated, nothing changes. Null is not zero: an unrated set makes no claim,
+ * and reading it at face value is exactly what this has always done.
  */
 export function bestSetE1RM(entry: StrengthSet): number | null {
   if (entry.assisted) return null;
   if (entry.weight == null) return null;
   const reps = parseRepList(entry.reps);
   if (!reps) return null;
+
+  const rir = validRir(entry.rir);
+  if (rir != null) {
+    return estimate1RM(entry.weight, reps[reps.length - 1] + rir);
+  }
+
   const estimates = reps
     .map((count) => estimate1RM(entry.weight as number, count))
     .filter((value): value is number => value != null);
   // Every set that day shares one weight, so the most reps is the strongest set -- but a
   // session logged entirely above the rep ceiling leaves nothing to take a max of.
   return estimates.length > 0 ? Math.max(...estimates) : null;
+}
+
+/** A rating that is actually a count of reps. Anything else degrades to unrated rather than
+ *  moving the estimate by a nonsense amount -- nothing in the app writes these, but a
+ *  hand-edited row or a restored backup can carry anything. */
+function validRir(rir: number | null): number | null {
+  if (rir == null) return null;
+  return Number.isInteger(rir) && rir >= 0 ? rir : null;
 }
 
 export interface LiftTrend {

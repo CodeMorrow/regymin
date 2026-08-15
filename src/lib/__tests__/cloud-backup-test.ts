@@ -44,6 +44,7 @@ function makeLift(over: Partial<LiftEntry> = {}): LiftEntry {
     reps: '8,8,7',
     variation: null,
     assisted: false,
+    rir: null,
     ...over,
   };
 }
@@ -324,5 +325,38 @@ describe('summarizeBackup', () => {
   it('reports no span for an empty backup rather than an invented one', () => {
     const summary = summarizeBackup(build({ dailyEntries: [], liftEntries: [] }));
     expect(summary).toMatchObject({ days: 0, lifts: 0, firstDate: null, lastDate: null });
+  });
+});
+
+describe('effort in a backup', () => {
+  it('carries the rating out and back', () => {
+    const payload = build({ liftEntries: [makeLift({ rir: 2 })] });
+    expect(parsed(JSON.parse(encodeBackup(payload))).liftEntries[0].rir).toBe(2);
+  });
+
+  it('reads a backup taken before the column existed as unrated', () => {
+    // Absent is not zero. A v12 backup makes no claim about effort, and restoring it as
+    // "every set to failure" would rewrite the estimates drawn from it.
+    const older = {
+      format: 1,
+      schemaVersion: 12,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      appVersion: '1.0.0',
+      dailyEntries: [],
+      liftEntries: [
+        {
+          date: '2026-08-01',
+          dayType: 'Full Body',
+          exerciseName: 'Barbell Bench Press',
+          weight: 185,
+          loadLabel: null,
+          reps: '8,8,7',
+          variation: 'A',
+          assisted: false,
+        },
+      ],
+      settings: makeSettings(),
+    };
+    expect(parsed(older).liftEntries[0].rir).toBeNull();
   });
 });

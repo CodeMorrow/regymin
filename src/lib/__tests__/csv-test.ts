@@ -29,6 +29,7 @@ function makeLift(over: Partial<LiftEntry> = {}): LiftEntry {
     reps: '8,8,7,6',
     variation: null,
     assisted: false,
+    rir: null,
     ...over,
   };
 }
@@ -210,7 +211,7 @@ describe('buildLiftEntriesCsv', () => {
   });
 
   it('writes every column in header order', () => {
-    expect(lines(buildLiftEntriesCsv([makeLift()]))[1]).toBe('2026-08-10,Upper 1,Bench Press,185,,"8,8,7,6",no');
+    expect(lines(buildLiftEntriesCsv([makeLift()]))[1]).toBe('2026-08-10,Upper 1,Bench Press,185,,"8,8,7,6",no,');
   });
 
   it('has one header per column it writes', () => {
@@ -223,7 +224,7 @@ describe('buildLiftEntriesCsv', () => {
 
   it('leaves an unlogged weight or reps empty', () => {
     expect(lines(buildLiftEntriesCsv([makeLift({ weight: null, reps: null })]))[1]).toBe(
-      '2026-08-10,Upper 1,Bench Press,,,,no'
+      '2026-08-10,Upper 1,Bench Press,,,,no,'
     );
   });
 
@@ -232,7 +233,7 @@ describe('buildLiftEntriesCsv', () => {
       buildLiftEntriesCsv([makeLift({ weight: null, loadLabel: 'Green', reps: '15,15', assisted: true })])
     );
     expect(rows[0].split(',')).toEqual(expect.arrayContaining(['Band', 'Assisted']));
-    expect(rows[1]).toBe('2026-08-10,Upper 1,Bench Press,,Green,"15,15",yes');
+    expect(rows[1]).toBe('2026-08-10,Upper 1,Bench Press,,Green,"15,15",yes,');
   });
 
   it('sorts by date, then exercise within a date', () => {
@@ -299,5 +300,21 @@ describe('runs and finishers in the daily export', () => {
   it('still writes one header per column', () => {
     const entry = makeEntry('2026-08-10', { runDistanceMi: 3.1, runDurationSec: 1782, finisher: 'Afterburner' });
     expect(lines(buildDailyEntriesCsv([entry]))[1].split(',')).toHaveLength(DAILY_HEADERS.length);
+  });
+});
+
+describe('effort in the lift export', () => {
+  it('writes the rating as a number', () => {
+    expect(lines(buildLiftEntriesCsv([makeLift({ rir: 2 })]))[1]).toMatch(/,2$/);
+  });
+
+  it('writes a set taken to failure as 0, not as blank', () => {
+    // Zero is a claim and blank is the absence of one. A spreadsheet that cannot tell them
+    // apart cannot reproduce the estimate the app shows.
+    expect(lines(buildLiftEntriesCsv([makeLift({ rir: 0 })]))[1]).toMatch(/,0$/);
+  });
+
+  it('leaves an unrated session blank', () => {
+    expect(lines(buildLiftEntriesCsv([makeLift({ rir: null })]))[1]).toMatch(/,$/);
   });
 });

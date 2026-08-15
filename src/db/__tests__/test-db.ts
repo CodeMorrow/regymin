@@ -177,6 +177,16 @@ export function seedV11Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   `);
 }
 
+/** The v12 schema: v11 plus the two reminder times. */
+export function seedV12Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV11Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE settings ADD COLUMN daily_reminder_min INTEGER;
+    ALTER TABLE settings ADD COLUMN weekly_reminder_min INTEGER;
+    PRAGMA user_version = 12;
+  `);
+}
+
 /** The v2 schema: v1 plus the energy_rating column. */
 export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   seedV1Schema(db);

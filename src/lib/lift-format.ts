@@ -15,11 +15,22 @@ import { formatLiftWeight } from '@/lib/calculations';
  *   time or distance is never multiplied either -- "185 lb × 45s" is not a thing.
  * - Assistance is always stated. Eight assisted reps and eight unassisted are different
  *   sets, and a history that conflates them is worse than one that shows nothing.
+ * - Effort is shown where it was rated, because "185 lb x 8" says nothing about whether
+ *   that was everything you had -- which is the difference between a lift that is stalling
+ *   and one that is getting easier at the same numbers.
  */
 export function describeLiftSession(entry: LiftEntry, metric?: Metric): string {
   const load = entry.weight != null ? `${formatLiftWeight(entry.weight)} lb` : entry.loadLabel;
   const multiplied = load != null && (metric === 'reps' || metric == null);
   const measure = entry.reps ? (multiplied ? `× ${entry.reps}` : entry.reps) : null;
   const parts = [load, measure].filter(Boolean).join(' ') || '—';
-  return entry.assisted ? `${parts} (assisted)` : parts;
+  const notes = [entry.assisted ? 'assisted' : null, describeEffort(entry.rir)].filter(Boolean).join(', ');
+  return notes ? `${parts} (${notes})` : parts;
+}
+
+/** "2 left" / "to failure", or nothing at all for a session that was never rated. Written
+ *  out rather than "RIR 2", which is jargon in a line meant to be read at a glance. */
+export function describeEffort(rir: number | null): string | null {
+  if (rir == null || !Number.isInteger(rir) || rir < 0) return null;
+  return rir === 0 ? 'to failure' : `${rir} left`;
 }

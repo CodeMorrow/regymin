@@ -322,6 +322,7 @@ type LiftEntryRow = {
   reps: string | null;
   variation: string | null;
   assisted: number;
+  rir: number | null;
 };
 
 function rowToLiftEntry(row: LiftEntryRow): LiftEntry {
@@ -336,6 +337,7 @@ function rowToLiftEntry(row: LiftEntryRow): LiftEntry {
     variation: (row.variation as LiftEntry['variation']) ?? null,
     // SQLite has no boolean type; stored as 0/1.
     assisted: row.assisted === 1,
+    rir: row.rir,
   };
 }
 
@@ -379,7 +381,8 @@ export async function listLiftSets(db: SQLiteDatabase): Promise<StrengthSet[]> {
     load_label: string | null;
     reps: string | null;
     assisted: number;
-  }>('SELECT date, exercise_name, weight, load_label, reps, assisted FROM lift_entries ORDER BY date ASC');
+    rir: number | null;
+  }>('SELECT date, exercise_name, weight, load_label, reps, assisted, rir FROM lift_entries ORDER BY date ASC');
   return rows.map((row) => ({
     date: row.date,
     exerciseName: row.exercise_name,
@@ -388,6 +391,7 @@ export async function listLiftSets(db: SQLiteDatabase): Promise<StrengthSet[]> {
     reps: row.reps,
     // SQLite has no boolean type; stored as 0/1.
     assisted: row.assisted === 1,
+    rir: row.rir,
   }));
 }
 
@@ -464,14 +468,15 @@ export async function upsertLiftEntry(
   entry: Omit<LiftEntry, 'id'>
 ): Promise<void> {
   await db.runAsync(
-    `INSERT INTO lift_entries (date, day_type, exercise_name, weight, load_label, reps, variation, assisted)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO lift_entries (date, day_type, exercise_name, weight, load_label, reps, variation, assisted, rir)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(date, exercise_name) DO UPDATE SET
        weight = excluded.weight,
        load_label = excluded.load_label,
        reps = excluded.reps,
        variation = excluded.variation,
        assisted = excluded.assisted,
+       rir = excluded.rir,
        day_type = excluded.day_type`,
     [
       entry.date,
@@ -482,6 +487,7 @@ export async function upsertLiftEntry(
       entry.reps,
       entry.variation,
       entry.assisted ? 1 : 0,
+      toSqlNumber(entry.rir),
     ]
   );
 }

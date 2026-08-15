@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { Alert } from 'react-native';
 
 import LiftingScreen from '@/app/(tabs)/lifting';
-import { exercisesFor } from '@/constants/exercises';
+import { exerciseByName, exercisesFor } from '@/constants/exercises';
 import * as queries from '@/db/queries';
 
 /**
@@ -165,6 +165,72 @@ describe('the Lifting screen', () => {
     await renderLifting();
     await fireEvent.press(screen.getByLabelText('Variation B'));
     expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('records how much was left in the tank', async () => {
+    // The set that makes the estimate mean something: 185 x 8 says nothing about whether
+    // that was everything you had, which is the difference between a lift stalling and a
+    // lift getting easier at the same numbers.
+    await renderLifting();
+
+    const scheduled = firstOf('A');
+    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, weight in pounds`), '60');
+    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, reps`), '8,8,7');
+    await fireEvent.press(screen.getByLabelText(`${scheduled}, 2 reps left in reserve`));
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() =>
+      expect(mocked.upsertLiftEntry).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ exerciseName: scheduled, rir: 2 })
+      )
+    );
+  });
+
+  it('saves a session that was never rated as unrated', async () => {
+    // Null, not zero. Zero is the claim that the set went to failure, and the estimate
+    // reads it as a maximal effort -- so defaulting it would inflate every unrated lift.
+    await renderLifting();
+
+    const scheduled = firstOf('A');
+    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, weight in pounds`), '60');
+    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, reps`), '8,8,7');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() =>
+      expect(mocked.upsertLiftEntry).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ exerciseName: scheduled, rir: null })
+      )
+    );
+  });
+
+  it('clears the rating when the same chip is tapped again', async () => {
+    // Unrated is a real state and has to be reachable after a mis-tap, exactly like the
+    // energy and sleep scales.
+    await renderLifting();
+
+    const scheduled = firstOf('A');
+    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, reps`), '8');
+    await fireEvent.press(screen.getByLabelText(`${scheduled}, 2 reps left in reserve`));
+    await fireEvent.press(screen.getByLabelText(`${scheduled}, 2 reps left in reserve`));
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() =>
+      expect(mocked.upsertLiftEntry).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ exerciseName: scheduled, rir: null })
+      )
+    );
+  });
+
+  it('does not ask for effort on a timed hold', async () => {
+    // "How many did you have left" is a question about reps. A plank measured in seconds
+    // and a carry measured in yards have no answer to it.
+    await renderLifting();
+    const timed = exercisesFor('Full Body', 'A').find((e) => exerciseByName(e.name)?.metric === 'time');
+    expect(timed).toBeDefined();
+    expect(screen.queryByLabelText(`${timed!.name}, 2 reps left in reserve`)).toBeNull();
   });
 
   it('writes what was typed, under the date and program on screen', async () => {

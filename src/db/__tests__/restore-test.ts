@@ -42,6 +42,7 @@ function payload(over: Partial<Parameters<typeof buildBackup>[0]> = {}): BackupP
         reps: '8,8,7',
         variation: null,
         assisted: false,
+        rir: null,
       },
     ],
     settings: {
@@ -107,6 +108,7 @@ describe('replaceAllData', () => {
       reps: '5',
       variation: null,
       assisted: false,
+      rir: null,
     });
 
     await replaceAllData(db, payload());

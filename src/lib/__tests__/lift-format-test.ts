@@ -12,6 +12,7 @@ function lift(over: Partial<LiftEntry> = {}): LiftEntry {
     reps: null,
     variation: null,
     assisted: false,
+    rir: null,
     ...over,
   };
 }
@@ -55,5 +56,24 @@ describe('describeLiftSession', () => {
 
   it('drops a trailing .0 from a whole-number load', () => {
     expect(describeLiftSession(lift({ weight: 245, reps: '5' }), 'reps')).toBe('245 lb × 5');
+  });
+});
+
+describe('effort', () => {
+  it('says how much was left', () => {
+    expect(describeLiftSession(lift({ weight: 185, reps: '8', rir: 2 }))).toBe('185 lb × 8 (2 left)');
+  });
+
+  it('says when there was nothing left', () => {
+    // "0 left" reads like a typo. Failure is the thing that word means.
+    expect(describeLiftSession(lift({ weight: 185, reps: '8', rir: 0 }))).toBe('185 lb × 8 (to failure)');
+  });
+
+  it('says nothing about a session that was never rated', () => {
+    expect(describeLiftSession(lift({ weight: 185, reps: '8', rir: null }))).toBe('185 lb × 8');
+  });
+
+  it('states both when a set was assisted and rated', () => {
+    expect(describeLiftSession(lift({ weight: null, reps: '5', assisted: true, rir: 1 }))).toBe('5 (assisted, 1 left)');
   });
 });

@@ -193,6 +193,9 @@ function liftFields(row: Record<string, unknown>): BackupLift {
     reps: nullableString(row.reps),
     variation: variationOf(row.variation),
     assisted: bool(row.assisted),
+    // Absent in a backup taken before v13, and absent means unrated -- never zero, which
+    // would claim every restored set went to failure.
+    rir: num(row.rir),
   };
 }
 

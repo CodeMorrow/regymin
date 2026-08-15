@@ -51,14 +51,14 @@ import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
 import { FinisherWheel } from '@/components/finisher-wheel';
 import { progressAgainst } from '@/lib/session';
 import { deloadPlan, deloadStatus, deloadedExercises } from '@/lib/deload';
-import { DEFAULT_TRAINING_DAYS, parseNumberInput, programForDate } from '@/lib/calculations';
+import { DEFAULT_TRAINING_DAYS, parseIntInput, parseNumberInput, programForDate } from '@/lib/calculations';
 
-type ExerciseInput = { weight: string; reps: string; assisted: boolean };
+type ExerciseInput = { weight: string; reps: string; assisted: boolean; rir: string };
 type ExerciseInputs = Record<string, ExerciseInput>;
 
 /** An exercise with nothing entered against it. Shared so the swap path and the save path
  *  cannot disagree about what "empty" is. */
-const BLANK_INPUT: ExerciseInput = { weight: '', reps: '', assisted: false };
+const BLANK_INPUT: ExerciseInput = { weight: '', reps: '', assisted: false, rir: '' };
 
 /** Whether a routing parameter names a program this screen can actually show. Retired
  *  names still sit in old lift rows, and History can link to one. */
@@ -204,6 +204,8 @@ export default function LiftingScreen() {
             weight: entry.weight?.toString() ?? entry.loadLabel ?? '',
             reps: entry.reps ?? '',
             assisted: entry.assisted,
+            // Empty string is "not rated", which is not the same chip as 0.
+            rir: entry.rir?.toString() ?? '',
           };
         }
         setInputs(base);
@@ -300,7 +302,7 @@ export default function LiftingScreen() {
               // and a swapped-in exercise has no key until it is typed into. Destructuring
               // it directly threw, which rolled the transaction back and lost the whole
               // session -- every weight, not just the swapped one.
-              const { weight, reps, assisted } = inputs[ex.name] ?? BLANK_INPUT;
+              const { weight, reps, assisted, rir } = inputs[ex.name] ?? BLANK_INPUT;
               if (!weight && !reps && !assisted) {
                 await deleteLiftEntry(db, date, ex.name);
                 continue;
@@ -317,6 +319,9 @@ export default function LiftingScreen() {
                 reps: reps || null,
                 variation: hasVariations(dayType) ? variation : null,
                 assisted,
+                // Empty means unrated, and unrated is not zero: zero is the claim that the
+                // set went to failure, which the estimate reads as a maximal effort.
+                rir: parseIntInput(rir),
               });
             }
           })
@@ -495,6 +500,32 @@ export default function LiftingScreen() {
             </ThemedView>
           </ThemedView>
 
+          {/* Only where reps are what is being counted. "How many did you have left" is a
+              question about reps, and a timed plank or a loaded carry has no answer to it. */}
+          {metric === 'reps' ? (
+            <ThemedView style={styles.effortRow}>
+              <ThemedText type="sectionTitle" themeColor="textSecondary">
+                LEFT IN THE TANK
+              </ThemedText>
+              <SegmentedControl
+                options={RIR_OPTIONS}
+                value={inputs[ex.name]?.rir ?? ''}
+                // Re-tapping clears back to unrated, like the energy and sleep scales. An
+                // unrated session is a real state: it means the estimate reads the set the
+                // way it always has, rather than assuming anything about the effort.
+                onChange={(v) => {
+                  setDirty(true);
+                  setInputs((prev) => ({
+                    ...prev,
+                    [ex.name]: { ...(prev[ex.name] ?? BLANK_INPUT), rir: prev[ex.name]?.rir === v ? '' : v },
+                  }));
+                }}
+                accessibilityLabelFor={(v) => `${ex.name}, ${describeRirOption(v)}`}
+                disabled={isLoading}
+              />
+            </ThemedView>
+          ) : null}
+
           {details?.canBeAssisted && (
             <ThemedView style={styles.assistedRow}>
               <ThemedText type="small" themeColor="textSecondary">
@@ -544,6 +575,20 @@ export default function LiftingScreen() {
       </Card>
     </Screen>
   );
+}
+
+/**
+ * The reps-in-reserve scale, as chips.
+ *
+ * Zero to four, because past about four the set was a warm-up rather than working weight,
+ * and the estimate refuses to read that far from failure anyway. Chips rather than a
+ * keyboard: this gets answered standing over a bar with the set still in your arms.
+ */
+const RIR_OPTIONS = ['0', '1', '2', '3', '4'] as const;
+
+/** Spoken label for one chip. "2" alone means nothing read out of context. */
+function describeRirOption(value: string): string {
+  return value === '0' ? 'taken to failure' : `${value} reps left in reserve`;
 }
 
 /** "Last: 185 lb × 8,8,7 (Aug 4)", or a nudge when there is nothing to beat yet. */
@@ -608,6 +653,7 @@ const styles = StyleSheet.create({
   swapList: { gap: Spacing.one, backgroundColor: 'transparent' },
   swapOption: { paddingVertical: Spacing.one },
   finishCard: { gap: Spacing.two },
+  effortRow: { gap: Spacing.one, backgroundColor: 'transparent' },
   exerciseCard: {
     gap: Spacing.two,
   },

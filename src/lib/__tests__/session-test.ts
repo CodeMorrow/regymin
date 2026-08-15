@@ -13,6 +13,7 @@ function entryFor(exerciseName: string, over: Partial<LiftEntry> = {}): LiftEntr
     reps: '8,8,7',
     variation: null,
     assisted: false,
+    rir: null,
     ...over,
   };
 }

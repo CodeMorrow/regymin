@@ -131,8 +131,8 @@ export default function ExerciseScreen() {
             </ThemedText>
           ) : null}
           <ThemedText type="small" themeColor="textMuted">
-            Epley estimate from your best set, across {trend.sessions} sessions. A guide to the
-            direction, not a number to attempt.
+            {describeBasis(history)} across {trend.sessions} sessions. A guide to the direction,
+            not a number to attempt.
           </ThemedText>
         </Card>
       ) : null}
@@ -158,6 +158,21 @@ export default function ExerciseScreen() {
       </Card>
     </Screen>
   );
+}
+
+/**
+ * What the estimate was drawn from, which depends on whether you rated the effort.
+ *
+ * Worth saying, because the two readings are not comparable in the same way: an unrated set
+ * is read as though it went to failure, which is what the estimate has always assumed. A
+ * rated one is read as the reps you did plus the reps you had left, which is the honest
+ * version and the one that can tell a lift getting easier from a lift standing still.
+ */
+function describeBasis(history: readonly LiftEntry[]): string {
+  const rated = history.filter((entry) => entry.rir != null).length;
+  if (rated === 0) return 'Epley estimate from your best set,';
+  if (rated === history.length) return 'Epley estimate from your last set and the reps you had left,';
+  return 'Epley estimate — from your last set and the reps you had left where you rated the effort, and from your best set where you did not —';
 }
 
 /** "Up 4% over 5 sessions", or the flat case said plainly rather than dressed up. */

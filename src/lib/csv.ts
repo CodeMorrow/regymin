@@ -66,7 +66,16 @@ export const DAILY_HEADERS = [
   'Notes',
 ] as const;
 
-export const LIFT_HEADERS = ['Date', 'Day type', 'Exercise', 'Weight (lb)', 'Band', 'Reps', 'Assisted'] as const;
+export const LIFT_HEADERS = [
+  'Date',
+  'Day type',
+  'Exercise',
+  'Weight (lb)',
+  'Band',
+  'Reps',
+  'Assisted',
+  'Reps in reserve',
+] as const;
 
 /** Every daily entry, oldest first. The builder owns the order rather than trusting its
  *  caller -- screens list newest-first, but a file read top to bottom should run forwards
@@ -113,6 +122,9 @@ export function buildLiftEntriesCsv(entries: readonly LiftEntry[]): string {
       e.reps,
       // yes/no rather than 1/0, and never blank: an unflagged set is a real "no".
       e.assisted ? 'yes' : 'no',
+      // Blank for a session that was never rated, which is not the same as 0 -- zero is the
+      // claim that the set went to failure.
+      csvNumber(e.rir),
     ]);
   return toCsv(LIFT_HEADERS, rows);
 }

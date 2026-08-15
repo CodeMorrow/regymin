@@ -112,6 +112,7 @@ mattered, not after five months of logging.
 | Lifting programs, rotation, exercise detail screens | Job 3 — keep training happening |
 | Run days | Job 3, and honest denominators — a run is a session |
 | Estimated 1RM and the strength trend | Job 2 in phase one, Job 3 in phase two |
+| Reps left in the tank, per session | Job 3 — what makes the estimate mean something |
 | Deload week, every fifth | Job 3 — the lighter week arrives either way |
 | Daily and weekly reminders | All three. Nothing else is used if the app is not opened |
 | Days logged out of the last 30 | Job 1 — feedback on the habit everything else rests on |
@@ -166,9 +167,6 @@ What is left, from the same training and behavioural review:
 - **No implementation intentions.** The app knows which days you train and never asks when
   or where. Specifying that in advance is among the cheapest interventions in the
   behavioural literature. It is two text fields.
-- **Intensity is never expressed.** Rep targets exist; proximity to failure does not. On a
-  cut the approach is to hold load high and let volume fall, and "3 × 8-10" says nothing
-  about whether those sets were hard — which also limits what the estimated 1RM can mean.
 - **Nothing has a view of total load.** Three lifting days plus runs plus optional
   finishers, all on a deficit. Running hard the day before deadlifts is the classic
   interference pattern and nothing would flag it.

@@ -68,6 +68,15 @@ export interface LiftEntry {
    *  and eight unassisted are different sets, and without this the history says they are
    *  the same. NOT NULL DEFAULT 0: an unflagged set is a real "no". */
   assisted: boolean;
+  /**
+   * Reps left in the tank at the end of the last set. 0 means it went to failure.
+   *
+   * Nullable, and null is not zero here in the strongest sense in the app: zero is the
+   * claim "I could not have done another rep", which is a big claim, and every set logged
+   * before this column existed makes no claim at all. The estimate reads an unrated set
+   * exactly as it always did.
+   */
+  rir: number | null;
 }
 
 /** Calorie and protein targets are deliberately absent: they are derived from current
@@ -110,7 +119,7 @@ export interface Settings {
 /** Bump this and add a matching `if (version === N)` block below for every schema change.
  *  Blocks run in sequence and each one advances `version`, so a database created at any
  *  older version catches up by replaying only the migrations it hasn't seen yet. */
-export const DATABASE_VERSION = 12;
+export const DATABASE_VERSION = 13;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
@@ -288,6 +297,18 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     ALTER TABLE settings ADD COLUMN weekly_reminder_min INTEGER;
     `);
     version = 12;
+  }
+
+  if (version === 12) {
+    // Reps in reserve, per session, describing the last set -- which is the one "how many
+    // did you have left" naturally refers to.
+    //
+    // Nullable with no default, and that matters more here than anywhere else in the
+    // schema: 0 is not "unknown", it is the claim that the set went to failure. Backfilling
+    // zero would retroactively assert that every set ever logged was maximal, which would
+    // rewrite five months of estimated maxes into numbers you never earned.
+    await db.execAsync(`ALTER TABLE lift_entries ADD COLUMN rir INTEGER;`);
+    version = 13;
   }
 
   await db.execAsync(`PRAGMA user_version = ${version};`);

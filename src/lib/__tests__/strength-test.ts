@@ -21,6 +21,7 @@ function lift(over: Partial<LiftEntry> & { date: string }): LiftEntry {
     reps: '8,8,7',
     variation: 'A',
     assisted: false,
+    rir: null,
     ...over,
   };
 }
@@ -127,6 +128,64 @@ describe('bestSetE1RM', () => {
 
   it('ignores a set whose reps are all too high to estimate from', () => {
     expect(bestSetE1RM(lift({ date: '2026-08-10', weight: 95, reps: '20,20' }))).toBeNull();
+  });
+});
+
+describe('effort, where it is recorded', () => {
+  it('estimates from what you could have done, not what you did', () => {
+    // Epley answers "what is your max" from a set taken to failure. A set with reps left in
+    // the tank is not that set: 185 x 8 with two more available is the same evidence as
+    // 185 x 10 to failure, and reading it as an 8 understates the lift.
+    const rated = lift({ date: '2026-08-10', weight: 185, reps: '8', rir: 2 });
+    expect(bestSetE1RM(rated)).toBeCloseTo(estimate1RM(185, 10)!, 5);
+  });
+
+  it('reads a set taken to failure exactly as before', () => {
+    // Zero is the claim "I could not have done another rep", which is what the estimate has
+    // always assumed of every set. Rating one as such must not move its number.
+    const failed = lift({ date: '2026-08-10', weight: 185, reps: '8', rir: 0 });
+    const unrated = lift({ date: '2026-08-10', weight: 185, reps: '8', rir: null });
+    expect(bestSetE1RM(failed)).toBe(bestSetE1RM(unrated));
+  });
+
+  it('leaves five months of unrated history alone', () => {
+    // Null is not zero and is not four. Every set logged before this column existed makes no
+    // claim about effort, and backfilling one would rewrite estimates you never earned.
+    const unrated = lift({ date: '2026-08-10', weight: 185, reps: '6,6,5', rir: null });
+    expect(bestSetE1RM(unrated)).toBeCloseTo(estimate1RM(185, 6)!, 5);
+  });
+
+  it('rates the last set, which is the one you had reps left in', () => {
+    // "How many did you have left" describes where you stopped. Applying the rating to the
+    // best set instead would credit the first set with reserve it did not have -- by the
+    // third set of 185 the first set's spare reps are long gone.
+    const entry = lift({ date: '2026-08-10', weight: 185, reps: '8,8,6', rir: 2 });
+    expect(bestSetE1RM(entry)).toBeCloseTo(estimate1RM(185, 8)!, 5);
+  });
+
+  it('refuses a set too far from failure to estimate from', () => {
+    // Ten reps with four left is fourteen effective, well past where the formula holds.
+    expect(bestSetE1RM(lift({ date: '2026-08-10', weight: 135, reps: '10', rir: 4 }))).toBeNull();
+  });
+
+  it('ignores a rating that is not a count of reps', () => {
+    // Nothing in the app writes these, but a hand-edited row should degrade to "unrated"
+    // rather than move the number by a negative amount.
+    const bad = lift({ date: '2026-08-10', weight: 185, reps: '8', rir: -2 });
+    expect(bestSetE1RM(bad)).toBe(bestSetE1RM(lift({ date: '2026-08-10', weight: 185, reps: '8', rir: null })));
+  });
+
+  it('still refuses a band or a bodyweight set, however it was rated', () => {
+    expect(bestSetE1RM(lift({ date: '2026-08-10', weight: null, loadLabel: 'Green', reps: '15', rir: 1 }))).toBeNull();
+    expect(bestSetE1RM(lift({ date: '2026-08-10', weight: null, reps: '12', rir: 1 }))).toBeNull();
+  });
+
+  it('makes two sessions comparable that were not', () => {
+    // The whole point. Same weight, same reps, different effort: without the rating these
+    // are one flat line, and the second is the one that says the lift is getting easier.
+    const hard = bestSetE1RM(lift({ date: '2026-08-03', weight: 185, reps: '8', rir: 0 }))!;
+    const easy = bestSetE1RM(lift({ date: '2026-08-10', weight: 185, reps: '8', rir: 3 }))!;
+    expect(easy).toBeGreaterThan(hard);
   });
 });
 
