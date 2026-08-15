@@ -11,8 +11,10 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { hasWeightChartData, WeightChart } from '@/components/weight-chart';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { strengthSignal, strengthTrends } from '@/lib/strength';
 import { deloadPlan, deloadStatus } from '@/lib/deload';
+import { consistencyExplainer, loggingConsistency } from '@/lib/consistency';
 import {
   getFirstEntryDate,
   getSettings,
@@ -58,6 +60,7 @@ const REFLECTION_QUESTIONS = [
 export default function DashboardScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
+  const theme = useTheme();
   const [entries, setEntries] = useState<DailyEntry[]>([]);
   /** Every logged set, for the strength trends. Unbounded on purpose -- the trend window
    *  is applied per exercise, and five sessions of one lift can span months. */
@@ -127,6 +130,11 @@ export default function DashboardScreen() {
   // window: a training streak longer than that window would truncate and put the cycle out
   // of step with the training that produced it.
   const deload = useMemo(() => deloadPlan(deloadStatus(lifts.map((l) => l.date), today)), [lifts, today]);
+  // The window is 30 days and the fetch covers 56, so this reads the whole of it.
+  const consistency = useMemo(
+    () => loggingConsistency(entries, { asOfDate: today, firstEntryDate }),
+    [entries, today, firstEntryDate]
+  );
   const lost = settings ? lbsLost(currentAvg, settings.startWeight) : null;
   const currentBmi = settings?.heightInches && currentAvg ? bmi(currentAvg, settings.heightInches) : null;
 
@@ -217,6 +225,33 @@ export default function DashboardScreen() {
           />
         </Card>
       )}
+
+      {/* Directly above the button it is about, so the number and the behaviour it
+          measures are in the same glance. A count and never a streak: a streak makes one
+          day away cost everything before it, which is the all-or-nothing mechanism that
+          turns a skipped day into a skipped fortnight. */}
+      {consistency ? (
+        <Card style={styles.consistencyCard}>
+          <ThemedView style={styles.consistencyRow}>
+            <ThemedText type="sectionTitle" themeColor="textSecondary">
+              LOGGING
+            </ThemedText>
+            <ThemedText type="defaultBold">
+              {consistency.daysLogged} of {consistency.windowDays} days
+            </ThemedText>
+          </ThemedView>
+          {/* The bar is the same fact as the fraction, in a form you can read without
+              doing the division. */}
+          <ThemedView style={[styles.consistencyTrack, { backgroundColor: theme.backgroundSelected }]}>
+            <ThemedView
+              style={[styles.consistencyFill, { width: `${consistency.pct}%`, backgroundColor: theme.accent }]}
+            />
+          </ThemedView>
+          <ThemedText type="small" themeColor="textMuted">
+            {consistencyExplainer(consistency.windowDays)}
+          </ThemedText>
+        </Card>
+      ) : null}
 
       <Button label="Log today" onPress={() => router.push('/log')} />
 
@@ -422,6 +457,20 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   goalCard: { gap: Spacing.two },
+  consistencyCard: { gap: Spacing.one },
+  consistencyRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  consistencyTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  consistencyFill: { height: 6, borderRadius: 3 },
   chartCard: { gap: Spacing.two },
   reviewHeading: { marginTop: Spacing.three },
   nonNegotiableRow: {

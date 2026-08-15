@@ -455,6 +455,19 @@ export interface WeeklySummary {
   daysLogged: number;
 }
 
+/**
+ * Whether a day was actually logged.
+ *
+ * Weight or calories, because those are the two the daily entry exists for -- and because
+ * a row is not proof of one. The finisher wheel writes a row on its own, so a day that
+ * exists only because you spun a wheel has to stay distinguishable from a day you filled
+ * in. Defined once here and shared, so the weekly count and the 30-day count cannot
+ * quietly disagree about what "logged" means.
+ */
+export function isDayLogged(entry: DailyEntry): boolean {
+  return entry.weight != null || entry.calories != null;
+}
+
 function avgOf(values: (number | null)[]): number | null {
   const nonNull = values.filter((v): v is number => v != null);
   if (nonNull.length === 0) return null;
@@ -489,7 +502,7 @@ export function weeklySummaryForDate(entries: DailyEntry[], date: string): Weekl
     avgSleepQuality: avgOf(thisWeek.map((e) => e.sleepQuality)),
     avgSteps: avgOf(thisWeek.map((e) => e.steps)),
     avgEnergy: avgOf(thisWeek.map((e) => e.energyRating)),
-    daysLogged: thisWeek.filter((e) => e.weight != null || e.calories != null).length,
+    daysLogged: thisWeek.filter(isDayLogged).length,
   };
 }
 
