@@ -61,7 +61,7 @@ const FIELDS: { key: FieldKey; label: string; hint: string }[] = [
   {
     key: 'deficitTarget',
     label: 'Daily calorie deficit',
-    hint: `Default ${DEFAULT_DEFICIT_CALORIES} — roughly 1 lb/week. This is the calorie knob; your targets above follow from it.`,
+    hint: `Default ${DEFAULT_DEFICIT_CALORIES} — roughly 1 lb/week. This is the calorie knob, and it is also what tells the app which way you are trying to move: set it to 0 to maintain, or negative to gain. The weekly review reads a flat fortnight completely differently in each.`,
   },
 ];
 

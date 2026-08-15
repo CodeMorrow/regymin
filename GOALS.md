@@ -6,12 +6,29 @@ does it serve?" gets questioned before it gets built.
 
 ## The goal
 
-**Reach the goal weight without losing muscle, and still have the data a year from now.**
+**Reach the goal weight without losing muscle, then stay there and get stronger and more mobile —
+and still have the data a year from now.**
 
-Everything else is in service of that. The mechanism is not complicated and the app does
-not pretend otherwise: a calorie deficit does the weight loss, lifting preserves the muscle
-while it happens, and the app's job is to make the daily inputs cheap enough to actually
-record and the weekly signal honest enough to act on.
+Two phases, and the second one is not an afterthought. The cut is the current phase, not the
+point of the app; treating it as the point is how a tracker ends up useless the week you
+stop cutting.
+
+The mechanism is not complicated and the app does not pretend otherwise: a calorie deficit
+does the weight loss, lifting preserves the muscle while it happens, and the app's job is to
+make the daily inputs cheap enough to actually record and the weekly signal honest enough to
+act on. In phase two the same loop runs with a different target — the scale should not move,
+and the numbers worth watching move to the bar and the stretch.
+
+### The phase is derived, not declared
+
+There is no phase setting. The daily calorie deficit is the one knob, and the phase follows
+from it: a real deficit means cutting, roughly zero means maintaining, negative means
+gaining. Same reason as everything else here — a stored phase could disagree with the
+deficit describing it, and nothing would say which was right.
+
+This matters because **the same fortnight means opposite things in different phases.** Two
+flat weeks while cutting is a stall to fix. Two flat weeks while maintaining is the plan
+working. The weekly review reads the phase before it says anything.
 
 ## What the app actually is
 
@@ -34,8 +51,10 @@ numbers into one weekly sentence you can act on.
    The weekly average, the trend against the prior week, and adherence against the three
    non-negotiables are the real signal. The calorie suggestion comes out of that, not out of
    a single bad morning.
-3. **Keep training happening.** Three sessions a week, on a schedule that recommends rather
-   than dictates, with enough variety that month four looks different from month one.
+3. **Keep training happening.** Three lifting sessions a week plus runs, on a schedule that
+   recommends rather than dictates, with three variations of each program so month four
+   looks different from month one. This is the job that outlives the cut: in phase two it
+   becomes the *only* job that shows progress, because the scale is meant to sit still.
 
 ## Principles
 
@@ -99,9 +118,10 @@ would look the same.
 It is also not a training session: it never counts toward the weekly total, never creates a
 lift entry, and writes only the circuit name.
 
-**The standing caution.** A 500-calorie deficit already compromises recovery. If a finisher
-ever makes the next lifting session worse, it has cost more than it gave — the lifting is
-what preserves muscle while cutting, and that outranks everything the wheel does.
+**The standing caution.** A calorie deficit already compromises recovery. If a finisher ever
+makes the next lifting session worse, it has cost more than it gave — the lifting is what
+preserves muscle while cutting and what builds it afterwards, and that outranks everything
+the wheel does in either phase.
 
 ## What this is not
 
@@ -120,5 +140,20 @@ what preserves muscle while cutting, and that outranks everything the wheel does
 - The daily entry gets filled in most days, and does not feel like a chore.
 - The weekly review changes a decision at least sometimes. A review you always ignore is a
   screen that should not exist.
-- The scale reaches the goal.
+- The scale reaches the goal — and then stays there while the lifts go up.
 - A year from now the data is all still there, and readable outside the app.
+
+## Known gaps
+
+Written down so they are decisions rather than oversights. All three came out of a training
+and behavioural review of the app against these goals.
+
+- **Nothing prompts you to open it.** No notifications at all. The whole product is a
+  feedback loop that only closes if you remember unaided, which makes "the daily entry gets
+  filled in most days" a hope rather than a design. The largest gap on this page.
+- **No progressive overload tracking.** The app shows what you lifted last time and stops:
+  no estimated 1RM, no trend, no stall detection. Strength is the readout for whether muscle
+  is being kept during a cut and the whole point in phase two, and it is the one number the
+  app records and never interprets.
+- **No deload.** A five-week cadence was agreed and never built, and the week has since
+  grown from three sessions to five.

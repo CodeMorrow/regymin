@@ -19,7 +19,9 @@ import {
   formatWeight,
   DEFAULT_DEFICIT_CALORIES,
   lbsLost,
+  hasReachedGoal,
   lbsToGoal,
+  trainingPhase,
   rolling7DayAvg,
   ROLLING_AVG_WINDOW_DAYS,
   toDateKey,
@@ -100,6 +102,10 @@ export default function DashboardScreen() {
   );
 
   const toGo = settings ? lbsToGoal(currentAvg, settings.goalWeight) : null;
+  // The single biggest moment in the plan, and until now the app marked it by showing a
+  // negative number in a tile labelled "To go".
+  const reachedGoal = settings ? hasReachedGoal(currentAvg, settings.goalWeight) : false;
+  const phase = trainingPhase(settings?.deficitTarget ?? null);
   const lost = settings ? lbsLost(currentAvg, settings.startWeight) : null;
   const currentBmi = settings?.heightInches && currentAvg ? bmi(currentAvg, settings.heightInches) : null;
 
@@ -125,9 +131,26 @@ export default function DashboardScreen() {
 
       <ThemedView style={styles.statsRow}>
         <StatTile label="Lost" value={lost != null ? formatWeight(lost) : EMPTY} unit="lb" />
-        <StatTile label="To go" value={toGo != null ? formatWeight(toGo) : EMPTY} unit="lb" />
+        <StatTile
+          label={reachedGoal ? 'Past goal' : 'To go'}
+          value={toGo != null ? formatWeight(Math.abs(toGo)) : EMPTY}
+          unit="lb"
+        />
         <StatTile label="BMI" value={currentBmi != null ? currentBmi.toFixed(1) : EMPTY} />
       </ThemedView>
+
+      {reachedGoal && phase === 'cut' ? (
+        <Card style={styles.goalCard}>
+          <ThemedText type="defaultBold" themeColor="accent">
+            You hit your goal weight.
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            The deficit has done its job. Set your daily deficit to 0 in Settings and the app
+            switches to maintenance — a flat scale stops reading as a stall, and progress starts
+            showing up in the gym instead.
+          </ThemedText>
+        </Card>
+      ) : null}
 
       {chartHasData && (
         <Card style={styles.chartCard}>
@@ -347,6 +370,7 @@ const styles = StyleSheet.create({
     gap: Spacing.half,
     backgroundColor: 'transparent',
   },
+  goalCard: { gap: Spacing.two },
   chartCard: { gap: Spacing.two },
   reviewHeading: { marginTop: Spacing.three },
   nonNegotiableRow: {

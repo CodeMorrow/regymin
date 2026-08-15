@@ -96,6 +96,13 @@ export function rolling7DayAvg(entries: DailyEntry[], forDate: string, firstEntr
 const ACTIVITY_MULTIPLIER = 1.45;
 /** Default daily deficit, ~1 lb/week. User-adjustable; it's the one manual calorie knob. */
 export const DEFAULT_DEFICIT_CALORIES = 500;
+
+/** What you are currently asking your bodyweight to do. */
+export type TrainingPhase = 'cut' | 'maintain' | 'surplus';
+
+/** Deficits inside this band count as maintenance -- they are smaller than the error on the
+ *  TDEE estimate they are subtracted from. */
+const MAINTENANCE_BAND_CALORIES = 100;
 const PROTEIN_G_PER_LB = 0.9;
 const FAT_PCT_OF_CALORIES = 0.28;
 const CAL_PER_G_PROTEIN = 4;
@@ -189,6 +196,30 @@ export function bmi(weightLb: number, heightInches: number): number | null {
 export function lbsToGoal(currentAvg: number | null, goalWeight: number | null): number | null {
   if (currentAvg == null || goalWeight == null) return null;
   return currentAvg - goalWeight;
+}
+
+/**
+ * Which way you are currently trying to move, derived from the one calorie knob.
+ *
+ * Derived rather than stored, for the same reason the targets and the pace are: a stored
+ * phase could disagree with the deficit that is supposed to describe it, and nothing would
+ * say which was right. Change the deficit and the phase follows.
+ */
+export function trainingPhase(deficitCalories: number | null): TrainingPhase {
+  // Null only happens before settings load -- the column is backfilled to 500 everywhere.
+  if (deficitCalories == null) return 'cut';
+  // A deficit smaller than the error bars on the TDEE estimate is not a deficit. Calling it
+  // one would have the app chasing a trend it has no ability to produce.
+  if (deficitCalories > MAINTENANCE_BAND_CALORIES) return 'cut';
+  if (deficitCalories < -MAINTENANCE_BAND_CALORIES) return 'surplus';
+  return 'maintain';
+}
+
+/** True once the average has reached the goal. Compared against the weekly average rather
+ *  than a single morning, which can cross the line and be back over it by Thursday. */
+export function hasReachedGoal(currentAvg: number | null, goalWeight: number | null): boolean {
+  if (currentAvg == null || goalWeight == null) return false;
+  return currentAvg <= goalWeight;
 }
 
 export function lbsLost(currentAvg: number | null, startWeight: number | null): number | null {
@@ -552,6 +583,16 @@ export function workoutCompletion(
 const FLAT_WEEK_LB = 0.5;
 /** Losing faster than this per week risks muscle loss, per the tracking system's rules. */
 const FAST_LOSS_LB_PER_WEEK = 1.5;
+/**
+ * The band worth gaining in, per week.
+ *
+ * Below the floor the surplus is not producing anything and is probably not real. Above the
+ * ceiling it is outrunning what can be built with it and the extra is mostly fat. Both are
+ * narrower than the cutting thresholds because a surplus is a smaller number to begin with
+ * -- reusing FLAT_WEEK_LB here would have called a textbook lean-gain rate a stall.
+ */
+const SURPLUS_FLOOR_LB_PER_WEEK = 0.2;
+const SURPLUS_CEILING_LB_PER_WEEK = 1;
 /** "Solid adherence" is defined by the weekly review question "Did I hit my protein target
  *  most days (5+/7)?" -- expressed as days rather than a round percentage so the threshold
  *  stays tied to that definition instead of drifting to an invented number. */
@@ -753,7 +794,72 @@ export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInp
       inputs.liftDates ?? [],
       plannedSessions
     ),
-    suggestion: suggestCalorieAdjustment(weeks, { adherencePct, lowEnergyDays, lowSleepQualityDays }),
+    suggestion: suggestCalorieAdjustment(weeks, {
+      adherencePct,
+      lowEnergyDays,
+      lowSleepQualityDays,
+      phase: trainingPhase(inputs.deficitCalories),
+    }),
+  };
+}
+
+/**
+ * The rules once you are no longer trying to lose.
+ *
+ * Kept apart from the cutting rules rather than folded in, because the same fortnight means
+ * opposite things in the two phases: flat while cutting is a stall to fix, and flat while
+ * maintaining is the plan working. Running both through one set of thresholds is how the
+ * engine came to answer "consider a small cut" to someone deliberately holding steady.
+ */
+function steadyStateSuggestion(phase: TrainingPhase, avgChange: number): CalorieSuggestion {
+  if (phase === 'maintain') {
+    if (avgChange <= -FLAT_WEEK_LB) {
+      return {
+        kind: 'add',
+        deltaRange: [100, 200],
+        headline: 'Eat a little more',
+        rationale: `Down ${Math.abs(avgChange).toFixed(1)} lb/week on average. At maintenance that means the target is set below what you actually burn — however slow the drift, it is still a deficit.`,
+      };
+    }
+    if (avgChange >= FLAT_WEEK_LB) {
+      return {
+        kind: 'cut',
+        deltaRange: [-200, -100],
+        headline: 'Trim it back a little',
+        rationale: `Up ${avgChange.toFixed(1)} lb/week on average. A small reduction should settle it without turning maintenance into another cut.`,
+      };
+    }
+    return {
+      kind: 'hold',
+      deltaRange: null,
+      headline: 'Holding — nothing to change',
+      rationale: 'Weight is steady across two weeks, which is exactly what maintenance is meant to look like. Progress now shows up in the gym rather than on the scale.',
+    };
+  }
+
+  // Surplus. Past about a pound a week the extra is mostly fat whatever the training looks
+  // like, and nothing at all means the surplus is not real.
+  if (avgChange >= SURPLUS_CEILING_LB_PER_WEEK) {
+    return {
+      kind: 'cut',
+      deltaRange: [-200, -100],
+      headline: 'Gaining faster than you can use',
+      rationale: `Up ${avgChange.toFixed(1)} lb/week. Past about ${SURPLUS_CEILING_LB_PER_WEEK} lb/week the extra is mostly fat regardless of how the training is going.`,
+    };
+  }
+  if (avgChange < SURPLUS_FLOOR_LB_PER_WEEK) {
+    return {
+      kind: 'add',
+      deltaRange: [100, 200],
+      headline: 'Eat a little more',
+      rationale: 'Barely moving across two weeks on a surplus, which means the surplus is not one. Add calories until the scale does something.',
+    };
+  }
+  return {
+    kind: 'hold',
+    deltaRange: null,
+    headline: 'Stay the course',
+    rationale: `Up ${avgChange.toFixed(1)} lb/week, which is about the rate worth gaining at. No change needed.`,
   };
 }
 
@@ -764,6 +870,9 @@ export interface AdjustmentContext {
   lowEnergyDays: number;
   /** Nights rated below 3 on the sleep-quality scale (see `lowSleepQualityDayCount`). */
   lowSleepQualityDays: number;
+  /** Which way you are trying to move. Defaults to cutting, which is what every caller
+   *  meant before phases existed. */
+  phase?: TrainingPhase;
 }
 
 /**
@@ -788,7 +897,7 @@ export interface AdjustmentContext {
  */
 export function suggestCalorieAdjustment(
   weeks: WeeklySummary[],
-  { adherencePct, lowEnergyDays, lowSleepQualityDays }: AdjustmentContext
+  { adherencePct, lowEnergyDays, lowSleepQualityDays, phase = 'cut' }: AdjustmentContext
 ): CalorieSuggestion {
   const recent = weeks.filter((w) => w.changeFromPriorWeek != null).slice(0, 2);
   if (recent.length < 2) {
@@ -829,6 +938,8 @@ export function suggestCalorieAdjustment(
       rationale: `${joined.charAt(0).toUpperCase()}${joined.slice(1)} this week. When that happens, sleep and stress are usually the real driver, not calories. Cutting further here tends to make both worse.`,
     };
   }
+
+  if (phase !== 'cut') return steadyStateSuggestion(phase, avgChange);
 
   const isFlat = changes.every((c) => Math.abs(c) <= FLAT_WEEK_LB);
   if (isFlat) {
