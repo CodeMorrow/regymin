@@ -37,6 +37,9 @@ describe('input parsing', () => {
   it('parses valid numbers', () => {
     expect(parseNumberInput('228.4')).toBe(228.4);
     expect(parseIntInput('2450')).toBe(2450);
+    // Zero is a value, not an absence. The effort rating writes 0 for a set taken to
+    // failure, and a parser that folded it into null would silently unrate that session.
+    expect(parseIntInput('0')).toBe(0);
     expect(parseIntInput('2450.9')).toBe(2450);
   });
 

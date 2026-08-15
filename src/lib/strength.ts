@@ -138,6 +138,10 @@ export interface LiftTrend {
   /** Change from the window's first session to its last, as a percentage. */
   changePct: number;
   sessions: number;
+  /** How many of those sessions carried an effort rating. A rated session is read as the
+   *  last set plus the reps left over; an unrated one at face value, so a window that mixes
+   *  the two is not comparing quite like with like -- and the screen says so. */
+  rated: number;
   direction: 'up' | 'flat' | 'down';
 }
 
@@ -168,12 +172,12 @@ export function strengthTrends(
   for (const [exerciseName, entries] of byExercise) {
     // Sorted here rather than trusting the caller: the query returns newest first, the
     // tests build oldest first, and the arithmetic below depends on knowing which is which.
-    const estimates = entries
+    const estimable = entries
       .slice()
       .sort((a, b) => a.date.localeCompare(b.date))
-      .map((entry) => bestSetE1RM(entry))
-      .filter((value): value is number => value != null)
+      .filter((entry) => bestSetE1RM(entry) != null)
       .slice(-window);
+    const estimates = estimable.map((entry) => bestSetE1RM(entry) as number);
 
     if (estimates.length < MIN_TREND_SESSIONS) continue;
 
@@ -186,6 +190,7 @@ export function strengthTrends(
       best: Math.max(...estimates),
       changePct,
       sessions: estimates.length,
+      rated: estimable.filter((entry) => entry.rir != null).length,
       direction:
         changePct >= MEANINGFUL_STRENGTH_CHANGE_PCT
           ? 'up'

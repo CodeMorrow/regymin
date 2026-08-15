@@ -224,6 +224,19 @@ describe('the Lifting screen', () => {
     );
   });
 
+  it('does not create a row for an exercise that was only rated', async () => {
+    // Reps are the universal signal that work happened -- a rating on its own is a tap, not
+    // a set, and writing it would put an exercise in your history you never did.
+    await renderLifting();
+
+    const scheduled = firstOf('A');
+    await fireEvent.press(screen.getByLabelText(`${scheduled}, 2 reps left in reserve`));
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.deleteLiftEntry).toHaveBeenCalled());
+    expect(mocked.upsertLiftEntry).not.toHaveBeenCalled();
+  });
+
   it('does not ask for effort on a timed hold', async () => {
     // "How many did you have left" is a question about reps. A plank measured in seconds
     // and a carry measured in yards have no answer to it.

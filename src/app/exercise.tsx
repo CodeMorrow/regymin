@@ -131,7 +131,7 @@ export default function ExerciseScreen() {
             </ThemedText>
           ) : null}
           <ThemedText type="small" themeColor="textMuted">
-            {describeBasis(history)} across {trend.sessions} sessions. A guide to the direction,
+            {describeBasis(trend)} across {trend.sessions} sessions. A guide to the direction,
             not a number to attempt.
           </ThemedText>
         </Card>
@@ -168,10 +168,9 @@ export default function ExerciseScreen() {
  * rated one is read as the reps you did plus the reps you had left, which is the honest
  * version and the one that can tell a lift getting easier from a lift standing still.
  */
-function describeBasis(history: readonly LiftEntry[]): string {
-  const rated = history.filter((entry) => entry.rir != null).length;
-  if (rated === 0) return 'Epley estimate from your best set,';
-  if (rated === history.length) return 'Epley estimate from your last set and the reps you had left,';
+function describeBasis(trend: LiftTrend): string {
+  if (trend.rated === 0) return 'Epley estimate from your best set,';
+  if (trend.rated === trend.sessions) return 'Epley estimate from your last set and the reps you had left,';
   return 'Epley estimate — from your last set and the reps you had left where you rated the effort, and from your best set where you did not —';
 }
 

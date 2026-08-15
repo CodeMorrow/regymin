@@ -295,6 +295,15 @@ describe('excluded sessions', () => {
     expect(strengthTrends(all, { excludeDates: excluded })).toEqual([]);
   });
 
+  it('reports how many sessions in the window were rated', () => {
+    // The screen says which reading the number came from, and it has to describe the
+    // sessions the trend actually used rather than every session on file.
+    const sessionsList = sessions([200, 200, 200, 200]);
+    const rated = sessionsList.map((entry, i) => (i >= 2 ? { ...entry, rir: 2 } : entry));
+    expect(strengthTrends(rated)[0].rated).toBe(2);
+    expect(strengthTrends(sessionsList)[0].rated).toBe(0);
+  });
+
   it('changes nothing when the set is empty', () => {
     const rising = sessions([185, 195, 205, 215]);
     expect(strengthTrends(rising, { excludeDates: new Set() })).toEqual(strengthTrends(rising));

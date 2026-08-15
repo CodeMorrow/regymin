@@ -9,6 +9,7 @@ import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { SELECTABLE_PROGRAMS } from '@/constants/exercises';
 import { listDailyEntries, listLiftDays } from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
 import { allWeeklySummaries, formatDuration, formatWeight, runPace, type WeeklySummary } from '@/lib/calculations';
@@ -72,7 +73,10 @@ export default function HistoryScreen() {
                   <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
                     {describeDay(item, liftDays[item.date])}
                   </ThemedText>
-                  {liftDays[item.date] ? (
+                  {/* Retired program names still sit in old rows, and the Lifting screen
+                      cannot show one -- linking there would open the right date under the
+                      wrong session. */}
+                  {canOpenSession(liftDays[item.date]) ? (
                     <Pressable
                       onPress={() =>
                         router.push({
@@ -136,6 +140,11 @@ export default function HistoryScreen() {
       )}
     </Screen>
   );
+}
+
+/** Whether the Lifting screen can show the session logged on a day. */
+function canOpenSession(program: string | undefined): program is string {
+  return program != null && (SELECTABLE_PROGRAMS as readonly string[]).includes(program);
 }
 
 /**

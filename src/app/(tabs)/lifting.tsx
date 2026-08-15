@@ -303,6 +303,9 @@ export default function LiftingScreen() {
               // it directly threw, which rolled the transaction back and lost the whole
               // session -- every weight, not just the swapped one.
               const { weight, reps, assisted, rir } = inputs[ex.name] ?? BLANK_INPUT;
+              // A rating on its own is deliberately not enough to keep the row. Reps are
+              // the signal that work happened; an effort chip with nothing beside it is a
+              // tap, and writing it would put an exercise in your history you never did.
               if (!weight && !reps && !assisted) {
                 await deleteLiftEntry(db, date, ex.name);
                 continue;
@@ -521,7 +524,7 @@ export default function LiftingScreen() {
                   }));
                 }}
                 accessibilityLabelFor={(v) => `${ex.name}, ${describeRirOption(v)}`}
-                disabled={isLoading}
+                disabled={isSaving || isLoading}
               />
             </ThemedView>
           ) : null}
