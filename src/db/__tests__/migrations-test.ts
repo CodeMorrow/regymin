@@ -5,6 +5,7 @@ import {
   getPreviousLiftEntry,
   listAllLiftEntries,
   listLiftDatesInRange,
+  listLiftDays,
   setHealthSyncEnabled,
   getSettings,
   listDailyEntries,
@@ -1083,6 +1084,49 @@ describe('queries round-trip on the migrated schema', () => {
     expect(settings.dailyReminderMin).toBe(1200);
     expect(settings.weeklyReminderMin).toBeNull();
     expect(settings).toMatchObject({ startWeight: 230, age: 37, healthSyncEnabled: true, runDays: [2] });
+  });
+
+  it('lists the days that have a session, with the program each was under', async () => {
+    // History showed a weight and a workout label and nothing you did; this is what lets a
+    // day open the session it belongs to.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertLiftEntry(db, {
+      date: '2026-08-05',
+      dayType: 'Full Body',
+      exerciseName: 'RDL (DB)',
+      weight: 60,
+      loadLabel: null,
+      reps: '8,8',
+      variation: 'A',
+      assisted: false,
+    });
+    await upsertLiftEntry(db, {
+      date: '2026-08-05',
+      dayType: 'Full Body',
+      exerciseName: 'Plank',
+      weight: null,
+      loadLabel: null,
+      reps: '45s',
+      variation: 'A',
+      assisted: false,
+    });
+    await upsertLiftEntry(db, {
+      date: '2026-08-07',
+      dayType: 'Posterior',
+      exerciseName: 'Barbell Deadlift',
+      weight: 225,
+      loadLabel: null,
+      reps: '5,5',
+      variation: 'A',
+      assisted: false,
+    });
+
+    // One row per day, newest first, however many exercises the day holds.
+    expect(await listLiftDays(db)).toEqual([
+      { date: '2026-08-07', dayType: 'Posterior' },
+      { date: '2026-08-05', dayType: 'Full Body' },
+    ]);
   });
 
   it('coerces a non-finite number to null instead of writing NaN', async () => {

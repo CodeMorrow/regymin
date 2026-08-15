@@ -400,6 +400,22 @@ export async function listAllLiftDates(db: SQLiteDatabase): Promise<string[]> {
   return rows.map((r) => r.date);
 }
 
+/**
+ * The days that have a lifting session on them, with the program each was logged under.
+ *
+ * For History, which had no way to show what you actually lifted on a given day -- the row
+ * showed a weight and a workout label, and the sets were unreachable from there.
+ *
+ * One row per date even if a day carries two programs, which the schema allows: the most
+ * recently written wins, because the alternative is a History row that forks.
+ */
+export async function listLiftDays(db: SQLiteDatabase): Promise<{ date: string; dayType: DayType }[]> {
+  const rows = await db.getAllAsync<{ date: string; day_type: DayType }>(
+    'SELECT date, day_type, MAX(id) FROM lift_entries GROUP BY date ORDER BY date DESC'
+  );
+  return rows.map((r) => ({ date: r.date, dayType: r.day_type }));
+}
+
 /** The most recent session logged for an exercise *before* `beforeDate`, for showing
  *  "last time" alongside today's inputs. */
 export async function getPreviousLiftEntry(

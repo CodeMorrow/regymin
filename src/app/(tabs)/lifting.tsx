@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
 
@@ -59,6 +59,12 @@ type ExerciseInputs = Record<string, ExerciseInput>;
  *  cannot disagree about what "empty" is. */
 const BLANK_INPUT: ExerciseInput = { weight: '', reps: '', assisted: false };
 
+/** Whether a routing parameter names a program this screen can actually show. Retired
+ *  names still sit in old lift rows, and History can link to one. */
+function isSelectableProgram(name: string | undefined): name is ProgramName {
+  return name != null && (SELECTABLE_PROGRAMS as readonly string[]).includes(name);
+}
+
 function emptyInputsFor(program: ProgramName, variation: Variation): ExerciseInputs {
   const inputs: ExerciseInputs = {};
   for (const ex of exercisesFor(program, variation)) {
@@ -77,8 +83,11 @@ export default function LiftingScreen() {
   // log, not an error, so this only ever picks a starting point. The schedule is read
   // below and corrects this once settings load.
   const initialDay = programForDate(today, DEFAULT_TRAINING_DAYS) ?? PROGRAMS[0];
-  const [dayType, setDayType] = useState<ProgramName>(initialDay);
-  const [date, setDate] = useState(today);
+  // History links straight to a logged session, so both can arrive as parameters.
+  const { date: dateParam, program: programParam } = useLocalSearchParams<{ date?: string; program?: string }>();
+  const linkedProgram = isSelectableProgram(programParam) ? programParam : null;
+  const [dayType, setDayType] = useState<ProgramName>(linkedProgram ?? initialDay);
+  const [date, setDate] = useState(dateParam ?? today);
   const [inputs, setInputs] = useState<ExerciseInputs>(emptyInputsFor(initialDay, 'A'));
   /** Previous session per exercise, so you can see what to beat without leaving the screen. */
   const [previous, setPrevious] = useState<Record<string, LiftEntry | null>>({});
@@ -115,6 +124,18 @@ export default function LiftingScreen() {
   /** Every date with a lift on it, for reading the deload cycle. Whole history rather than
    *  a window: a windowed count would truncate a long streak and drift out of step. */
   const [liftDates, setLiftDates] = useState<string[]>([]);
+
+  // The Lifting tab stays mounted, so a second link from History has to move the screen
+  // rather than only seeding the initial state. Adjusted during render against the last
+  // link seen, which is React's own answer to "reset state when a prop changes" -- an
+  // effect would set state a render too late and cascade.
+  const link = `${dateParam ?? ''}|${linkedProgram ?? ''}`;
+  const [lastLink, setLastLink] = useState(link);
+  if (link !== lastLink) {
+    setLastLink(link);
+    if (dateParam) setDate(dateParam);
+    if (linkedProgram) setDayType(linkedProgram);
+  }
 
   // Read against the date on screen rather than today, so date-stepping back into a past
   // week shows the week as it actually was.

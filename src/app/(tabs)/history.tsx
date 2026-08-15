@@ -9,9 +9,9 @@ import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { listDailyEntries } from '@/db/queries';
+import { listDailyEntries, listLiftDays } from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
-import { allWeeklySummaries, formatWeight, type WeeklySummary } from '@/lib/calculations';
+import { allWeeklySummaries, formatDuration, formatWeight, runPace, type WeeklySummary } from '@/lib/calculations';
 
 type Mode = 'Daily' | 'Weekly';
 const MODES: Mode[] = ['Daily', 'Weekly'];
@@ -21,6 +21,9 @@ export default function HistoryScreen() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>('Daily');
   const [entries, setEntries] = useState<DailyEntry[]>([]);
+  /** Which days have a session on them, and under which program, so a day can open the
+   *  lifts it belongs to rather than only the numbers logged against it. */
+  const [liftDays, setLiftDays] = useState<Record<string, string>>({});
 
   useFocusEffect(
     useCallback(() => {
@@ -30,8 +33,10 @@ export default function HistoryScreen() {
         // allWeeklySummaries needs every entry to honor its "from the first logged
         // entry" contract. At realistic personal-app scale (one row/day, single user)
         // even a decade of daily use is a few thousand small rows -- cheap to load.
-        const all = await listDailyEntries(db);
-        if (!cancelled) setEntries(all);
+        const [all, sessions] = await Promise.all([listDailyEntries(db), listLiftDays(db)]);
+        if (cancelled) return;
+        setEntries(all);
+        setLiftDays(Object.fromEntries(sessions.map((s) => [s.date, s.dayType])));
       })();
       return () => {
         cancelled = true;
@@ -62,9 +67,27 @@ export default function HistoryScreen() {
               <Card style={styles.row}>
                 <ThemedView style={styles.rowLeft}>
                   <ThemedText type="defaultBold">{formatDayLabel(item.date)}</ThemedText>
+                  {/* What you actually did, not just what the day was labelled. The run and
+                      the finisher were recorded and then never appeared again anywhere. */}
                   <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                    {item.workoutType ?? 'No workout logged'}
+                    {describeDay(item, liftDays[item.date])}
                   </ThemedText>
+                  {liftDays[item.date] ? (
+                    <Pressable
+                      onPress={() =>
+                        router.push({
+                          pathname: '/lifting',
+                          params: { date: item.date, program: liftDays[item.date] },
+                        })
+                      }
+                      hitSlop={8}
+                      accessibilityRole="link"
+                      accessibilityLabel={`See the ${liftDays[item.date]} session on ${item.date}`}>
+                      <ThemedText type="small" themeColor="accent">
+                        See the session
+                      </ThemedText>
+                    </Pressable>
+                  ) : null}
                 </ThemedView>
                 <ThemedView style={styles.rowRight}>
                   <ThemedText type="defaultBold" numberOfLines={1}>
@@ -113,6 +136,29 @@ export default function HistoryScreen() {
       )}
     </Screen>
   );
+}
+
+/**
+ * The one line under the date: what the day held, in the order it matters.
+ *
+ * The program comes from the sets actually logged rather than the workout label, because
+ * the label is a plan and the sets are a fact -- a Monday session done on Tuesday is
+ * labelled Rest and is still a session.
+ */
+function describeDay(entry: DailyEntry, program: string | undefined): string {
+  const parts: string[] = [];
+  if (program) parts.push(program);
+  else if (entry.workoutType) parts.push(entry.workoutType);
+
+  if (entry.runDistanceMi != null || entry.runDurationSec != null) {
+    const pace = runPace(entry.runDistanceMi, entry.runDurationSec);
+    const distance = entry.runDistanceMi != null ? `${entry.runDistanceMi} mi` : null;
+    const time = entry.runDurationSec != null ? formatDuration(entry.runDurationSec) : null;
+    parts.push([distance, time, pace].filter(Boolean).join(' · '));
+  }
+  if (entry.finisher) parts.push(entry.finisher);
+
+  return parts.length > 0 ? parts.join(' · ') : 'No workout logged';
 }
 
 /** "Mon, Aug 3" -- a bare ISO string is hard to place at a glance while scrolling. */
