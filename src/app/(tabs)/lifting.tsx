@@ -444,10 +444,6 @@ export default function LiftingScreen() {
               else next[from] = to;
               return next;
             });
-            // Seed the row the swapped-in exercise will be typed into. The save path
-            // defaults a missing key too, but a map that always covers what is on screen
-            // is the invariant this state is supposed to have.
-            if (to !== null) setInputs((prev) => (prev[to] ? prev : { ...prev, [to]: { ...BLANK_INPUT } }));
             setSwapFor(null);
           }} /> : null}
 
