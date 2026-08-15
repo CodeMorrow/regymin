@@ -111,6 +111,15 @@ export interface Settings {
   dailyReminderMin: number | null;
   /** Minutes past midnight on a Monday for the "your week is ready" prompt, or null. */
   weeklyReminderMin: number | null;
+  /**
+   * When and where you train, in your own words.
+   *
+   * Free text rather than a time picker, deliberately: "after work" and "first thing" are
+   * real answers, and forcing a clock time would turn a plan you can keep into a
+   * appointment you can miss. Nothing computes on these -- they are said back to you.
+   */
+  trainingTime: string | null;
+  trainingPlace: string | null;
   /** Opt-in to reading Apple Health. Off until you turn it on, so the app never prompts
    *  for health permissions on first launch. */
   healthSyncEnabled: boolean;
@@ -119,7 +128,7 @@ export interface Settings {
 /** Bump this and add a matching `if (version === N)` block below for every schema change.
  *  Blocks run in sequence and each one advances `version`, so a database created at any
  *  older version catches up by replaying only the migrations it hasn't seen yet. */
-export const DATABASE_VERSION = 13;
+export const DATABASE_VERSION = 14;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
@@ -309,6 +318,17 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     // rewrite five months of estimated maxes into numbers you never earned.
     await db.execAsync(`ALTER TABLE lift_entries ADD COLUMN rir INTEGER;`);
     version = 13;
+  }
+
+  if (version === 13) {
+    // An implementation intention: which days was already stored, when and where never
+    // were. Nullable free text, because "after work" is a real answer and a clock time
+    // would turn a plan into an appointment.
+    await db.execAsync(`
+    ALTER TABLE settings ADD COLUMN training_time TEXT;
+    ALTER TABLE settings ADD COLUMN training_place TEXT;
+    `);
+    version = 14;
   }
 
   await db.execAsync(`PRAGMA user_version = ${version};`);

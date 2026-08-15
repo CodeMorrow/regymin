@@ -93,6 +93,11 @@ export default function SettingsScreen() {
   const [dailyReminder, setDailyReminder] = useState<number | null>(null);
   const [weeklyReminder, setWeeklyReminder] = useState<number | null>(null);
   const [reminderNote, setReminderNote] = useState<string | null>(null);
+  /** When and where you train, in your own words. Free text on purpose: "after work" is a
+   *  real answer, and a clock time would turn a plan you can keep into an appointment you
+   *  can miss. */
+  const [trainingTime, setTrainingTime] = useState('');
+  const [trainingPlace, setTrainingPlace] = useState('');
   /** Kit you have access to. Filters what the app will offer when you swap an exercise. */
   const [equipment, setEquipment] = useState<Equipment[]>([]);
   /** Which cut of each program you are on. Set here rather than only on the Lifting screen
@@ -148,6 +153,8 @@ export default function SettingsScreen() {
         setVariations(s.variations);
         setDailyReminder(s.dailyReminderMin);
         setWeeklyReminder(s.weeklyReminderMin);
+        setTrainingTime(s.trainingTime ?? '');
+        setTrainingPlace(s.trainingPlace ?? '');
         setSaved(false);
       } catch (error) {
         console.error('Failed to load settings:', error);
@@ -212,6 +219,8 @@ export default function SettingsScreen() {
             variations,
             dailyReminderMin: dailyReminder,
             weeklyReminderMin: weeklyReminder,
+            trainingTime: trainingTime.trim() || null,
+            trainingPlace: trainingPlace.trim() || null,
             healthSyncEnabled,
           })
         );
@@ -452,6 +461,31 @@ export default function SettingsScreen() {
           A plan, not a rule. Train on a day you did not pick and it still counts toward the
           week — this only decides what the app suggests. Save to apply.
         </ThemedText>
+
+        {/* When and where, which the app has always known the days of and never asked the
+            rest. Deciding both in advance is among the cheapest things in the behavioural
+            literature, and it is two fields. */}
+        <ThemedView style={styles.intentionRow}>
+          <ThemedView style={styles.intentionCell}>
+            <Field
+              label="When"
+              value={trainingTime}
+              onChangeText={setTrainingTime}
+              placeholder="6pm"
+              hint="Whatever you would actually say"
+              editable={!isLoading}
+            />
+          </ThemedView>
+          <ThemedView style={styles.intentionCell}>
+            <Field
+              label="Where"
+              value={trainingPlace}
+              onChangeText={setTrainingPlace}
+              placeholder="the garage"
+              editable={!isLoading}
+            />
+          </ThemedView>
+        </ThemedView>
       </Card>
 
       <Card style={styles.splitCard}>
@@ -733,6 +767,13 @@ function ReminderRow({
 }
 
 const styles = StyleSheet.create({
+  intentionRow: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  // minWidth:0 so a long place name wraps inside its half rather than widening the row.
+  intentionCell: { flex: 1, minWidth: 0 },
   resetPressable: {
     alignItems: 'center',
     justifyContent: 'center',

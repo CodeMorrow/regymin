@@ -27,6 +27,8 @@ function makeSettings(over: Partial<Settings> = {}): Omit<Settings, 'id'> {
     variations: {},
     dailyReminderMin: null,
     weeklyReminderMin: null,
+    trainingTime: null,
+    trainingPlace: null,
     healthSyncEnabled: true,
     ...over,
   };

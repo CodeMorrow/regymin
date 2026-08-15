@@ -342,6 +342,51 @@ export function workoutTypeForDate(
  * lift and run can only ever be logged as one session. Counting it twice would make a
  * perfectly adherent week read as 4 of 5 forever.
  */
+/** Mon-first, matching how the rest of the app counts a week. Indexed by JS weekday, so
+ *  Sunday is 0 and sorts last through WEEK_ORDER. */
+const WEEKDAY_NAMES: Record<number, string> = {
+  1: 'Mon',
+  2: 'Tue',
+  3: 'Wed',
+  4: 'Thu',
+  5: 'Fri',
+  6: 'Sat',
+  0: 'Sun',
+};
+
+/** "Mon, Wed, Fri" from the stored weekday numbers, in week order rather than the order
+ *  they happen to be stored in. */
+export function weekdayNames(days: readonly number[]): string {
+  return orderTrainingDays(days)
+    .map((day) => WEEKDAY_NAMES[day])
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
+ * The training plan said back to you: which days, at what time, in what place.
+ *
+ * This is an implementation intention, which is a specific and well-evidenced thing rather
+ * than a nicety: deciding *when* and *where* in advance is among the cheapest interventions
+ * in the behavioural literature, and the app knew the days and had never asked the rest.
+ *
+ * Null until there is something to say. A line reading "Mon, Wed, Fri" on its own is the
+ * schedule, which is already visible everywhere else -- the point here is the time and the
+ * place, so without either of those there is no intention to restate.
+ */
+export function describeIntention(input: {
+  trainingDays: readonly number[];
+  trainingTime: string | null;
+  trainingPlace: string | null;
+}): string | null {
+  const time = input.trainingTime?.trim();
+  const place = input.trainingPlace?.trim();
+  if (!time && !place) return null;
+  const days = weekdayNames(input.trainingDays);
+  if (!days) return null;
+  return [days, time ? `at ${time}` : null, place ? `in ${place}` : null].filter(Boolean).join(', ');
+}
+
 export function plannedSessionDays(trainingDays: readonly number[], runDays: readonly number[]): number {
   return new Set([...trainingDays, ...runDays]).size;
 }

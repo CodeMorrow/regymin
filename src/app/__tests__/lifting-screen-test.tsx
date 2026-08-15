@@ -83,6 +83,8 @@ const SETTINGS = {
   variations: {},
   dailyReminderMin: null,
   weeklyReminderMin: null,
+  trainingTime: null,
+  trainingPlace: null,
   healthSyncEnabled: false,
 };
 

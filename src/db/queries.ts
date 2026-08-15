@@ -209,6 +209,8 @@ type SettingsRow = {
   variations: string | null;
   daily_reminder_min: number | null;
   weekly_reminder_min: number | null;
+  training_time: string | null;
+  training_place: string | null;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -227,6 +229,8 @@ function rowToSettings(row: SettingsRow): Settings {
     variations: parseVariations(row.variations),
     dailyReminderMin: row.daily_reminder_min,
     weeklyReminderMin: row.weekly_reminder_min,
+    trainingTime: row.training_time,
+    trainingPlace: row.training_place,
   };
 }
 
@@ -247,6 +251,8 @@ export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
       variations: {},
       dailyReminderMin: null,
       weeklyReminderMin: null,
+      trainingTime: null,
+      trainingPlace: null,
     };
   }
   return rowToSettings(row);
@@ -256,7 +262,7 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
   await db.runAsync(
     `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, age = ?, deficit_target = ?,
        health_sync_enabled = ?, training_days = ?, run_days = ?, equipment = ?, variations = ?,
-       daily_reminder_min = ?, weekly_reminder_min = ? WHERE id = 1`,
+       daily_reminder_min = ?, weekly_reminder_min = ?, training_time = ?, training_place = ? WHERE id = 1`,
     [
       toSqlNumber(settings.startWeight),
       toSqlNumber(settings.goalWeight),
@@ -270,6 +276,8 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
       serializeVariations(settings.variations),
       toSqlNumber(settings.dailyReminderMin),
       toSqlNumber(settings.weeklyReminderMin),
+      settings.trainingTime,
+      settings.trainingPlace,
     ]
   );
 }
@@ -542,7 +550,8 @@ export async function resetAllData(db: SQLiteDatabase): Promise<void> {
         deficit_target = ${DEFAULT_DEFICIT_CALORIES}, health_sync_enabled = 0,
         training_days = '${serializeTrainingDays(DEFAULT_TRAINING_DAYS)}', run_days = '',
         equipment = '${serializeEquipment(ALL_EQUIPMENT)}', variations = '',
-        daily_reminder_min = NULL, weekly_reminder_min = NULL WHERE id = 1;
+        daily_reminder_min = NULL, weekly_reminder_min = NULL,
+        training_time = NULL, training_place = NULL WHERE id = 1;
     `);
   });
 }

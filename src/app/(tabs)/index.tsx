@@ -28,6 +28,7 @@ import type { DailyEntry, Settings } from '@/db/schema';
 import {
   bmi,
   buildWeeklyReview,
+  describeIntention,
   formatWeight,
   DEFAULT_DEFICIT_CALORIES,
   lbsLost,
@@ -142,6 +143,13 @@ export default function DashboardScreen() {
     () => loggingConsistency(entries, { asOfDate: today, firstEntryDate }),
     [entries, today, firstEntryDate]
   );
+  const intention = settings
+    ? describeIntention({
+        trainingDays: settings.trainingDays,
+        trainingTime: settings.trainingTime,
+        trainingPlace: settings.trainingPlace,
+      })
+    : null;
   const lost = settings ? lbsLost(currentAvg, settings.startWeight) : null;
   const currentBmi = settings?.heightInches && currentAvg ? bmi(currentAvg, settings.heightInches) : null;
 
@@ -174,6 +182,14 @@ export default function DashboardScreen() {
         />
         <StatTile label="BMI" value={currentBmi != null ? currentBmi.toFixed(1) : EMPTY} />
       </ThemedView>
+
+      {/* The plan, said back to you. An implementation intention is only worth storing if
+          it is visible somewhere you look, and this is the screen you open. */}
+      {intention ? (
+        <ThemedText type="small" themeColor="textMuted">
+          Training: {intention}
+        </ThemedText>
+      ) : null}
 
       {strength ? <PlanCard headline={strength.headline} rationale={strength.rationale} tone="warning" /> : null}
 

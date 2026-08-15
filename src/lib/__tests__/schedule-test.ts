@@ -18,6 +18,8 @@ import {
   REST_LABEL,
   GOLF_LABEL,
   RUN_LABEL,
+  describeIntention,
+  weekdayNames,
 } from '@/lib/calculations';
 
 import { makeEntry, WEEK_A, WEEK_C } from './fixtures';
@@ -438,5 +440,58 @@ describe('the weekly review counts runs', () => {
       runDays: [2],
     })!;
     expect(review.workouts.logged).toBe(1);
+  });
+});
+
+describe('weekdayNames', () => {
+  it('reads the week in week order', () => {
+    expect(weekdayNames([5, 1, 3])).toBe('Mon, Wed, Fri');
+  });
+
+  it('puts Sunday last, where the rest of the app puts it', () => {
+    expect(weekdayNames([0, 6])).toBe('Sat, Sun');
+  });
+
+  it('says nothing for an empty week', () => {
+    expect(weekdayNames([])).toBe('');
+  });
+});
+
+describe('describeIntention', () => {
+  const days = [1, 3, 5];
+
+  it('states the plan in full', () => {
+    expect(describeIntention({ trainingDays: days, trainingTime: '6pm', trainingPlace: 'the garage' })).toBe(
+      'Mon, Wed, Fri, at 6pm, in the garage'
+    );
+  });
+
+  it('says what it has when only one is filled in', () => {
+    expect(describeIntention({ trainingDays: days, trainingTime: '6pm', trainingPlace: null })).toBe(
+      'Mon, Wed, Fri, at 6pm'
+    );
+    expect(describeIntention({ trainingDays: days, trainingTime: null, trainingPlace: 'the garage' })).toBe(
+      'Mon, Wed, Fri, in the garage'
+    );
+  });
+
+  it('says nothing when neither has been set', () => {
+    // The days alone are the schedule, which is visible in three other places. The whole
+    // value here is the time and the place, so without either there is no intention.
+    expect(describeIntention({ trainingDays: days, trainingTime: null, trainingPlace: null })).toBeNull();
+    expect(describeIntention({ trainingDays: days, trainingTime: '  ', trainingPlace: '' })).toBeNull();
+  });
+
+  it('trims what was typed', () => {
+    expect(describeIntention({ trainingDays: days, trainingTime: ' 6pm ', trainingPlace: null })).toBe(
+      'Mon, Wed, Fri, at 6pm'
+    );
+  });
+
+  it('carries no guilt', () => {
+    // It restates a plan you made. Nothing here may read as a demand or a reproach -- an
+    // intention that scolds is one you stop filling in.
+    const line = describeIntention({ trainingDays: days, trainingTime: '6pm', trainingPlace: 'the garage' })!;
+    expect(line).not.toMatch(/must|should|remember|do not|don't|failed|missed/i);
   });
 });

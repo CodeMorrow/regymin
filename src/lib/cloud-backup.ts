@@ -223,6 +223,8 @@ function settingsFields(row: Record<string, unknown>): Omit<Settings, 'id'> {
       : [],
     dailyReminderMin: num(row.dailyReminderMin),
     weeklyReminderMin: num(row.weeklyReminderMin),
+    trainingTime: nullableString(row.trainingTime),
+    trainingPlace: nullableString(row.trainingPlace),
     healthSyncEnabled: bool(row.healthSyncEnabled),
   };
 }

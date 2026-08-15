@@ -22,9 +22,9 @@ import { variationFor } from '@/constants/exercises';
 
 import { makeEntry } from '../../lib/__tests__/fixtures';
 
-import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, seedV10Schema, seedV11Schema, seedV12Schema, userVersion } from './test-db';
+import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, seedV10Schema, seedV11Schema, seedV12Schema, seedV13Schema, userVersion } from './test-db';
 
-const CURRENT_VERSION = 13;
+const CURRENT_VERSION = 14;
 
 describe('migrateDbIfNeeded — fresh install', () => {
   it('creates every table at the current version', async () => {
@@ -49,6 +49,8 @@ describe('migrateDbIfNeeded — fresh install', () => {
         'variations',
         'daily_reminder_min',
         'weekly_reminder_min',
+        'training_time',
+        'training_place',
       ])
     );
     expect(columnsOf(db, 'lift_entries')).toEqual(
@@ -603,6 +605,8 @@ describe('migrateDbIfNeeded — upgrade from v11', () => {
       ...(await getSettings(db)),
       dailyReminderMin: 20 * 60,
       weeklyReminderMin: 9 * 60,
+      trainingTime: null,
+      trainingPlace: null,
     });
 
     const saved = await getSettings(db);
@@ -697,6 +701,43 @@ describe('migrateDbIfNeeded — upgrade from v12', () => {
       rir: 0,
     });
     expect((await listLiftEntriesForDate(db, '2026-08-05', 'Full Body'))[0].rir).toBe(0);
+  });
+});
+
+describe('migrateDbIfNeeded — upgrade from v13', () => {
+  it('adds when and where without disturbing the days already chosen', async () => {
+    const db = createTestDb();
+    seedV13Schema(db);
+    db.__raw.exec(`UPDATE settings SET training_days = '2,4,6', start_weight = 230;`);
+
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    const settings = await getSettings(db);
+    expect(settings.trainingDays).toEqual([2, 4, 6]);
+    expect(settings.startWeight).toBe(230);
+    // Never asked, so nothing is claimed. An empty string would read as an answer.
+    expect(settings.trainingTime).toBeNull();
+    expect(settings.trainingPlace).toBeNull();
+  });
+
+  it('round-trips what you typed', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const current = await getSettings(db);
+    await updateSettings(db, { ...current, trainingTime: 'after work', trainingPlace: 'the garage' });
+    const saved = await getSettings(db);
+    expect(saved.trainingTime).toBe('after work');
+    expect(saved.trainingPlace).toBe('the garage');
+  });
+
+  it('reaches the same schema from v13 as from a fresh install', async () => {
+    const fresh = createTestDb();
+    await migrateDbIfNeeded(fresh);
+    const upgraded = createTestDb();
+    seedV13Schema(upgraded);
+    await migrateDbIfNeeded(upgraded);
+    expect(columnsOf(upgraded, 'settings')).toEqual(columnsOf(fresh, 'settings'));
   });
 });
 
@@ -878,6 +919,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: null,
       weeklyReminderMin: null,
+      trainingTime: null,
+      trainingPlace: null,
       healthSyncEnabled: false,
     });
 
@@ -911,6 +954,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: null,
       weeklyReminderMin: null,
+      trainingTime: null,
+      trainingPlace: null,
       healthSyncEnabled: true,
     });
     expect((await getSettings(db)).healthSyncEnabled).toBe(true);
@@ -931,6 +976,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: null,
       weeklyReminderMin: null,
+      trainingTime: null,
+      trainingPlace: null,
       healthSyncEnabled: false,
     });
     expect(await getSettings(db)).toEqual({
@@ -946,6 +993,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: null,
       weeklyReminderMin: null,
+      trainingTime: null,
+      trainingPlace: null,
       healthSyncEnabled: false,
     });
   });
@@ -1074,6 +1123,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: 20 * 60,
       weeklyReminderMin: 9 * 60,
+      trainingTime: '6pm',
+      trainingPlace: 'the garage',
       healthSyncEnabled: true,
     });
 
@@ -1090,6 +1141,8 @@ describe('queries round-trip on the migrated schema', () => {
     // numbers that no longer exist is a wipe that did not finish.
     expect(settings.dailyReminderMin).toBeNull();
     expect(settings.weeklyReminderMin).toBeNull();
+    expect(settings.trainingTime).toBeNull();
+    expect(settings.trainingPlace).toBeNull();
   });
 
   it('writes only the columns it is given', async () => {
@@ -1158,6 +1211,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: null,
       weeklyReminderMin: null,
+      trainingTime: null,
+      trainingPlace: null,
       healthSyncEnabled: true,
     });
 

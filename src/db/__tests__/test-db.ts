@@ -187,6 +187,15 @@ export function seedV12Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   `);
 }
 
+/** The v13 schema: v12 plus the per-session effort rating. */
+export function seedV13Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV12Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE lift_entries ADD COLUMN rir INTEGER;
+    PRAGMA user_version = 13;
+  `);
+}
+
 /** The v2 schema: v1 plus the energy_rating column. */
 export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   seedV1Schema(db);

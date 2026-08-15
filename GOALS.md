@@ -116,6 +116,7 @@ mattered, not after five months of logging.
 | Deload week, every fifth | Job 3 — the lighter week arrives either way |
 | Daily and weekly reminders | All three. Nothing else is used if the app is not opened |
 | Days logged out of the last 30 | Job 1 — feedback on the habit everything else rests on |
+| When and where you train | Job 3 — deciding in advance is what makes a plan happen |
 | Finisher wheel | Job 3 only. See below. |
 | CSV / database export, Firestore backup | The data outlives the app |
 
@@ -164,9 +165,6 @@ Written down so they are decisions rather than oversights, and kept current: the
 were here — no reminders, no progressive overload tracking, no deload — are all built now.
 What is left, from the same training and behavioural review:
 
-- **No implementation intentions.** The app knows which days you train and never asks when
-  or where. Specifying that in advance is among the cheapest interventions in the
-  behavioural literature. It is two text fields.
 - **Nothing has a view of total load.** Three lifting days plus runs plus optional
   finishers, all on a deficit. Running hard the day before deadlifts is the classic
   interference pattern and nothing would flag it.
