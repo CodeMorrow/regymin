@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { StyleSheet } from 'react-native';
@@ -9,10 +9,11 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { exerciseByName } from '@/constants/exercises';
-import { listLiftEntriesForExercise } from '@/db/queries';
+import { listAllLiftDates, listLiftEntriesForExercise } from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
 import { describeLiftSession } from '@/lib/lift-format';
 import { strengthTrends, type LiftTrend } from '@/lib/strength';
+import { deloadDates } from '@/lib/deload';
 
 /**
  * How to perform one exercise, plus every set of it you have logged.
@@ -29,14 +30,21 @@ export default function ExerciseScreen() {
   const exerciseName = name ?? '';
   const exercise = exerciseByName(exerciseName);
   const [history, setHistory] = useState<LiftEntry[]>([]);
+  /** Every date with a lift on it, only to work out which weeks were deloads. */
+  const [liftDates, setLiftDates] = useState<string[]>([]);
 
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
       (async () => {
         try {
-          const rows = await listLiftEntriesForExercise(db, exerciseName);
-          if (!cancelled) setHistory(rows);
+          const [rows, dates] = await Promise.all([
+            listLiftEntriesForExercise(db, exerciseName),
+            listAllLiftDates(db),
+          ]);
+          if (cancelled) return;
+          setHistory(rows);
+          setLiftDates(dates);
         } catch (error) {
           console.error('Failed to load exercise history:', error);
         }
@@ -48,8 +56,13 @@ export default function ExerciseScreen() {
   );
 
   // Only ever one exercise here, so the grouping in strengthTrends collapses to one entry
-  // -- or to none, for the bodyweight and band movements it cannot estimate from.
-  const trend = strengthTrends(history)[0] ?? null;
+  // -- or to none, for the bodyweight and band movements it cannot estimate from. Deload
+  // sessions are excluded: they are lighter because the app said so, not because you are.
+  const deloaded = useMemo(() => deloadDates(liftDates), [liftDates]);
+  const trend = useMemo(
+    () => strengthTrends(history, { excludeDates: deloaded })[0] ?? null,
+    [history, deloaded]
+  );
 
   return (
     <Screen topInset={false}>

@@ -214,6 +214,34 @@ describe('strengthTrends', () => {
   });
 });
 
+describe('excluded sessions', () => {
+  it('leaves a deload session out of the trend', () => {
+    // The deload prescribes the same weight for fewer sets, stopping short of failure, so
+    // the estimate drops by about 5% -- past the 3% that means "strength is drifting down".
+    // Counting it would have the app warn about the consequences of its own instruction,
+    // in the same words it would use if the deficit really had gone too far.
+    const hard = sessions([200, 200, 200, 200], '5,5,5');
+    const deload = lift({ date: '2026-07-20', weight: 200, reps: '3,3' });
+    const withDeload = [...hard, deload];
+
+    expect(strengthTrends(withDeload)[0].direction).toBe('down');
+    expect(strengthTrends(withDeload, { excludeDates: new Set([deload.date]) })[0].direction).toBe('flat');
+  });
+
+  it('does not count an excluded session toward the minimum', () => {
+    // Otherwise a lift trained only during a deload week would report a trend drawn from
+    // sessions that were all thrown away.
+    const all = sessions([200, 200, 200]);
+    const excluded = new Set(all.map((e) => e.date));
+    expect(strengthTrends(all, { excludeDates: excluded })).toEqual([]);
+  });
+
+  it('changes nothing when the set is empty', () => {
+    const rising = sessions([185, 195, 205, 215]);
+    expect(strengthTrends(rising, { excludeDates: new Set() })).toEqual(strengthTrends(rising));
+  });
+});
+
 describe('regressingLifts', () => {
   it('picks out only the ones going backwards', () => {
     const trends = strengthTrends([

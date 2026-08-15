@@ -87,6 +87,47 @@ export function deloadStatus(liftDates: readonly string[], asOfDate: string): De
 }
 
 /**
+ * The lifting dates that fall inside a deload week, across the whole history.
+ *
+ * Exists because the estimated 1RM reads a session at face value, and a deload session is
+ * lighter *by instruction*: same weight, fewer sets, stopping short of failure. Left in the
+ * trend it reads as roughly a 5% drop, which is past the threshold that says "strength is
+ * drifting down -- during a deficit that is the earliest sign it has gone too far". The app
+ * would be warning about the consequences of its own prescription, in the same words it
+ * would use if the deficit really had gone too far.
+ *
+ * `deloadStatus` only answers for the week you are in, so this walks the history instead:
+ * every run of consecutive hard weeks, with every fifth week of a run marked.
+ */
+export function deloadDates(liftDates: readonly string[]): Set<string> {
+  const byWeek = new Map<string, string[]>();
+  for (const date of new Set(liftDates)) {
+    const weekStart = toDateKey(startOfWeek(parseISO(date), { weekStartsOn: 1 }));
+    const dates = byWeek.get(weekStart) ?? [];
+    dates.push(date);
+    byWeek.set(weekStart, dates);
+  }
+
+  const deloaded = new Set<string>();
+  let run = 0;
+  let previousWeek: string | null = null;
+  for (const weekStart of [...byWeek.keys()].sort()) {
+    const dates = byWeek.get(weekStart)!;
+    // A week following a gap starts its own run, exactly as deloadStatus resets the cycle:
+    // the missed week was itself the recovery.
+    const consecutive = previousWeek != null && weekStart === toDateKey(addDays(parseISO(previousWeek), 7));
+    previousWeek = weekStart;
+    if (dates.length < HARD_WEEK_MIN_LIFT_DAYS) {
+      run = 0;
+      continue;
+    }
+    run = consecutive ? run + 1 : 1;
+    if (run % DELOAD_EVERY_WEEKS === 0) for (const date of dates) deloaded.add(date);
+  }
+  return deloaded;
+}
+
+/**
  * Roughly a third of the sets off. Three becomes two, four becomes three.
  *
  * The floor of one is a backstop rather than live logic: at two thirds nothing in the

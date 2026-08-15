@@ -4,6 +4,7 @@ import type { ProgramEntry } from '@/constants/exercises';
 import {
   DELOAD_EVERY_WEEKS,
   HARD_WEEK_MIN_LIFT_DAYS,
+  deloadDates,
   deloadPlan,
   deloadReps,
   deloadSets,
@@ -228,5 +229,58 @@ describe('the cadence', () => {
 
   it('needs more than one session for a week to count as hard', () => {
     expect(HARD_WEEK_MIN_LIFT_DAYS).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('deloadDates', () => {
+  it('marks the fifth week of a run and nothing else', () => {
+    // Five consecutive trained weeks: the last of them is the deload.
+    const dates = trainedWeeks(DELOAD_EVERY_WEEKS);
+    const marked = deloadDates(dates);
+    for (const date of week(1)) expect(marked.has(date)).toBe(true);
+    for (const date of week(2)) expect(marked.has(date)).toBe(false);
+    for (const date of week(DELOAD_EVERY_WEEKS)) expect(marked.has(date)).toBe(false);
+  });
+
+  it('marks nothing before a full run has happened', () => {
+    expect(deloadDates(trainedWeeks(DELOAD_EVERY_WEEKS - 1)).size).toBe(0);
+  });
+
+  it('agrees with deloadStatus about which week is the deload', () => {
+    // The two read the same history and must not disagree: the week deloadStatus announces
+    // is the week whose sessions the strength trend has to ignore.
+    const before = trainedWeeks(DELOAD_EVERY_WEEKS - 1);
+    expect(deloadStatus(before, TODAY).isDeloadWeek).toBe(true);
+    const withThisWeek = [...before, ...week(0)];
+    for (const date of week(0)) expect(deloadDates(withThisWeek).has(date)).toBe(true);
+  });
+
+  it('starts the run again after a week off', () => {
+    // Weeks 9..6 trained, week 5 missed, weeks 4..1 trained. The run that reaches five was
+    // broken, so nothing is a deload.
+    const dates = trainedWeeks(9).filter((d) => !week(5).includes(d));
+    expect(deloadDates(dates).size).toBe(0);
+  });
+
+  it('does not let a light week continue a run', () => {
+    // Six weeks with a single-session week in the middle. The run before it is three long
+    // and the run after is two: if the light week merely failed to increment rather than
+    // resetting, those would add up to five and prescribe a deload that is not due.
+    const light = week(3, 1);
+    const dates = [...trainedWeeks(DELOAD_EVERY_WEEKS + 1).filter((d) => !week(3).includes(d)), ...light];
+    expect(deloadDates(dates).size).toBe(0);
+  });
+
+  it('marks every fifth week of a long run', () => {
+    const marked = deloadDates(trainedWeeks(DELOAD_EVERY_WEEKS * 2));
+    // Counting forwards from the oldest: weeks 10..1 ago, so the 5th and 10th of the run
+    // are 6 and 1 weeks ago.
+    expect(marked.has(week(6)[0])).toBe(true);
+    expect(marked.has(week(1)[0])).toBe(true);
+    expect(marked.has(week(5)[0])).toBe(false);
+  });
+
+  it('has nothing to say about an empty history', () => {
+    expect(deloadDates([]).size).toBe(0);
   });
 });

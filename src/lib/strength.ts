@@ -107,11 +107,16 @@ export interface LiftTrend {
  */
 export function strengthTrends(
   lifts: readonly LiftEntry[],
-  options: { window?: number } = {}
+  options: { window?: number; excludeDates?: ReadonlySet<string> } = {}
 ): LiftTrend[] {
   const window = options.window ?? DEFAULT_TREND_WINDOW;
+  const excluded = options.excludeDates;
   const byExercise = new Map<string, LiftEntry[]>();
   for (const lift of lifts) {
+    // Deload sessions are lighter because the app said so. Reading one at face value puts
+    // a 5% drop in the trend and fires the warning that a deficit has gone too far -- the
+    // app alarmed by its own prescription. See `deloadDates`.
+    if (excluded?.has(lift.date)) continue;
     const list = byExercise.get(lift.exerciseName) ?? [];
     list.push(lift);
     byExercise.set(lift.exerciseName, list);

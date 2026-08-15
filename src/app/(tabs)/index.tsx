@@ -13,7 +13,7 @@ import { hasWeightChartData, WeightChart } from '@/components/weight-chart';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { strengthSignal, strengthTrends } from '@/lib/strength';
-import { deloadPlan, deloadStatus } from '@/lib/deload';
+import { deloadDates, deloadPlan, deloadStatus } from '@/lib/deload';
 import { consistencyExplainer, loggingConsistency } from '@/lib/consistency';
 import {
   getFirstEntryDate,
@@ -124,12 +124,17 @@ export default function DashboardScreen() {
   const phase = trainingPhase(settings?.deficitTarget ?? null);
   // The one number the app recorded and never interpreted. Strength is the readout for
   // muscle retention, and during a cut it moves before the scale can say anything.
-  const trends = useMemo(() => strengthTrends(lifts), [lifts]);
+  // Deload sessions are lighter by instruction, so they are left out of the trend rather
+  // than read as strength lost. Without this the first deload week fires the drift warning.
+  const liftHistory = useMemo(() => lifts.map((l) => l.date), [lifts]);
+  const deloaded = useMemo(() => deloadDates(liftHistory), [liftHistory]);
+  const trends = useMemo(() => strengthTrends(lifts, { excludeDates: deloaded }), [lifts, deloaded]);
   const strength = strengthSignal(trends, phase);
   // Read from every logged set rather than from `liftDates`, which covers only the fetch
   // window: a training streak longer than that window would truncate and put the cycle out
   // of step with the training that produced it.
-  const deload = useMemo(() => deloadPlan(deloadStatus(lifts.map((l) => l.date), today)), [lifts, today]);
+  const deloadNow = useMemo(() => deloadStatus(liftHistory, today), [liftHistory, today]);
+  const deload = deloadPlan(deloadNow);
   // The window is 30 days and the fetch covers 56, so this reads the whole of it.
   const consistency = useMemo(
     () => loggingConsistency(entries, { asOfDate: today, firstEntryDate }),
