@@ -1,0 +1,113 @@
+import type { StrengthSet } from '@/lib/strength';
+import {
+  ASSISTED_TARGET_REPS,
+  PROGRESSION_WINDOW,
+  UNASSISTED_TARGET_REPS,
+  assistedProgression,
+} from '@/lib/progression';
+
+function set(over: Partial<StrengthSet> & { date: string }): StrengthSet {
+  return {
+    exerciseName: 'Pull-ups',
+    weight: null,
+    loadLabel: null,
+    reps: '5,4,3',
+    assisted: true,
+    rir: null,
+    ...over,
+  };
+}
+
+/** `count` sessions, most recent last, all the same. */
+function sessions(count: number, over: Partial<StrengthSet>): StrengthSet[] {
+  return Array.from({ length: count }, (_, i) => set({ date: `2026-08-0${i + 1}`, ...over }));
+}
+
+describe('assistedProgression', () => {
+  it('says where to start when nothing has been logged', () => {
+    const step = assistedProgression([], true)!;
+    expect(step.headline).toMatch(/start/i);
+    // The point of the rung: assistance is the exercise, not a lesser version of it.
+    expect(step.detail).toMatch(/chair|box/i);
+  });
+
+  it('says to build the assisted version first', () => {
+    const step = assistedProgression(sessions(2, { reps: '4,3,3', assisted: true }), true)!;
+    expect(step.headline).toMatch(new RegExp(String(ASSISTED_TARGET_REPS)));
+  });
+
+  it('calls the first unassisted attempt once the assisted reps are there', () => {
+    // The rung the review actually asked for: a stated moment to stop being assisted,
+    // rather than a weekly encounter with a target and no way out of it.
+    const step = assistedProgression(sessions(2, { reps: '8,7,6', assisted: true }), true)!;
+    expect(step.headline).toMatch(/unassisted/i);
+    expect(step.detail).toMatch(/first|before/i);
+  });
+
+  it('does not call it one rep early', () => {
+    // The threshold is a real number, not roughly a number: the whole point of naming it is
+    // that you know when you have got there.
+    const justShort = sessions(2, { reps: `${ASSISTED_TARGET_REPS - 1},5`, assisted: true })!;
+    expect(assistedProgression(justShort, true)!.headline).toMatch(new RegExp(String(ASSISTED_TARGET_REPS)));
+    const there = sessions(2, { reps: `${ASSISTED_TARGET_REPS},5`, assisted: true });
+    expect(assistedProgression(there, true)!.headline).toMatch(/unassisted/i);
+  });
+
+  it('counts reps left in the tank toward being ready', () => {
+    // Six with two to spare is eight. Without this, someone who stops short every session
+    // would never be told they are ready.
+    const short = assistedProgression(sessions(2, { reps: '6,5,5', assisted: true, rir: 2 }), true)!;
+    expect(short.headline).toMatch(/unassisted/i);
+  });
+
+  it('says to spend the fresh reps clean once there is one', () => {
+    const step = assistedProgression(
+      [...sessions(1, { reps: '8,8', assisted: true }), set({ date: '2026-08-09', reps: '2,1', assisted: false })],
+      true
+    )!;
+    expect(step.headline).toMatch(/start unassisted/i);
+  });
+
+  it('calls it done at the unassisted target', () => {
+    const step = assistedProgression(sessions(2, { reps: `${UNASSISTED_TARGET_REPS},4`, assisted: false }), true)!;
+    expect(step.headline).toMatch(/off the assistance/i);
+  });
+
+  it('reads recent sessions rather than your best day ever', () => {
+    // A ladder that remembers a good day forever parks you on a rung you have fallen off.
+    const old = sessions(1, { reps: '10,9', assisted: true });
+    const recent = Array.from({ length: PROGRESSION_WINDOW }, (_, i) =>
+      set({ date: `2026-08-1${i}`, reps: '3,3', assisted: true })
+    );
+    expect(assistedProgression([...old, ...recent], true)!.headline).toMatch(new RegExp(String(ASSISTED_TARGET_REPS)));
+  });
+
+  it('ignores sessions with nothing logged against them', () => {
+    const step = assistedProgression([set({ date: '2026-08-01', reps: null }), ...sessions(1, { reps: '8,8' })], true)!;
+    expect(step.headline).toMatch(/unassisted/i);
+  });
+
+  it('has nothing to say about an exercise that cannot be assisted', () => {
+    // There is no ladder off a barbell row.
+    expect(assistedProgression(sessions(2, {}), false)).toBeNull();
+  });
+
+  it('carries no guilt', () => {
+    // Every rung is a next action. None of them is a verdict on the last one.
+    for (const history of [[], sessions(2, { reps: '3,3' }), sessions(2, { reps: '8,8' })]) {
+      const step = assistedProgression(history, true)!;
+      expect(`${step.headline} ${step.detail}`).not.toMatch(/still|only|failed|should have|behind|weak/i);
+    }
+  });
+});
+
+describe('the thresholds', () => {
+  it('asks for a real number of assisted reps before the first clean one', () => {
+    expect(ASSISTED_TARGET_REPS).toBeGreaterThanOrEqual(6);
+  });
+
+  it('calls it done at a number that is a set, not a single', () => {
+    expect(UNASSISTED_TARGET_REPS).toBeGreaterThanOrEqual(3);
+    expect(UNASSISTED_TARGET_REPS).toBeLessThan(ASSISTED_TARGET_REPS);
+  });
+});

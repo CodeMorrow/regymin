@@ -14,6 +14,7 @@ import type { LiftEntry } from '@/db/schema';
 import { describeLiftSession } from '@/lib/lift-format';
 import { strengthTrends, type LiftTrend } from '@/lib/strength';
 import { deloadDates } from '@/lib/deload';
+import { assistedProgression } from '@/lib/progression';
 
 /**
  * How to perform one exercise, plus every set of it you have logged.
@@ -63,6 +64,12 @@ export default function ExerciseScreen() {
     () => strengthTrends(history, { excludeDates: deloaded })[0] ?? null,
     [history, deloaded]
   );
+  // The stated route off the chair, for the movements that have one. Deload sessions are
+  // not excluded here: a lighter week is still a rung you were standing on.
+  const progression = useMemo(
+    () => assistedProgression(history, exercise?.canBeAssisted === true),
+    [history, exercise?.canBeAssisted]
+  );
 
   return (
     <Screen topInset={false}>
@@ -106,6 +113,20 @@ export default function ExerciseScreen() {
           </ThemedText>
         </Card>
       )}
+
+      {progression ? (
+        <Card style={styles.card}>
+          <ThemedText type="sectionTitle" themeColor="textSecondary">
+            GETTING OFF THE ASSISTANCE
+          </ThemedText>
+          <ThemedText type="defaultBold" themeColor="accent">
+            {progression.headline}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {progression.detail}
+          </ThemedText>
+        </Card>
+      ) : null}
 
       {trend ? (
         <Card style={styles.card}>

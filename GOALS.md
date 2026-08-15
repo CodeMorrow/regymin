@@ -117,6 +117,7 @@ mattered, not after five months of logging.
 | Daily and weekly reminders | All three. Nothing else is used if the app is not opened |
 | Days logged out of the last 30 | Job 1 — feedback on the habit everything else rests on |
 | When and where you train | Job 3 — deciding in advance is what makes a plan happen |
+| The route off assisted reps | Job 3 — a target with no way out of it is not a plan |
 | Finisher wheel | Job 3 only. See below. |
 | CSV / database export, Firestore backup | The data outlives the app |
 
