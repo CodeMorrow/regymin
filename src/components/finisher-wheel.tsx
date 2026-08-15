@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Pressable, StyleSheet } from 'react-native';
 import Animated, {
   Easing,
   runOnJS,
@@ -45,6 +45,24 @@ export function FinisherWheel({ wedges, onLand, disabled }: FinisherWheelProps) 
   const theme = useTheme();
   const rotation = useSharedValue(0);
   const [spinning, setSpinning] = useState(false);
+  /** The spin outlives the screen: it takes three seconds, and a tab switch in the middle
+   *  used to land a finisher and push a navigation from underneath you. */
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const land = (circuit: Finisher) => {
+    if (!mounted.current) return;
+    setSpinning(false);
+    // Spoken, because the wedge labels are SVG text with no accessibility surface -- the
+    // result would otherwise be announced only by whatever the caller navigates to.
+    AccessibilityInfo.announceForAccessibility(`Landed on ${circuit.name}`);
+    onLand(circuit);
+  };
 
   const wedgeAngle = 360 / Math.max(1, wedges.length);
 
@@ -57,21 +75,23 @@ export function FinisherWheel({ wedges, onLand, disabled }: FinisherWheelProps) 
     setSpinning(true);
 
     const index = Math.floor(Math.random() * wedges.length);
-    // The pointer sits at the top. Wedge `i` starts centred at i*angle + angle/2 clockwise
-    // from there, so rotating clockwise by the negative of that brings it under the
-    // pointer. The extra turns are added on top so it arrives from a spin, not a jump.
-    const landing = 360 * TURNS - (index * wedgeAngle + wedgeAngle / 2);
-    // Absolute rather than additive, so repeated spins do not accumulate into a value
-    // large enough to lose precision.
-    rotation.value = 0;
+    // The pointer sits at the top. Wedge `i` is centred at i*angle + angle/2 clockwise from
+    // there, so the wheel has to finish at the negative of that, modulo a full turn.
+    const target = (360 - ((index * wedgeAngle + wedgeAngle / 2) % 360)) % 360;
+    // Normalised to the same angle within one turn rather than reset to zero: setting it to
+    // zero was visually a jump back to the start before every spin after the first. The
+    // modulo also stops repeated spins accumulating into a number large enough to lose
+    // precision.
+    const current = ((rotation.value % 360) + 360) % 360;
+    rotation.value = current;
+    const delta = ((target - current) % 360 + 360) % 360;
     rotation.value = withTiming(
-      landing,
+      current + 360 * TURNS + delta,
       // Decelerating rather than linear: a wheel that stops abruptly reads as a bug.
       { duration: SPIN_MS, easing: Easing.out(Easing.cubic) },
       (finished) => {
         if (!finished) return;
-        runOnJS(setSpinning)(false);
-        runOnJS(onLand)(wedges[index]);
+        runOnJS(land)(wedges[index]);
       }
     );
   };
@@ -80,7 +100,14 @@ export function FinisherWheel({ wedges, onLand, disabled }: FinisherWheelProps) 
 
   return (
     <ThemedView style={styles.container}>
-      <ThemedView style={styles.wheelArea}>
+      {/* The wedges are SVG text, which VoiceOver cannot reach, so the options are named
+          here instead. Without it the one control whose whole point is the choice on offer
+          is the only one in the app that does not say what it holds. */}
+      <ThemedView
+        style={styles.wheelArea}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`Finisher wheel, ${wedges.length} circuits: ${wedges.map((w) => w.name).join(', ')}`}>
         {/* The pointer is fixed and the wheel turns under it, which is both how a real
             wheel works and why the landing maths above is about the wheel's angle only. */}
         <ThemedView style={[styles.pointer, { borderTopColor: theme.accent }]} />

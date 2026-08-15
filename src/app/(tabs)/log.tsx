@@ -14,6 +14,7 @@ import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useToday } from '@/hooks/use-today';
 import {
   deleteDailyEntry,
   getDailyEntry,
@@ -39,7 +40,6 @@ import {
   parseIntInput,
   parseNumberInput,
   runPace,
-  toDateKey,
   RUN_LABEL,
   WORKOUT_TYPE_OPTIONS,
 } from '@/lib/calculations';
@@ -85,7 +85,8 @@ export default function LogScreen() {
   const router = useRouter();
   const theme = useTheme();
   const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
-  const [date, setDate] = useState(dateParam ?? toDateKey(new Date()));
+  const today = useToday();
+  const [date, setDate] = useState(dateParam ?? today);
   const [values, setValues] = useState<Record<FieldKey, string>>(emptyValues);
   const [workoutType, setWorkoutType] = useState(workoutTypeForDate(date, DEFAULT_TRAINING_DAYS));
   // Empty string means "not rated" -- no option is selected, and it saves as null.

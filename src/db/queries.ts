@@ -285,6 +285,23 @@ export async function setFinisher(db: SQLiteDatabase, date: string, finisher: st
   await upsertDailyEntry(db, { date, finisher });
 }
 
+/**
+ * Writes just the two reminder times.
+ *
+ * Separate from updateSettings for the same reason setHealthSyncEnabled is: a switch should
+ * take effect when you flip it, and saving the whole row from a switch would also commit
+ * half-typed text fields sitting in the form.
+ */
+export async function setReminderTimes(
+  db: SQLiteDatabase,
+  times: { dailyMin: number | null; weeklyMin: number | null }
+): Promise<void> {
+  await db.runAsync('UPDATE settings SET daily_reminder_min = ?, weekly_reminder_min = ? WHERE id = 1', [
+    toSqlNumber(times.dailyMin),
+    toSqlNumber(times.weeklyMin),
+  ]);
+}
+
 /** Writes just the Health opt-in.
  *
  *  Separate from updateSettings on purpose: a switch should persist the instant you flip

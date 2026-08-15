@@ -35,6 +35,7 @@ import {
   listDailyEntries,
   resetAllData,
   serializeWrite,
+  setReminderTimes,
   setHealthSyncEnabled as persistHealthSyncEnabled,
   updateSettings,
 } from '@/db/queries';
@@ -167,6 +168,34 @@ export default function SettingsScreen() {
     }, [load])
   );
 
+  /**
+   * Sets a reminder time and tells the phone, immediately.
+   *
+   * A switch that needs a separate Save is a switch you will believe is on when it is not,
+   * and the Health opt-in two cards up already persists on flip. Both times go together
+   * because syncReminders replaces the whole schedule rather than diffing it.
+   */
+  const applyReminder = async (times: { dailyMin: number | null; weeklyMin: number | null }) => {
+    const turningOn = times.dailyMin != null || times.weeklyMin != null;
+    if (turningOn && !(await ensureReminderPermission())) {
+      setReminderNote('iOS is blocking notifications for Regymin. Turn them on in Settings → Notifications.');
+      return;
+    }
+    setReminderNote(null);
+    setDailyReminder(times.dailyMin);
+    setWeeklyReminder(times.weeklyMin);
+    try {
+      await serializeWrite(() => setReminderTimes(db, times));
+      // The OS holds its own copy of the schedule, so it has to be told every time the
+      // times change. Without this the setting and the notification quietly diverge and
+      // the app looks like it is ignoring you.
+      await syncReminders(times);
+    } catch (error) {
+      console.error('Failed to update reminders:', error);
+      setReminderNote('That reminder could not be saved. Please try again.');
+    }
+  };
+
   const handleSave = () => {
     run(
       async () => {
@@ -186,10 +215,6 @@ export default function SettingsScreen() {
             healthSyncEnabled,
           })
         );
-        // The OS holds its own copy of the schedule, so it has to be told every time the
-        // times change. Without this the setting and the notification quietly diverge and
-        // the app looks like it is ignoring you.
-        await syncReminders({ dailyMin: dailyReminder, weeklyMin: weeklyReminder });
         // Re-read so the derived targets below reflect what was actually persisted rather
         // than the in-flight text fields.
         setSettings(await getSettings(db));
@@ -527,14 +552,7 @@ export default function SettingsScreen() {
           minutes={dailyReminder}
           fallback={DEFAULT_DAILY_REMINDER_MIN}
           disabled={isBusy || isLoading}
-          onChange={async (next) => {
-            if (next != null && !(await ensureReminderPermission())) {
-              setReminderNote('iOS is blocking notifications for Regymin. Turn them on in Settings → Notifications.');
-              return;
-            }
-            setReminderNote(null);
-            setDailyReminder(next);
-          }}
+          onChange={(next) => applyReminder({ dailyMin: next, weeklyMin: weeklyReminder })}
         />
         <ReminderRow
           label="Weekly review"
@@ -542,14 +560,7 @@ export default function SettingsScreen() {
           minutes={weeklyReminder}
           fallback={DEFAULT_WEEKLY_REMINDER_MIN}
           disabled={isBusy || isLoading}
-          onChange={async (next) => {
-            if (next != null && !(await ensureReminderPermission())) {
-              setReminderNote('iOS is blocking notifications for Regymin. Turn them on in Settings → Notifications.');
-              return;
-            }
-            setReminderNote(null);
-            setWeeklyReminder(next);
-          }}
+          onChange={(next) => applyReminder({ dailyMin: dailyReminder, weeklyMin: next })}
         />
         {reminderNote ? (
           <ThemedText type="small" themeColor="danger">
@@ -557,7 +568,8 @@ export default function SettingsScreen() {
           </ThemedText>
         ) : null}
         <ThemedText type="small" themeColor="textMuted">
-          Save to apply — the phone is only told the new times once the settings are saved.
+          Applied as soon as you set them. No badge, no sound — a banner you see when you next
+          look at the phone.
         </ThemedText>
       </Card>
 

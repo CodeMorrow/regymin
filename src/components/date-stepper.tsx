@@ -3,6 +3,7 @@ import { Pressable, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { useToday } from '@/hooks/use-today';
 import { toDateKey } from '@/lib/calculations';
 
 interface DateStepperProps {
@@ -12,7 +13,9 @@ interface DateStepperProps {
 }
 
 export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
-  const isToday = date === toDateKey(new Date());
+  // Not a bare `new Date()`: nothing re-renders at midnight, so a stepper left open
+  // overnight went on calling yesterday "Today".
+  const isToday = date === useToday();
 
   const shift = (deltaDays: number) => {
     onChange(toDateKey(addDays(parseISO(date), deltaDays)));

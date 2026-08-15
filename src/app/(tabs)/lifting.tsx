@@ -44,12 +44,13 @@ import {
 import type { LiftEntry } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
+import { useToday } from '@/hooks/use-today';
 import { describeLiftSession } from '@/lib/lift-format';
 import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
 import { FinisherWheel } from '@/components/finisher-wheel';
 import { progressAgainst } from '@/lib/session';
 import { deloadPlan, deloadStatus, deloadedExercises } from '@/lib/deload';
-import { DEFAULT_TRAINING_DAYS, parseNumberInput, programForDate, toDateKey } from '@/lib/calculations';
+import { DEFAULT_TRAINING_DAYS, parseNumberInput, programForDate } from '@/lib/calculations';
 
 type ExerciseInput = { weight: string; reps: string; assisted: boolean };
 type ExerciseInputs = Record<string, ExerciseInput>;
@@ -70,7 +71,7 @@ export default function LiftingScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const theme = useTheme();
-  const today = toDateKey(new Date());
+  const today = useToday();
   // Opens on whatever your schedule suggests for today, purely to save a tap. Every
   // program stays selectable on every date -- an unscheduled session is a normal thing to
   // log, not an error, so this only ever picks a starting point. The schedule is read

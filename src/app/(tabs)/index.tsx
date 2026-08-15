@@ -12,6 +12,7 @@ import { ThemedView } from '@/components/themed-view';
 import { hasWeightChartData, WeightChart } from '@/components/weight-chart';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useToday } from '@/hooks/use-today';
 import { strengthSignal, strengthTrends } from '@/lib/strength';
 import { deloadDates, deloadPlan, deloadStatus } from '@/lib/deload';
 import { consistencyExplainer, loggingConsistency } from '@/lib/consistency';
@@ -95,7 +96,7 @@ export default function DashboardScreen() {
     }, [db])
   );
 
-  const today = toDateKey(new Date());
+  const today = useToday();
   const currentAvg = useMemo(() => rolling7DayAvg(entries, today, firstEntryDate), [entries, today, firstEntryDate]);
   const chartHasData = useMemo(
     () => hasWeightChartData(entries, firstEntryDate, CHART_WINDOW_DAYS, today),

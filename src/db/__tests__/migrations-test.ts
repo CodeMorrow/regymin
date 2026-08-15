@@ -11,6 +11,7 @@ import {
   listLiftEntriesForDate,
   resetAllData,
   setFinisher,
+  setReminderTimes,
   updateSettings,
   upsertDailyEntry,
   upsertLiftEntry,
@@ -1054,6 +1055,34 @@ describe('queries round-trip on the migrated schema', () => {
 
     expect(await getDailyEntry(db, '2026-08-05')).toBeNull();
     expect(await getDailyEntry(db, '2026-08-06')).not.toBeNull();
+  });
+
+  it('writes reminder times without touching the rest of settings', async () => {
+    // A switch should take effect when you flip it, and saving the whole row from a switch
+    // would also commit half-typed text fields sitting in the form.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await updateSettings(db, {
+      startWeight: 230,
+      goalWeight: 195,
+      heightInches: 74,
+      age: 37,
+      deficitTarget: 500,
+      trainingDays: [1, 3, 5],
+      runDays: [2],
+      equipment: [],
+      variations: {},
+      dailyReminderMin: null,
+      weeklyReminderMin: null,
+      healthSyncEnabled: true,
+    });
+
+    await setReminderTimes(db, { dailyMin: 20 * 60, weeklyMin: null });
+
+    const settings = await getSettings(db);
+    expect(settings.dailyReminderMin).toBe(1200);
+    expect(settings.weeklyReminderMin).toBeNull();
+    expect(settings).toMatchObject({ startWeight: 230, age: 37, healthSyncEnabled: true, runDays: [2] });
   });
 
   it('coerces a non-finite number to null instead of writing NaN', async () => {
