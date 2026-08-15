@@ -107,6 +107,9 @@ mattered, not after five months of logging.
 | Weekly review, non-negotiables, calorie suggestion | Job 2 — tell the truth weekly |
 | Lifting programs, rotation, exercise detail screens | Job 3 — keep training happening |
 | Run days | Job 3, and honest denominators — a run is a session |
+| Estimated 1RM and the strength trend | Job 2 in phase one, Job 3 in phase two |
+| Deload week, every fifth | Job 3 — the lighter week arrives either way |
+| Daily and weekly reminders | All three. Nothing else is used if the app is not opened |
 | Finisher wheel | Job 3 only. See below. |
 | CSV / database export, Firestore backup | The data outlives the app |
 
@@ -151,12 +154,32 @@ the wheel does in either phase.
 
 ## Known gaps
 
-Written down so they are decisions rather than oversights. All three came out of a training
-and behavioural review of the app against these goals.
+Written down so they are decisions rather than oversights, and kept current: the three that
+were here — no reminders, no progressive overload tracking, no deload — are all built now.
+What is left, from the same training and behavioural review:
 
-- **No progressive overload tracking.** The app shows what you lifted last time and stops:
-  no estimated 1RM, no trend, no stall detection. Strength is the readout for whether muscle
-  is being kept during a cut and the whole point in phase two, and it is the one number the
-  app records and never interprets.
-- **No deload.** A five-week cadence was agreed and never built, and the week has since
-  grown from three sessions to five.
+- **Logging consistency is invisible.** There is no way to see how often the daily entry
+  actually gets filled in. "No guilt mechanics" was read as "no streaks", but they are
+  different things: a streak punishes a break, where "23 of the last 30 days" is
+  information. The most fragile habit in the system is the only one with no feedback on it.
+- **No implementation intentions.** The app knows which days you train and never asks when
+  or where. Specifying that in advance is among the cheapest interventions in the
+  behavioural literature. It is two text fields.
+- **Intensity is never expressed.** Rep targets exist; proximity to failure does not. On a
+  cut the approach is to hold load high and let volume fall, and "3 × 8-10" says nothing
+  about whether those sets were hard — which also limits what the estimated 1RM can mean.
+- **Nothing has a view of total load.** Three lifting days plus runs plus optional
+  finishers, all on a deficit. Running hard the day before deadlifts is the classic
+  interference pattern and nothing would flag it.
+- **Runs have no structure.** Distance and time are recorded, which is the right minimum,
+  but there is no easy/hard distinction and no progression. Ramping volume at the current weight is the
+  main injury risk in the plan and the one activity the app says nothing about.
+- **No warm-up is attached to a session.** The Mobility program exists and nothing links it
+  to the start of a lifting day. The first movement of Posterior is a barbell deadlift.
+- **One target, months away.** The goal is stored and nothing sits between here and there. The
+  non-negotiables are process-focused, which is right, but they are framed as compliance
+  percentages rather than as things achieved.
+- **The activity multiplier is fixed at 1.45.** It does not move with the schedule, and
+  steps are recorded but never used in it. Left alone deliberately — the weekly trend
+  correction measures the answer instead of predicting it — but worth revisiting now that
+  run days exist.
