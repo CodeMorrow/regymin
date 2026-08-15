@@ -9,7 +9,7 @@ import { CloudBackupCard } from '@/components/cloud-backup-card';
 import { Field } from '@/components/field';
 import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
-import { ensureReminderPermission, syncReminders } from '@/lib/reminder-source';
+import { clearReminders, ensureReminderPermission, syncReminders } from '@/lib/reminder-source';
 import {
   DEFAULT_DAILY_REMINDER_MIN,
   DEFAULT_WEEKLY_REMINDER_MIN,
@@ -284,6 +284,12 @@ export default function SettingsScreen() {
                 setFirstEntryDate(null);
                 setHealthSyncEnabled(false);
                 setTrainingDays(DEFAULT_TRAINING_DAYS);
+                // Clearing the columns is only half of it: the notifications are held by
+                // the OS, so a wipe that skipped this would leave the phone still asking
+                // in the evening for numbers that no longer exist.
+                setDailyReminder(null);
+                setWeeklyReminder(null);
+                await clearReminders();
                 setSettings(await getSettings(db));
                 setSaved(false);
               },

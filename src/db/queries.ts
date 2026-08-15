@@ -447,7 +447,8 @@ export async function resetAllData(db: SQLiteDatabase): Promise<void> {
       UPDATE settings SET start_weight = NULL, goal_weight = NULL, height_inches = NULL, age = NULL,
         deficit_target = ${DEFAULT_DEFICIT_CALORIES}, health_sync_enabled = 0,
         training_days = '${serializeTrainingDays(DEFAULT_TRAINING_DAYS)}', run_days = '',
-        equipment = '${serializeEquipment(ALL_EQUIPMENT)}', variations = '' WHERE id = 1;
+        equipment = '${serializeEquipment(ALL_EQUIPMENT)}', variations = '',
+        daily_reminder_min = NULL, weekly_reminder_min = NULL WHERE id = 1;
     `);
   });
 }

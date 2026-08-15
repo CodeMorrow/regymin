@@ -985,8 +985,8 @@ describe('queries round-trip on the migrated schema', () => {
       runDays: [],
       equipment: [],
       variations: {},
-      dailyReminderMin: null,
-      weeklyReminderMin: null,
+      dailyReminderMin: 20 * 60,
+      weeklyReminderMin: 9 * 60,
       healthSyncEnabled: true,
     });
 
@@ -999,6 +999,10 @@ describe('queries round-trip on the migrated schema', () => {
     expect(settings.age).toBeNull();
     // Reset to the default rather than null, so targets keep working after a wipe.
     expect(settings.deficitTarget).toBe(500);
+    // Off, like a fresh install. A wipe that leaves the phone still scheduled to ask for
+    // numbers that no longer exist is a wipe that did not finish.
+    expect(settings.dailyReminderMin).toBeNull();
+    expect(settings.weeklyReminderMin).toBeNull();
   });
 
   it('coerces a non-finite number to null instead of writing NaN', async () => {
