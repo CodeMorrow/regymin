@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Pressable, StyleSheet, Switch } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
@@ -29,6 +29,7 @@ import {
   PROGRAMS,
   SELECTABLE_PROGRAMS,
   type ProgramName,
+  type ScheduledProgram,
 } from '@/constants/exercises';
 import {
   deleteLiftEntry,
@@ -50,12 +51,17 @@ import { progressAgainst } from '@/lib/session';
 import { deloadPlan, deloadStatus, deloadedExercises } from '@/lib/deload';
 import { DEFAULT_TRAINING_DAYS, parseNumberInput, programForDate, toDateKey } from '@/lib/calculations';
 
-type ExerciseInputs = Record<string, { weight: string; reps: string; assisted: boolean }>;
+type ExerciseInput = { weight: string; reps: string; assisted: boolean };
+type ExerciseInputs = Record<string, ExerciseInput>;
+
+/** An exercise with nothing entered against it. Shared so the swap path and the save path
+ *  cannot disagree about what "empty" is. */
+const BLANK_INPUT: ExerciseInput = { weight: '', reps: '', assisted: false };
 
 function emptyInputsFor(program: ProgramName, variation: Variation): ExerciseInputs {
   const inputs: ExerciseInputs = {};
   for (const ex of exercisesFor(program, variation)) {
-    inputs[ex.name] = { weight: '', reps: '', assisted: false };
+    inputs[ex.name] = { ...BLANK_INPUT };
   }
   return inputs;
 }
@@ -87,8 +93,19 @@ export default function LiftingScreen() {
   const [wheel, setWheel] = useState<Finisher[] | null>(null);
   /** The cut of each program you are on, and the kit you have. Both come from settings and
    *  both change which exercises this screen shows. */
-  const [variation, setVariation] = useState<Variation>('A');
+  const [savedVariations, setSavedVariations] = useState<Partial<Record<ScheduledProgram, Variation>>>({});
+  /** A different cut, chosen for this session only. Null means "whatever settings say".
+   *
+   *  Derived rather than stored as one piece of state, because the two are not the same
+   *  fact: the settings value is your programme, the override is today. Keeping them apart
+   *  is what stops the load effect from reverting a tap -- it used to set the variation
+   *  while depending on it, so choosing B re-ran the effect, which read A back out. */
+  const [variationOverride, setVariationOverride] = useState<Variation | null>(null);
+  const variation = variationOverride ?? variationFor(dayType, savedVariations);
   const [equipment, setEquipment] = useState<Equipment[]>([]);
+  /** True once anything on screen has been typed and not yet saved. Only used to ask before
+   *  throwing it away. */
+  const [dirty, setDirty] = useState(false);
   /** Per-session substitutions, keyed by the exercise they replace. Deliberately not
    *  persisted: swapping a lift because the rack is busy is a fact about today, not a
    *  change to your program. */
@@ -118,7 +135,29 @@ export default function LiftingScreen() {
   );
 
 
-  // Deliberately useEffect on date/dayType, NOT useFocusEffect: reloading the inputs every
+  // Settings on focus. Safe to reload here, unlike the sets below: changing your kit or
+  // your programme in Settings should be visible when you come back, and none of it is
+  // something you typed on this screen.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      (async () => {
+        try {
+          const settings = await getSettings(db);
+          if (cancelled) return;
+          setEquipment(settings.equipment);
+          setSavedVariations(settings.variations);
+        } catch (error) {
+          console.error('Failed to load settings:', error);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [db])
+  );
+
+  // The day's sets, deliberately on useEffect and NOT useFocusEffect: reloading these every
   // time the screen regains focus would discard weights typed but not yet saved when you
   // tab away mid-workout. Lift entries are only edited here, so they cannot go stale behind
   // your back -- the freshness a focus reload would buy is worth less than the data it
@@ -128,15 +167,12 @@ export default function LiftingScreen() {
     (async () => {
       setIsLoading(true);
       try {
-        const [existing, settings, allLiftDates] = await Promise.all([
+        const [existing, allLiftDates] = await Promise.all([
           listLiftEntriesForDate(db, date, dayType),
-          getSettings(db),
           listAllLiftDates(db),
         ]);
         if (cancelled) return;
         setLiftDates(allLiftDates);
-        setEquipment(settings.equipment);
-        setVariation(variationFor(dayType, settings.variations));
         const base = emptyInputsFor(dayType, variation);
         for (const entry of existing) {
           base[entry.exerciseName] = {
@@ -148,6 +184,7 @@ export default function LiftingScreen() {
           };
         }
         setInputs(base);
+        setDirty(false);
         setSaved(false);
       } catch (error) {
         console.error('Failed to load lifting entries:', error);
@@ -191,6 +228,25 @@ export default function LiftingScreen() {
     Object.entries(inputs).map(([exerciseName, v]) => ({ exerciseName, reps: v.reps }))
   );
 
+  /**
+   * Runs `change`, asking first if there is unsaved input to throw away.
+   *
+   * Switching the program or the variation changes which exercises are on screen, so what
+   * was typed against the old list has nowhere to go. Carrying the values across by
+   * position would put a bench-press weight on a push-up, so they are discarded -- but that
+   * is an argument for asking, not for doing it silently.
+   */
+  const confirmDiscard = (change: () => void) => {
+    if (!dirty) {
+      change();
+      return;
+    }
+    Alert.alert('Discard what you typed?', 'This session has sets that have not been saved.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: change },
+    ]);
+  };
+
   const openWheel = () => {
     // Drawn once when the wheel opens rather than per spin, so pressing Spin again does
     // not quietly reshuffle the board you were looking at.
@@ -217,7 +273,11 @@ export default function LiftingScreen() {
         await serializeWrite(() =>
           db.withTransactionAsync(async () => {
             for (const ex of session) {
-              const { weight, reps, assisted } = inputs[ex.name];
+              // Defaulted rather than indexed: `inputs` is keyed by the *scheduled* names,
+              // and a swapped-in exercise has no key until it is typed into. Destructuring
+              // it directly threw, which rolled the transaction back and lost the whole
+              // session -- every weight, not just the swapped one.
+              const { weight, reps, assisted } = inputs[ex.name] ?? BLANK_INPUT;
               if (!weight && !reps && !assisted) {
                 await deleteLiftEntry(db, date, ex.name);
                 continue;
@@ -239,6 +299,7 @@ export default function LiftingScreen() {
           })
         );
         setSaved(true);
+        setDirty(false);
       },
       'Save failed',
       'Your lifting data could not be saved. Please try again.'
@@ -259,7 +320,15 @@ export default function LiftingScreen() {
           <SegmentedControl
             options={SELECTABLE_PROGRAMS}
             value={dayType}
-            onChange={setDayType}
+            onChange={(next) =>
+              confirmDiscard(() => {
+                setDayType(next);
+                // The override belongs to the session you were on. Carrying "B" onto a
+                // different program would silently pick a cut you never chose for it.
+                setVariationOverride(null);
+                setSwapped({});
+              })
+            }
             wrap
             disabled={isSaving}
           />
@@ -267,13 +336,13 @@ export default function LiftingScreen() {
             <SegmentedControl
               options={[...variationsFor(dayType)]}
               value={variation}
-              onChange={(v) => {
-                // Changing the cut changes which exercises are on screen, so anything typed
-                // against the old list no longer has a home. Cleared rather than migrated:
-                // matching them up by position would put a bench-press weight on a push-up.
-                setVariation(v as Variation);
-                setSwapped({});
-              }}
+              onChange={(v) =>
+                confirmDiscard(() => {
+                  // For this session only -- Settings still holds the cut you are running.
+                  setVariationOverride(v as Variation);
+                  setSwapped({});
+                })
+              }
               accessibilityLabelFor={(v) => `Variation ${v}`}
               disabled={isSaving || isLoading}
             />
@@ -363,6 +432,10 @@ export default function LiftingScreen() {
               else next[from] = to;
               return next;
             });
+            // Seed the row the swapped-in exercise will be typed into. The save path
+            // defaults a missing key too, but a map that always covers what is on screen
+            // is the invariant this state is supposed to have.
+            if (to !== null) setInputs((prev) => (prev[to] ? prev : { ...prev, [to]: { ...BLANK_INPUT } }));
             setSwapFor(null);
           }} /> : null}
 
@@ -380,9 +453,10 @@ export default function LiftingScreen() {
               </ThemedText>
               <ThemedTextInput
                 value={inputs[ex.name]?.weight ?? ''}
-                onChangeText={(text) =>
-                  setInputs((prev) => ({ ...prev, [ex.name]: { ...prev[ex.name], weight: text } }))
-                }
+                onChangeText={(text) => {
+                  setDirty(true);
+                  setInputs((prev) => ({ ...prev, [ex.name]: { ...(prev[ex.name] ?? BLANK_INPUT), weight: text } }));
+                }}
                 keyboardType={load === 'band' ? 'default' : 'decimal-pad'}
                 inputMode={load === 'band' ? 'text' : 'decimal'}
                 style={styles.input}
@@ -400,7 +474,10 @@ export default function LiftingScreen() {
               </ThemedText>
               <ThemedTextInput
                 value={inputs[ex.name]?.reps ?? ''}
-                onChangeText={(text) => setInputs((prev) => ({ ...prev, [ex.name]: { ...prev[ex.name], reps: text } }))}
+                onChangeText={(text) => {
+                  setDirty(true);
+                  setInputs((prev) => ({ ...prev, [ex.name]: { ...(prev[ex.name] ?? BLANK_INPUT), reps: text } }));
+                }}
                 style={styles.input}
                 placeholder={metricPlaceholder(metric)}
                 accessibilityLabel={`${ex.name}, ${metricLabel(metric).toLowerCase()}`}
@@ -417,9 +494,10 @@ export default function LiftingScreen() {
               </ThemedText>
               <Switch
                 value={inputs[ex.name]?.assisted ?? false}
-                onValueChange={(next) =>
-                  setInputs((prev) => ({ ...prev, [ex.name]: { ...prev[ex.name], assisted: next } }))
-                }
+                onValueChange={(next) => {
+                  setDirty(true);
+                  setInputs((prev) => ({ ...prev, [ex.name]: { ...(prev[ex.name] ?? BLANK_INPUT), assisted: next } }));
+                }}
                 disabled={isLoading}
                 trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
               />
