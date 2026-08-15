@@ -14,12 +14,13 @@ import {
   upsertLiftEntry,
 } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
+import { variationFor } from '@/constants/exercises';
 
 import { makeEntry } from '../../lib/__tests__/fixtures';
 
-import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, userVersion } from './test-db';
+import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, seedV10Schema, userVersion } from './test-db';
 
-const CURRENT_VERSION = 10;
+const CURRENT_VERSION = 11;
 
 describe('migrateDbIfNeeded — fresh install', () => {
   it('creates every table at the current version', async () => {
@@ -40,6 +41,8 @@ describe('migrateDbIfNeeded — fresh install', () => {
         'deficit_target',
         'health_sync_enabled',
         'training_days',
+        'equipment',
+        'variations',
       ])
     );
     expect(columnsOf(db, 'lift_entries')).toEqual(
@@ -359,6 +362,7 @@ describe('migrateDbIfNeeded — upgrade from v8', () => {
       weight: null,
       loadLabel: 'Green',
       reps: '15,15,15',
+      variation: null,
       assisted: false,
     });
 
@@ -376,6 +380,7 @@ describe('migrateDbIfNeeded — upgrade from v8', () => {
       weight: null,
       loadLabel: null,
       reps: '8,7,6',
+      variation: null,
     };
 
     await upsertLiftEntry(db, { ...base, assisted: true });
@@ -468,6 +473,103 @@ describe('migrateDbIfNeeded — upgrade from v9', () => {
     await migrateDbIfNeeded(upgraded);
     expect(columnsOf(upgraded, 'daily_entries')).toEqual(columnsOf(fresh, 'daily_entries'));
     expect(columnsOf(upgraded, 'settings')).toEqual(columnsOf(fresh, 'settings'));
+  });
+});
+
+describe('migrateDbIfNeeded — upgrade from v10', () => {
+  it('assumes you still have the kit the programs already assumed', async () => {
+    // Filtering exercises out of someone's existing programs on upgrade would be a silent
+    // regression, so the default is everything. An empty list stays a valid answer once
+    // it is actually chosen.
+    const db = createTestDb();
+    seedV10Schema(db);
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    expect((await getSettings(db)).equipment).toEqual([
+      'barbell',
+      'dumbbells',
+      'bench',
+      'bands',
+      'med ball',
+      'pull-up bar',
+    ]);
+  });
+
+  it('starts every program on variation A', async () => {
+    // A is the routine every already-logged set belongs to. Starting anywhere else would
+    // show a screen of exercises with no history against any of them.
+    const db = createTestDb();
+    seedV10Schema(db);
+    await migrateDbIfNeeded(db);
+    expect((await getSettings(db)).variations).toEqual({});
+    expect(variationFor('Full Body', (await getSettings(db)).variations)).toBe('A');
+  });
+
+  it('leaves sets logged before variations existed unlabelled', async () => {
+    // They were all variation A, but recording that retroactively would claim a precision
+    // the rows never had.
+    const db = createTestDb();
+    seedV10Schema(db);
+    db.__raw.exec(`
+      INSERT INTO lift_entries (date, day_type, exercise_name, weight, reps)
+      VALUES ('2026-08-05', 'Full Body', 'Goblet Squat', 95, '8,8,8');
+    `);
+
+    await migrateDbIfNeeded(db);
+
+    const entry = await getPreviousLiftEntry(db, 'Goblet Squat', '2026-08-10');
+    expect(entry).toMatchObject({ weight: 95, reps: '8,8,8' });
+    expect(entry!.variation).toBeNull();
+  });
+
+  it('round-trips the variation a set was logged under', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await upsertLiftEntry(db, {
+      date: '2026-08-05',
+      dayType: 'Full Body',
+      exerciseName: 'Front Squat',
+      weight: 135,
+      loadLabel: null,
+      reps: '6,6,6',
+      variation: 'B',
+      assisted: false,
+    });
+    expect((await getPreviousLiftEntry(db, 'Front Squat', '2026-08-10'))!.variation).toBe('B');
+  });
+
+  it('round-trips the chosen kit and variations', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const settings = await getSettings(db);
+    await updateSettings(db, {
+      ...settings,
+      equipment: ['bands'],
+      variations: { 'Full Body': 'B', 'Push/Pull': 'C' },
+    });
+
+    const saved = await getSettings(db);
+    expect(saved.equipment).toEqual(['bands']);
+    expect(saved.variations).toEqual({ 'Full Body': 'B', 'Push/Pull': 'C' });
+  });
+
+  it('lets the kit list be emptied, unlike the training schedule', async () => {
+    // "I have nothing with me" is a real answer, and the bodyweight movements exist for it.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await updateSettings(db, { ...(await getSettings(db)), equipment: [] });
+    expect((await getSettings(db)).equipment).toEqual([]);
+  });
+
+  it('reaches the same schema from v10 as from a fresh install', async () => {
+    const fresh = createTestDb();
+    await migrateDbIfNeeded(fresh);
+    const upgraded = createTestDb();
+    seedV10Schema(upgraded);
+    await migrateDbIfNeeded(upgraded);
+    expect(columnsOf(upgraded, 'settings')).toEqual(columnsOf(fresh, 'settings'));
+    expect(columnsOf(upgraded, 'lift_entries')).toEqual(columnsOf(fresh, 'lift_entries'));
   });
 });
 
@@ -645,6 +747,8 @@ describe('queries round-trip on the migrated schema', () => {
       deficitTarget: 500,
       trainingDays: [1, 3, 5],
       runDays: [],
+      equipment: [],
+      variations: {},
       healthSyncEnabled: false,
     });
 
@@ -674,6 +778,8 @@ describe('queries round-trip on the migrated schema', () => {
       deficitTarget: 500,
       trainingDays: [1, 3, 5],
       runDays: [],
+      equipment: [],
+      variations: {},
       healthSyncEnabled: true,
     });
     expect((await getSettings(db)).healthSyncEnabled).toBe(true);
@@ -690,6 +796,8 @@ describe('queries round-trip on the migrated schema', () => {
       deficitTarget: 500,
       trainingDays: [1, 3, 5],
       runDays: [],
+      equipment: [],
+      variations: {},
       healthSyncEnabled: false,
     });
     expect(await getSettings(db)).toEqual({
@@ -701,6 +809,8 @@ describe('queries round-trip on the migrated schema', () => {
       deficitTarget: 500,
       trainingDays: [1, 3, 5],
       runDays: [],
+      equipment: [],
+      variations: {},
       healthSyncEnabled: false,
     });
   });
@@ -708,7 +818,7 @@ describe('queries round-trip on the migrated schema', () => {
   it('upserts and deletes lift entries by date + exercise', async () => {
     const db = createTestDb();
     await migrateDbIfNeeded(db);
-    const lift = { date: '2026-08-05', dayType: 'Upper 1', exerciseName: 'Barbell Bench Press', loadLabel: null, assisted: false };
+    const lift = { date: '2026-08-05', dayType: 'Upper 1', exerciseName: 'Barbell Bench Press', loadLabel: null, variation: null, assisted: false };
 
     await upsertLiftEntry(db, { ...lift, weight: 185, reps: '8,8,7' });
     await upsertLiftEntry(db, { ...lift, weight: 190, reps: '8,8,8' });
@@ -725,7 +835,7 @@ describe('queries round-trip on the migrated schema', () => {
   it('lists distinct lift dates within a range', async () => {
     const db = createTestDb();
     await migrateDbIfNeeded(db);
-    const lift = { dayType: 'Upper 1', weight: 185, reps: '8,8', loadLabel: null, assisted: false };
+    const lift = { dayType: 'Upper 1', weight: 185, reps: '8,8', loadLabel: null, variation: null, assisted: false };
     await upsertLiftEntry(db, { ...lift, date: '2026-08-03', exerciseName: 'Barbell Bench Press' });
     await upsertLiftEntry(db, { ...lift, date: '2026-08-03', exerciseName: 'Bent Over DB Row' });
     await upsertLiftEntry(db, { ...lift, date: '2026-08-06', exerciseName: 'Barbell Bench Press' });
@@ -747,6 +857,7 @@ describe('queries round-trip on the migrated schema', () => {
       weight: 185,
       reps: '8,8,7',
       loadLabel: null,
+      variation: null,
       assisted: false,
     });
     await upsertLiftEntry(db, {
@@ -756,6 +867,7 @@ describe('queries round-trip on the migrated schema', () => {
       weight: 245,
       reps: '5,5,5',
       loadLabel: null,
+      variation: null,
       assisted: false,
     });
 
@@ -778,7 +890,7 @@ describe('queries round-trip on the migrated schema', () => {
   it('finds the previous session for an exercise, ignoring the current date', async () => {
     const db = createTestDb();
     await migrateDbIfNeeded(db);
-    const base = { dayType: 'Upper 1', exerciseName: 'Barbell Bench Press', loadLabel: null, assisted: false };
+    const base = { dayType: 'Upper 1', exerciseName: 'Barbell Bench Press', loadLabel: null, variation: null, assisted: false };
     await upsertLiftEntry(db, { ...base, date: '2026-07-27', weight: 175, reps: '8,8,8' });
     await upsertLiftEntry(db, { ...base, date: '2026-08-03', weight: 185, reps: '8,8,7' });
     await upsertLiftEntry(db, { ...base, date: '2026-08-10', weight: 190, reps: '6,6,6' });
@@ -806,6 +918,8 @@ describe('queries round-trip on the migrated schema', () => {
       deficitTarget: 600,
       trainingDays: [1, 3, 5],
       runDays: [],
+      equipment: [],
+      variations: {},
       healthSyncEnabled: true,
     });
 

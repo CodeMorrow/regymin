@@ -1,5 +1,6 @@
 import { DATABASE_VERSION } from '@/db/schema';
 import type { DailyEntry, LiftEntry, Settings } from '@/db/schema';
+import { VARIATIONS, parseEquipment, parseVariations, type Variation } from '@/constants/exercises';
 import { DEFAULT_TRAINING_DAYS, toFiniteOrNull } from '@/lib/calculations';
 
 /**
@@ -58,7 +59,12 @@ export function buildBackup(input: BackupInput): BackupPayload {
     appVersion: input.appVersion,
     dailyEntries: input.dailyEntries.map((entry) => dailyEntryFields({ ...entry })),
     liftEntries: input.liftEntries.map(({ id: _id, ...lift }) => lift),
-    settings: settingsFields(input.settings),
+    settings: {
+      ...settingsFields(input.settings),
+      // Serialized rather than nested, so the payload matches the column exactly and a
+      // restore cannot introduce a shape the database has no place for.
+      variations: input.settings.variations,
+    },
   };
 }
 
@@ -185,6 +191,7 @@ function liftFields(row: Record<string, unknown>): BackupLift {
     weight: num(row.weight),
     loadLabel: nullableString(row.loadLabel),
     reps: nullableString(row.reps),
+    variation: variationOf(row.variation),
     assisted: bool(row.assisted),
   };
 }
@@ -202,6 +209,10 @@ function settingsFields(row: Record<string, unknown>): Omit<Settings, 'id'> {
     // A week with no training days is not a schedule the app can lay out, so an empty or
     // absent list falls back to the recommendation rather than to nothing.
     trainingDays: days.length > 0 ? days : DEFAULT_TRAINING_DAYS,
+    // Both take the same line as runDays: absent means empty or unset, never a default
+    // invented on the way back in.
+    equipment: Array.isArray(row.equipment) ? parseEquipment(row.equipment.join(',')) : [],
+    variations: parseVariations(typeof row.variations === 'string' ? row.variations : serializeUnknown(row.variations)),
     // No fallback, unlike trainingDays: an empty run schedule is a real answer, and a
     // backup taken before runs existed must not come back claiming you run three days a week.
     runDays: Array.isArray(row.runDays)
@@ -209,6 +220,23 @@ function settingsFields(row: Record<string, unknown>): Omit<Settings, 'id'> {
       : [],
     healthSyncEnabled: bool(row.healthSyncEnabled),
   };
+}
+
+/** A stored variation letter, or null for anything else -- including sets logged before
+ *  variations existed, which were all A but never said so. */
+function variationOf(value: unknown): Variation | null {
+  return typeof value === 'string' && (VARIATIONS as readonly string[]).includes(value)
+    ? (value as Variation)
+    : null;
+}
+
+/** Variations round-trip as the same `program:letter` string the column holds, but a
+ *  hand-edited backup could carry the object form instead. */
+function serializeUnknown(value: unknown): string {
+  if (!isRecord(value)) return '';
+  return Object.entries(value)
+    .map(([program, variation]) => `${program}:${String(variation)}`)
+    .join(',');
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

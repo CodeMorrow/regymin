@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { EXERCISE_RENAMES } from '@/constants/exercises';
+import { EXERCISE_RENAMES, type Equipment, type ScheduledProgram, type Variation } from '@/constants/exercises';
 
 export const DB_NAME = 'regymin.db';
 
@@ -61,6 +61,9 @@ export interface LiftEntry {
    *  `weight` where it would be averaged and formatted as a weight. */
   loadLabel: string | null;
   reps: string | null; // e.g. "8,8,7,6", "45s", "40yd"
+  /** Which cut of the program this was logged under. Null for sets predating variations --
+   *  they were all A, but saying so retroactively would claim a precision they never had. */
+  variation: Variation | null;
   /** True when the set was assisted (a chair under a pull-up, say). Eight assisted reps
    *  and eight unassisted are different sets, and without this the history says they are
    *  the same. NOT NULL DEFAULT 0: an unflagged set is a real "no". */
@@ -82,6 +85,12 @@ export interface Settings {
    *  app schedules around, never a restriction -- a session logged on any other day counts
    *  exactly the same. */
   trainingDays: number[];
+  /** Kit you have access to. Filters which exercises the app will offer as swaps. Empty is
+   *  a real answer -- bodyweight only -- rather than a missing setting. */
+  equipment: Equipment[];
+  /** Which cut of each program you are running. Absent means A, which is the routine every
+   *  already-logged set belongs to. */
+  variations: Partial<Record<ScheduledProgram, Variation>>;
   /** Weekday numbers you intend to run, kept separate from `trainingDays` rather than
    *  folded in. The lifting programs deal themselves across the training days and cycle,
    *  so Monday is deliberately not always the same session -- dropping Run into that
@@ -96,7 +105,7 @@ export interface Settings {
 /** Bump this and add a matching `if (version === N)` block below for every schema change.
  *  Blocks run in sequence and each one advances `version`, so a database created at any
  *  older version catches up by replaying only the migrations it hasn't seen yet. */
-export const DATABASE_VERSION = 10;
+export const DATABASE_VERSION = 11;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
@@ -242,6 +251,26 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     ALTER TABLE settings ADD COLUMN run_days TEXT NOT NULL DEFAULT '';
     `);
     version = 10;
+  }
+
+  if (version === 10) {
+    // `equipment` defaults to everything the catalog assumes you have, so an existing
+    // install sees no change: filtering exercises out of someone's programs on upgrade
+    // would be a silent regression. An empty list is still a valid answer once chosen --
+    // it means bodyweight only, which the library is stocked for.
+    //
+    // `variations` stores which cut of each program you are on, as program:letter pairs.
+    // Empty means everyone starts on A, which is the routine that already has history.
+    //
+    // `lift_entries.variation` is nullable because every set logged before this migration
+    // was variation A by definition, but recording that retroactively would claim a
+    // precision the old rows never had.
+    await db.execAsync(`
+    ALTER TABLE settings ADD COLUMN equipment TEXT NOT NULL DEFAULT 'barbell,dumbbells,bench,bands,med ball,pull-up bar';
+    ALTER TABLE settings ADD COLUMN variations TEXT NOT NULL DEFAULT '';
+    ALTER TABLE lift_entries ADD COLUMN variation TEXT;
+    `);
+    version = 11;
   }
 
   await db.execAsync(`PRAGMA user_version = ${version};`);

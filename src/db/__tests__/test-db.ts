@@ -154,6 +154,18 @@ export function seedV9Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   `);
 }
 
+/** The v10 schema: v9 plus run days, run logging and the finisher column. */
+export function seedV10Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV9Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE daily_entries ADD COLUMN run_distance_mi REAL;
+    ALTER TABLE daily_entries ADD COLUMN run_duration_sec INTEGER;
+    ALTER TABLE daily_entries ADD COLUMN finisher TEXT;
+    ALTER TABLE settings ADD COLUMN run_days TEXT NOT NULL DEFAULT '';
+    PRAGMA user_version = 10;
+  `);
+}
+
 /** The v2 schema: v1 plus the energy_rating column. */
 export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   seedV1Schema(db);

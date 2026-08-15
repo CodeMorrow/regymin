@@ -40,6 +40,7 @@ function payload(over: Partial<Parameters<typeof buildBackup>[0]> = {}): BackupP
         weight: 225,
         loadLabel: null,
         reps: '8,8,7',
+        variation: null,
         assisted: false,
       },
     ],
@@ -51,6 +52,8 @@ function payload(over: Partial<Parameters<typeof buildBackup>[0]> = {}): BackupP
       deficitTarget: 500,
       trainingDays: [2, 4, 6],
       runDays: [],
+      equipment: [],
+      variations: {},
       healthSyncEnabled: true,
     },
     appVersion: '1.0.0',
@@ -80,6 +83,8 @@ describe('replaceAllData', () => {
       age: 37,
       trainingDays: [2, 4, 6],
       runDays: [],
+      equipment: [],
+      variations: {},
       healthSyncEnabled: true,
     });
   });
@@ -96,6 +101,7 @@ describe('replaceAllData', () => {
       weight: 135,
       loadLabel: null,
       reps: '5',
+      variation: null,
       assisted: false,
     });
 
@@ -133,6 +139,8 @@ describe('replaceAllData', () => {
       deficitTarget: 400,
       trainingDays: [1, 3, 5],
       runDays: [],
+      equipment: [],
+      variations: {},
       healthSyncEnabled: false,
     });
 

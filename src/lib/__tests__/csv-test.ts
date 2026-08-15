@@ -27,6 +27,7 @@ function makeLift(over: Partial<LiftEntry> = {}): LiftEntry {
     weight: 185,
     loadLabel: null,
     reps: '8,8,7,6',
+    variation: null,
     assisted: false,
     ...over,
   };

@@ -1,5 +1,12 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import {
+  ALL_EQUIPMENT,
+  parseEquipment,
+  parseVariations,
+  serializeEquipment,
+  serializeVariations,
+} from '@/constants/exercises';
 import type { DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
 import type { BackupPayload } from '@/lib/cloud-backup';
 import {
@@ -167,6 +174,8 @@ type SettingsRow = {
   health_sync_enabled: number;
   training_days: string | null;
   run_days: string | null;
+  equipment: string | null;
+  variations: string | null;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -181,6 +190,8 @@ function rowToSettings(row: SettingsRow): Settings {
     healthSyncEnabled: row.health_sync_enabled === 1,
     trainingDays: parseTrainingDays(row.training_days),
     runDays: parseRunDays(row.run_days),
+    equipment: parseEquipment(row.equipment),
+    variations: parseVariations(row.variations),
   };
 }
 
@@ -197,6 +208,8 @@ export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
       healthSyncEnabled: false,
       trainingDays: DEFAULT_TRAINING_DAYS,
       runDays: [],
+      equipment: [...ALL_EQUIPMENT],
+      variations: {},
     };
   }
   return rowToSettings(row);
@@ -205,7 +218,7 @@ export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
 export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings, 'id'>): Promise<void> {
   await db.runAsync(
     `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, age = ?, deficit_target = ?,
-       health_sync_enabled = ?, training_days = ?, run_days = ? WHERE id = 1`,
+       health_sync_enabled = ?, training_days = ?, run_days = ?, equipment = ?, variations = ? WHERE id = 1`,
     [
       toSqlNumber(settings.startWeight),
       toSqlNumber(settings.goalWeight),
@@ -215,6 +228,8 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
       settings.healthSyncEnabled ? 1 : 0,
       serializeTrainingDays(settings.trainingDays),
       serializeWeekdays(settings.runDays),
+      serializeEquipment(settings.equipment),
+      serializeVariations(settings.variations),
     ]
   );
 }
@@ -252,6 +267,7 @@ type LiftEntryRow = {
   weight: number | null;
   load_label: string | null;
   reps: string | null;
+  variation: string | null;
   assisted: number;
 };
 
@@ -264,6 +280,7 @@ function rowToLiftEntry(row: LiftEntryRow): LiftEntry {
     weight: row.weight,
     loadLabel: row.load_label,
     reps: row.reps,
+    variation: (row.variation as LiftEntry['variation']) ?? null,
     // SQLite has no boolean type; stored as 0/1.
     assisted: row.assisted === 1,
   };
@@ -335,12 +352,13 @@ export async function upsertLiftEntry(
   entry: Omit<LiftEntry, 'id'>
 ): Promise<void> {
   await db.runAsync(
-    `INSERT INTO lift_entries (date, day_type, exercise_name, weight, load_label, reps, assisted)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO lift_entries (date, day_type, exercise_name, weight, load_label, reps, variation, assisted)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(date, exercise_name) DO UPDATE SET
        weight = excluded.weight,
        load_label = excluded.load_label,
        reps = excluded.reps,
+       variation = excluded.variation,
        assisted = excluded.assisted,
        day_type = excluded.day_type`,
     [
@@ -350,6 +368,7 @@ export async function upsertLiftEntry(
       toSqlNumber(entry.weight),
       entry.loadLabel,
       entry.reps,
+      entry.variation,
       entry.assisted ? 1 : 0,
     ]
   );
@@ -403,7 +422,8 @@ export async function resetAllData(db: SQLiteDatabase): Promise<void> {
       DELETE FROM lift_entries;
       UPDATE settings SET start_weight = NULL, goal_weight = NULL, height_inches = NULL, age = NULL,
         deficit_target = ${DEFAULT_DEFICIT_CALORIES}, health_sync_enabled = 0,
-        training_days = '${serializeTrainingDays(DEFAULT_TRAINING_DAYS)}', run_days = '' WHERE id = 1;
+        training_days = '${serializeTrainingDays(DEFAULT_TRAINING_DAYS)}', run_days = '',
+        equipment = '${serializeEquipment(ALL_EQUIPMENT)}', variations = '' WHERE id = 1;
     `);
   });
 }

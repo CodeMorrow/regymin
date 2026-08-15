@@ -1,6 +1,6 @@
 import {
   EXERCISE_LIBRARY,
-  EXERCISES_BY_PROGRAM,
+  exercisesFor,
   PROGRAMS,
   exerciseByName,
   loadLabel,
@@ -23,7 +23,7 @@ describe('exerciseByName', () => {
 });
 
 describe('library integrity', () => {
-  const programEntries = PROGRAMS.flatMap((p) => EXERCISES_BY_PROGRAM[p]);
+  const programEntries = PROGRAMS.flatMap((p) => exercisesFor(p, 'A'));
 
   it('has a library entry for every exercise the programs schedule', () => {
     // The two tables are joined by name, so a typo in either produces an exercise with no
@@ -56,14 +56,14 @@ describe('library integrity', () => {
 
   it('schedules a sensible number of exercises per program', () => {
     for (const program of PROGRAMS) {
-      expect(EXERCISES_BY_PROGRAM[program].length).toBeGreaterThanOrEqual(5);
-      expect(EXERCISES_BY_PROGRAM[program].length).toBeLessThanOrEqual(8);
+      expect(exercisesFor(program, 'A').length).toBeGreaterThanOrEqual(5);
+      expect(exercisesFor(program, 'A').length).toBeLessThanOrEqual(8);
     }
   });
 
   it('never schedules the same exercise twice in one program', () => {
     for (const program of PROGRAMS) {
-      const names = EXERCISES_BY_PROGRAM[program].map((e) => e.name);
+      const names = exercisesFor(program, 'A').map((e) => e.name);
       expect(new Set(names).size).toBe(names.length);
     }
   });

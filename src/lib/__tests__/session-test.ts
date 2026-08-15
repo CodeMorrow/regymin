@@ -1,6 +1,6 @@
-import { EXERCISES_BY_PROGRAM } from '@/constants/exercises';
+import { exercisesFor } from '@/constants/exercises';
 import type { LiftEntry } from '@/db/schema';
-import { hasLoggedWork, sessionProgress } from '@/lib/session';
+import { hasLoggedWork, progressAgainst, sessionProgress } from '@/lib/session';
 
 function entryFor(exerciseName: string, over: Partial<LiftEntry> = {}): LiftEntry {
   return {
@@ -11,12 +11,13 @@ function entryFor(exerciseName: string, over: Partial<LiftEntry> = {}): LiftEntr
     weight: 185,
     loadLabel: null,
     reps: '8,8,7',
+    variation: null,
     assisted: false,
     ...over,
   };
 }
 
-const FULL_BODY = EXERCISES_BY_PROGRAM['Full Body'].map((e) => e.name);
+const FULL_BODY = exercisesFor('Full Body', 'A').map((e) => e.name);
 
 describe('hasLoggedWork', () => {
   it('counts a set with reps', () => {
@@ -50,21 +51,21 @@ describe('hasLoggedWork', () => {
 
 describe('sessionProgress', () => {
   it('counts every exercise the program schedules', () => {
-    expect(sessionProgress('Full Body', []).total).toBe(FULL_BODY.length);
+    expect(sessionProgress('Full Body', 'A', []).total).toBe(FULL_BODY.length);
   });
 
   it('is not complete when nothing is logged', () => {
-    expect(sessionProgress('Full Body', [])).toMatchObject({ logged: 0, isComplete: false });
+    expect(sessionProgress('Full Body', 'A', [])).toMatchObject({ logged: 0, isComplete: false });
   });
 
   it('counts what has been logged so far', () => {
     const entries = FULL_BODY.slice(0, 2).map((name) => entryFor(name));
-    expect(sessionProgress('Full Body', entries)).toMatchObject({ logged: 2, isComplete: false });
+    expect(sessionProgress('Full Body', 'A', entries)).toMatchObject({ logged: 2, isComplete: false });
   });
 
   it('is complete once every scheduled exercise has work against it', () => {
     const entries = FULL_BODY.map((name) => entryFor(name));
-    expect(sessionProgress('Full Body', entries)).toMatchObject({
+    expect(sessionProgress('Full Body', 'A', entries)).toMatchObject({
       logged: FULL_BODY.length,
       total: FULL_BODY.length,
       isComplete: true,
@@ -75,19 +76,19 @@ describe('sessionProgress', () => {
     // Programs get edited. A lift logged under a name the program no longer schedules must
     // not push the count past the total and report a session complete that is not.
     const entries = [...FULL_BODY.slice(0, 2).map((name) => entryFor(name)), entryFor('Barbell Deadlift')];
-    expect(sessionProgress('Full Body', entries)).toMatchObject({ logged: 2, isComplete: false });
+    expect(sessionProgress('Full Body', 'A', entries)).toMatchObject({ logged: 2, isComplete: false });
   });
 
   it('counts an exercise once even if it appears twice', () => {
     // (date, exercise_name) is unique in the database, but the function must not depend
     // on a caller having deduplicated for it.
     const entries = [entryFor(FULL_BODY[0]), entryFor(FULL_BODY[0])];
-    expect(sessionProgress('Full Body', entries).logged).toBe(1);
+    expect(sessionProgress('Full Body', 'A', entries).logged).toBe(1);
   });
 
   it('does not count an exercise that was started but not logged', () => {
     const entries = FULL_BODY.map((name, i) => entryFor(name, i === 0 ? { reps: null } : {}));
-    expect(sessionProgress('Full Body', entries)).toMatchObject({
+    expect(sessionProgress('Full Body', 'A', entries)).toMatchObject({
       logged: FULL_BODY.length - 1,
       isComplete: false,
     });
@@ -97,8 +98,24 @@ describe('sessionProgress', () => {
     // Mobility and Core are selectable sessions too, and a finisher after ten minutes of
     // mobility is a legitimate thing to want.
     for (const program of ['Full Body', 'Posterior', 'Push/Pull', 'Mobility', 'Core'] as const) {
-      const names = EXERCISES_BY_PROGRAM[program].map((e) => e.name);
-      expect(sessionProgress(program, names.map((n) => entryFor(n))).isComplete).toBe(true);
+      const names = exercisesFor(program, 'A').map((e) => e.name);
+      expect(sessionProgress(program, 'A', names.map((n) => entryFor(n))).isComplete).toBe(true);
     }
+  });
+});
+
+describe('progressAgainst', () => {
+  it('measures against the session actually on screen, swaps included', () => {
+    // A swapped exercise replaces a scheduled one. Counting against the program's own list
+    // would leave the session permanently one short and never offer the finisher.
+    const swapped = ['RDL (DB)', 'Push-ups', 'Plank'];
+    const entries = swapped.map((name) => entryFor(name));
+    expect(progressAgainst(swapped, entries)).toMatchObject({ logged: 3, total: 3, isComplete: true });
+  });
+
+  it('is not complete when the list is empty', () => {
+    // An empty session is not a finished one, and reporting 0 of 0 as complete would offer
+    // a finisher for a workout nobody did.
+    expect(progressAgainst([], [])).toMatchObject({ total: 0, isComplete: false });
   });
 });

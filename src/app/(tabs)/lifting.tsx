@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Pressable, StyleSheet, Switch } from 'react-native';
@@ -13,7 +13,13 @@ import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import {
-  EXERCISES_BY_PROGRAM,
+  exercisesFor,
+  swapsFor,
+  hasVariations,
+  variationFor,
+  variationsFor,
+  type Equipment,
+  type Variation,
   exerciseByName,
   loadLabel,
   loadPlaceholder,
@@ -27,6 +33,7 @@ import {
 import {
   deleteLiftEntry,
   getPreviousLiftEntry,
+  getSettings,
   listLiftEntriesForDate,
   serializeWrite,
   setFinisher,
@@ -38,14 +45,14 @@ import { useTheme } from '@/hooks/use-theme';
 import { describeLiftSession } from '@/lib/lift-format';
 import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
 import { FinisherWheel } from '@/components/finisher-wheel';
-import { sessionProgress } from '@/lib/session';
+import { progressAgainst } from '@/lib/session';
 import { DEFAULT_TRAINING_DAYS, parseNumberInput, programForDate, toDateKey } from '@/lib/calculations';
 
 type ExerciseInputs = Record<string, { weight: string; reps: string; assisted: boolean }>;
 
-function emptyInputsFor(program: ProgramName): ExerciseInputs {
+function emptyInputsFor(program: ProgramName, variation: Variation): ExerciseInputs {
   const inputs: ExerciseInputs = {};
-  for (const ex of EXERCISES_BY_PROGRAM[program]) {
+  for (const ex of exercisesFor(program, variation)) {
     inputs[ex.name] = { weight: '', reps: '', assisted: false };
   }
   return inputs;
@@ -63,7 +70,7 @@ export default function LiftingScreen() {
   const initialDay = programForDate(today, DEFAULT_TRAINING_DAYS) ?? PROGRAMS[0];
   const [dayType, setDayType] = useState<ProgramName>(initialDay);
   const [date, setDate] = useState(today);
-  const [inputs, setInputs] = useState<ExerciseInputs>(emptyInputsFor(initialDay));
+  const [inputs, setInputs] = useState<ExerciseInputs>(emptyInputsFor(initialDay, 'A'));
   /** Previous session per exercise, so you can see what to beat without leaving the screen. */
   const [previous, setPrevious] = useState<Record<string, LiftEntry | null>>({});
   const [saved, setSaved] = useState(false);
@@ -76,6 +83,26 @@ export default function LiftingScreen() {
   /** The wheel is revealed on demand rather than always shown: a finisher is optional, and
    *  a wheel sitting at the bottom of every session reads as something you owe. */
   const [wheel, setWheel] = useState<Finisher[] | null>(null);
+  /** The cut of each program you are on, and the kit you have. Both come from settings and
+   *  both change which exercises this screen shows. */
+  const [variation, setVariation] = useState<Variation>('A');
+  const [equipment, setEquipment] = useState<Equipment[]>([]);
+  /** Per-session substitutions, keyed by the exercise they replace. Deliberately not
+   *  persisted: swapping a lift because the rack is busy is a fact about today, not a
+   *  change to your program. */
+  const [swapped, setSwapped] = useState<Record<string, string>>({});
+  const [swapFor, setSwapFor] = useState<string | null>(null);
+
+  // The session as it will actually be performed: the variation's list, with any
+  // substitution made for today applied in place so the order is unchanged.
+  const session = useMemo(
+    () =>
+      exercisesFor(dayType, variation).map((entry) =>
+        swapped[entry.name] ? { ...entry, name: swapped[entry.name], swappedFrom: entry.name } : entry
+      ),
+    [dayType, variation, swapped]
+  );
+
 
   // Deliberately useEffect on date/dayType, NOT useFocusEffect: reloading the inputs every
   // time the screen regains focus would discard weights typed but not yet saved when you
@@ -87,9 +114,14 @@ export default function LiftingScreen() {
     (async () => {
       setIsLoading(true);
       try {
-        const existing = await listLiftEntriesForDate(db, date, dayType);
+        const [existing, settings] = await Promise.all([
+          listLiftEntriesForDate(db, date, dayType),
+          getSettings(db),
+        ]);
         if (cancelled) return;
-        const base = emptyInputsFor(dayType);
+        setEquipment(settings.equipment);
+        setVariation(variationFor(dayType, settings.variations));
+        const base = emptyInputsFor(dayType, variation);
         for (const entry of existing) {
           base[entry.exerciseName] = {
             // One field on screen: a numeric weight and a band label are the same input,
@@ -110,7 +142,7 @@ export default function LiftingScreen() {
     return () => {
       cancelled = true;
     };
-  }, [date, dayType, db]);
+  }, [date, dayType, db, variation]);
 
   // The "Last:" line is read-only, so refreshing it on focus costs nothing and cannot
   // discard input. Fetched per exercise rather than in one query: each needs its own most
@@ -121,9 +153,7 @@ export default function LiftingScreen() {
       (async () => {
         try {
           const pairs = await Promise.all(
-            EXERCISES_BY_PROGRAM[dayType].map(
-              async (ex) => [ex.name, await getPreviousLiftEntry(db, ex.name, date)] as const
-            )
+            session.map(async (ex) => [ex.name, await getPreviousLiftEntry(db, ex.name, date)] as const)
           );
           if (!cancelled) setPrevious(Object.fromEntries(pairs));
         } catch (error) {
@@ -133,13 +163,15 @@ export default function LiftingScreen() {
       return () => {
         cancelled = true;
       };
-    }, [db, date, dayType])
+    }, [db, date, session])
   );
 
   // Derived from what is on screen, so the action updates as you type rather than only
   // after a save. There is no stored "complete" flag to disagree with the sets.
-  const progress = sessionProgress(
-    dayType,
+  // Measured against the session as it will actually be performed, swaps included -- the
+  // program's own list would leave a swapped session permanently one exercise short.
+  const progress = progressAgainst(
+    session.map((e) => e.name),
     Object.entries(inputs).map(([exerciseName, v]) => ({ exerciseName, reps: v.reps }))
   );
 
@@ -168,7 +200,7 @@ export default function LiftingScreen() {
         // open (non-exclusive) transaction and get rolled back with it.
         await serializeWrite(() =>
           db.withTransactionAsync(async () => {
-            for (const ex of EXERCISES_BY_PROGRAM[dayType]) {
+            for (const ex of session) {
               const { weight, reps, assisted } = inputs[ex.name];
               if (!weight && !reps && !assisted) {
                 await deleteLiftEntry(db, date, ex.name);
@@ -184,6 +216,7 @@ export default function LiftingScreen() {
                 weight: kind === 'band' ? null : parseNumberInput(weight),
                 loadLabel: kind === 'band' ? weight || null : null,
                 reps: reps || null,
+                variation: hasVariations(dayType) ? variation : null,
                 assisted,
               });
             }
@@ -214,6 +247,21 @@ export default function LiftingScreen() {
             wrap
             disabled={isSaving}
           />
+          {variationsFor(dayType).length > 1 ? (
+            <SegmentedControl
+              options={[...variationsFor(dayType)]}
+              value={variation}
+              onChange={(v) => {
+                // Changing the cut changes which exercises are on screen, so anything typed
+                // against the old list no longer has a home. Cleared rather than migrated:
+                // matching them up by position would put a bench-press weight on a push-up.
+                setVariation(v as Variation);
+                setSwapped({});
+              }}
+              accessibilityLabelFor={(v) => `Variation ${v}`}
+              disabled={isSaving || isLoading}
+            />
+          ) : null}
         </ThemedView>
       }
       footer={
@@ -223,7 +271,7 @@ export default function LiftingScreen() {
           disabled={isSaving || isLoading}
         />
       }>
-      {EXERCISES_BY_PROGRAM[dayType].map((ex) => {
+      {session.map((ex) => {
         const details = exerciseByName(ex.name);
         const metric = details?.metric ?? 'reps';
         const load = details?.load ?? 'lb';
@@ -246,6 +294,40 @@ export default function LiftingScreen() {
               {ex.targetSets} × {ex.targetReps}
             </ThemedText>
           </ThemedView>
+
+          {/* Swapping is per-session and never written to settings: doing push-ups because
+              the bench is taken is a fact about today, not a change to your program. */}
+          <ThemedView style={styles.swapRow}>
+            {'swappedFrom' in ex && ex.swappedFrom ? (
+              <ThemedText type="small" themeColor="textMuted">
+                Swapped in for {String(ex.swappedFrom)}
+              </ThemedText>
+            ) : (
+              <ThemedView style={styles.spacer} />
+            )}
+            <Pressable
+              onPress={() => setSwapFor(swapFor === ex.name ? null : ex.name)}
+              accessibilityRole="button"
+              accessibilityLabel={`Swap ${ex.name} for something else`}
+              style={({ pressed }) => [pressed && styles.pressed]}>
+              <ThemedText type="small" themeColor="accent">
+                {swapFor === ex.name ? 'Cancel' : 'Swap'}
+              </ThemedText>
+            </Pressable>
+          </ThemedView>
+
+          {swapFor === ex.name ? <SwapList name={ex.name} equipment={equipment} onPick={(to) => {
+            // Keyed by the *scheduled* name, so swapping twice replaces rather than stacks
+            // and "undo" can simply delete the key.
+            const from = ('swappedFrom' in ex && ex.swappedFrom ? String(ex.swappedFrom) : ex.name);
+            setSwapped((prev) => {
+              const next = { ...prev };
+              if (to === null) delete next[from];
+              else next[from] = to;
+              return next;
+            });
+            setSwapFor(null);
+          }} /> : null}
 
           {/* The number you actually need mid-set. Without it the only way to find last
               week's load was to date-step backwards through the screen. */}
@@ -349,8 +431,59 @@ function describePrevious(entry: LiftEntry | null | undefined, metric?: Metric):
   return `Last: ${parts} (${when})`;
 }
 
+/** The alternatives to one exercise: same movement pattern, filtered to kit you have. */
+function SwapList({
+  name,
+  equipment,
+  onPick,
+}: {
+  name: string;
+  equipment: Equipment[];
+  onPick: (to: string | null) => void;
+}) {
+  const options = swapsFor(name, equipment);
+  if (options.length === 0) {
+    return (
+      <ThemedText type="small" themeColor="textMuted">
+        Nothing else here trains this pattern with the kit you have. Add equipment in Settings.
+      </ThemedText>
+    );
+  }
+  return (
+    <ThemedView style={styles.swapList}>
+      {options.map((option) => (
+        <Pressable
+          key={option.name}
+          onPress={() => onPick(option.name)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.swapOption, pressed && styles.pressed]}>
+          <ThemedText type="small">{option.name}</ThemedText>
+        </Pressable>
+      ))}
+      <Pressable
+        onPress={() => onPick(null)}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.swapOption, pressed && styles.pressed]}>
+        <ThemedText type="small" themeColor="textSecondary">
+          Put the original back
+        </ThemedText>
+      </Pressable>
+    </ThemedView>
+  );
+}
+
 const styles = StyleSheet.create({
   header: { gap: Spacing.two },
+  swapRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  spacer: { flex: 1, backgroundColor: 'transparent' },
+  swapList: { gap: Spacing.one, backgroundColor: 'transparent' },
+  swapOption: { paddingVertical: Spacing.one },
   finishCard: { gap: Spacing.two },
   exerciseCard: {
     gap: Spacing.two,

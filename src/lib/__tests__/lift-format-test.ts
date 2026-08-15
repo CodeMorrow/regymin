@@ -10,6 +10,7 @@ function lift(over: Partial<LiftEntry> = {}): LiftEntry {
     weight: null,
     loadLabel: null,
     reps: null,
+    variation: null,
     assisted: false,
     ...over,
   };

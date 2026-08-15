@@ -1,4 +1,4 @@
-import { EXERCISES_BY_PROGRAM, type ProgramName } from '@/constants/exercises';
+import { exercisesFor, type ProgramName, type Variation } from '@/constants/exercises';
 
 /** The slice of a lift this cares about. Structural rather than `LiftEntry`, so the
  *  Lifting screen can pass what is currently on screen -- the button should react as you
@@ -38,8 +38,31 @@ export function hasLoggedWork(entry: LoggedWork): boolean {
   return (entry.reps ?? '').trim() !== '';
 }
 
-export function sessionProgress(program: ProgramName, entries: readonly LoggedWork[]): SessionProgress {
-  const scheduled = new Set(EXERCISES_BY_PROGRAM[program].map((e) => e.name));
+export function sessionProgress(
+  program: ProgramName,
+  variation: Variation,
+  entries: readonly LoggedWork[]
+): SessionProgress {
+  // The variation decides which exercises count. Without it a session run as B would be
+  // measured against A's list and could never complete.
+  return progressAgainst(
+    exercisesFor(program, variation).map((e) => e.name),
+    entries
+  );
+}
+
+/**
+ * The same count against an explicit list.
+ *
+ * Exists because a session on screen is not always the program's list: an exercise swapped
+ * for today replaces one of them, and measuring against the unswapped list would leave the
+ * session permanently one short.
+ */
+export function progressAgainst(
+  scheduledNames: readonly string[],
+  entries: readonly LoggedWork[]
+): SessionProgress {
+  const scheduled = new Set(scheduledNames);
   // A Set of names rather than a count: an exercise logged twice is still one exercise,
   // and an entry under a name this program no longer schedules must not push the count
   // past the total and report a session complete that is not.
@@ -50,6 +73,8 @@ export function sessionProgress(program: ProgramName, entries: readonly LoggedWo
   return {
     logged: done.size,
     total: scheduled.size,
-    isComplete: done.size === scheduled.size,
+    // An empty session is not a finished one: 0 of 0 reported as complete would offer a
+    // finisher for a workout nobody did.
+    isComplete: scheduled.size > 0 && done.size === scheduled.size,
   };
 }

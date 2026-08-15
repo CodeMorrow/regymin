@@ -23,6 +23,8 @@ function makeSettings(over: Partial<Settings> = {}): Omit<Settings, 'id'> {
     deficitTarget: 500,
     trainingDays: [1, 3, 5],
     runDays: [],
+    equipment: [],
+    variations: {},
     healthSyncEnabled: true,
     ...over,
   };
@@ -38,6 +40,7 @@ function makeLift(over: Partial<LiftEntry> = {}): LiftEntry {
     weight: 225,
     loadLabel: null,
     reps: '8,8,7',
+    variation: null,
     assisted: false,
     ...over,
   };

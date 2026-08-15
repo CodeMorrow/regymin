@@ -1,5 +1,5 @@
 import {
-  EXERCISES_BY_PROGRAM,
+  exercisesFor,
   EXTRA_PROGRAMS,
   PROGRAMS,
   SELECTABLE_PROGRAMS,
@@ -53,7 +53,7 @@ describe('extra programs', () => {
 
   it('has exercises for each extra program', () => {
     for (const program of EXTRA_PROGRAMS) {
-      const entries = EXERCISES_BY_PROGRAM[program];
+      const entries = exercisesFor(program, 'A');
       expect(entries.length).toBeGreaterThanOrEqual(4);
       for (const entry of entries) {
         expect(exerciseByName(entry.name)).not.toBeNull();
@@ -64,13 +64,13 @@ describe('extra programs', () => {
   it('builds mobility from movements that need no equipment', () => {
     // The point of a mobility session is that you can do it anywhere, including the day
     // you have nothing with you.
-    for (const entry of EXERCISES_BY_PROGRAM.Mobility) {
+    for (const entry of exercisesFor('Mobility', 'A')) {
       expect(exerciseByName(entry.name)!.load).toBe('none');
     }
   });
 
   it('measures mobility holds in time rather than reps', () => {
-    const metrics = EXERCISES_BY_PROGRAM.Mobility.map((e) => exerciseByName(e.name)!.metric);
+    const metrics = exercisesFor('Mobility', 'A').map((e) => exerciseByName(e.name)!.metric);
     expect(metrics).toContain('time');
   });
 });

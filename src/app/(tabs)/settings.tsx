@@ -8,7 +8,17 @@ import { Card } from '@/components/card';
 import { CloudBackupCard } from '@/components/cloud-backup-card';
 import { Field } from '@/components/field';
 import { Screen } from '@/components/screen';
+import { SegmentedControl } from '@/components/segmented-control';
 import { WeekdayPicker } from '@/components/weekday-picker';
+import {
+  EQUIPMENT,
+  PROGRAMS,
+  VARIATIONS,
+  describeEquipment,
+  type Equipment,
+  type ScheduledProgram,
+  type Variation,
+} from '@/constants/exercises';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -71,6 +81,12 @@ export default function SettingsScreen() {
   // training days and cycle, so folding runs in would mean running on a different weekday
   // every week. Empty is a real answer -- you may not run at all.
   const [runDays, setRunDays] = useState<number[]>([]);
+  /** Kit you have access to. Filters what the app will offer when you swap an exercise. */
+  const [equipment, setEquipment] = useState<Equipment[]>([]);
+  /** Which cut of each program you are on. Set here rather than only on the Lifting screen
+   *  so all three are visible together -- that is what makes it a rotation rather than
+   *  three independent switches. */
+  const [variations, setVariations] = useState<Partial<Record<ScheduledProgram, Variation>>>({});
   /** Result of the last manual 'Check now', so blank fields are diagnosable on device. */
   const [healthCheck, setHealthCheck] = useState<string | null>(null);
   const theme = useTheme();
@@ -116,6 +132,8 @@ export default function SettingsScreen() {
         setHealthSyncEnabled(s.healthSyncEnabled);
         setTrainingDays(s.trainingDays);
         setRunDays(s.runDays);
+        setEquipment(s.equipment);
+        setVariations(s.variations);
         setSaved(false);
       } catch (error) {
         console.error('Failed to load settings:', error);
@@ -148,6 +166,8 @@ export default function SettingsScreen() {
             deficitTarget: parseIntInput(values.deficitTarget),
             trainingDays,
             runDays,
+            equipment,
+            variations,
             healthSyncEnabled,
           })
         );
@@ -403,6 +423,69 @@ export default function SettingsScreen() {
         </ThemedText>
       </Card>
 
+
+      <Card style={styles.splitCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          PROGRAM VARIATION
+        </ThemedText>
+        <ThemedText type="small" themeColor="textMuted">
+          Three cuts of each session. B is not harder than A — it is a different route through
+          the same movements, so the fourth month does not look like the first.
+        </ThemedText>
+        {PROGRAMS.map((program) => (
+          <ThemedView key={program} style={styles.variationRow}>
+            <ThemedText style={styles.variationName}>{program}</ThemedText>
+            <SegmentedControl
+              options={[...VARIATIONS]}
+              value={variations[program] ?? 'A'}
+              onChange={(v) => setVariations((prev) => ({ ...prev, [program]: v as Variation }))}
+              accessibilityLabelFor={(v) => `${program} variation ${v}`}
+              disabled={isBusy || isLoading}
+            />
+          </ThemedView>
+        ))}
+      </Card>
+
+      <Card style={styles.splitCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          EQUIPMENT
+        </ThemedText>
+        <ThemedView style={styles.equipmentRow}>
+          {EQUIPMENT.map((kit) => {
+            const selected = equipment.includes(kit);
+            return (
+              <Pressable
+                key={kit}
+                onPress={() =>
+                  setEquipment((prev) => (selected ? prev.filter((k) => k !== kit) : [...prev, kit]))
+                }
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: selected }}
+                accessibilityLabel={kit}
+                style={({ pressed }) => [
+                  styles.equipmentChip,
+                  {
+                    backgroundColor: selected ? theme.accent : theme.backgroundElement,
+                    borderColor: selected ? theme.accent : theme.border,
+                  },
+                  pressed && styles.pressedChip,
+                ]}>
+                <ThemedText type="small" themeColor={selected ? 'accentText' : 'text'}>
+                  {kit}
+                </ThemedText>
+              </Pressable>
+            );
+          })}
+        </ThemedView>
+        <ThemedText type="small" themeColor="textSecondary">
+          {describeEquipment(equipment)}
+        </ThemedText>
+        <ThemedText type="small" themeColor="textMuted">
+          Only used when you swap an exercise — your programs are never filtered behind your
+          back. Turning everything off leaves the bodyweight movements, which is the point.
+        </ThemedText>
+      </Card>
+
       <Card style={styles.exportCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           EXPORT
@@ -499,6 +582,28 @@ const styles = StyleSheet.create({
   targetsCard: { gap: Spacing.two },
   healthCard: { gap: Spacing.two },
   exportCard: { gap: Spacing.two },
+  variationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  // Fixed so the three controls line up under each other rather than stepping in and out
+  // with the length of the program name.
+  variationName: { width: 92 },
+  equipmentRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  equipmentChip: {
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    borderRadius: Spacing.three,
+    borderWidth: 1,
+  },
+  pressedChip: { opacity: 0.7 },
   splitCard: { gap: Spacing.two },
   healthRow: {
     flexDirection: 'row',

@@ -4,8 +4,9 @@
  *
  * Hand-authored, like the exercise library, and for the same reason: it is one person's
  * routine, and editing a table is cheaper than maintaining a generator that would only
- * ever produce this table. No equipment in any of them, so a finisher never depends on
- * where you happen to be.
+ * ever produce this table. Almost all of them use no equipment, so a finisher rarely
+ * depends on where you happen to be; the couple that call for a resistance band say so
+ * in the blurb and note the bodyweight stand-in.
  *
  * Movements here are plain strings rather than entries in EXERCISE_LIBRARY, deliberately.
  * A 40-second station in a circuit has no load to track, no "last time" worth comparing
@@ -116,6 +117,21 @@ const CIRCUITS: Finisher[] = [
     ],
   },
 
+  {
+    name: 'Live Wire',
+    focus: 'core',
+    rounds: 2,
+    blurb: 'Anti-rotation under load. Best with a light resistance band anchored at chest height; no band, hold the end position instead.',
+    steps: [
+      { movement: 'Pallof Press', seconds: 30, perSide: true },
+      { movement: 'Banded Dead Bug', seconds: 45 },
+      { movement: 'Banded Bicycle Crunch', seconds: 30 },
+      { movement: 'Plank Band Pull-Through', seconds: 40 },
+      { movement: 'Banded Russian Twist', seconds: 30 },
+      { movement: 'Hollow Body Hold', seconds: 30 },
+    ],
+  },
+
   // ---- Conditioning -----------------------------------------------------------------
   {
     name: 'Afterburner',
@@ -175,11 +191,12 @@ const CIRCUITS: Finisher[] = [
     name: 'Overflow',
     focus: 'conditioning',
     rounds: 2,
-    blurb: 'Four stations, long intervals, nowhere to hide. The hardest one in the pool.',
+    blurb: 'Long intervals, nowhere to hide. The hardest one in the pool.',
     steps: [
       { movement: 'Mountain Climbers', seconds: 60 },
       { movement: 'Burpees', seconds: 45 },
       { movement: 'Squat Hops', seconds: 45 },
+      { movement: 'Skater Hops', seconds: 45 },
       { movement: 'High Knees', seconds: 60 },
     ],
   },
@@ -202,13 +219,13 @@ const CIRCUITS: Finisher[] = [
     name: 'Rope Line',
     focus: 'upper',
     rounds: 2,
-    blurb: 'Upper back and rear shoulders — the half that pressing always leaves behind.',
+    blurb: 'Close-grip and feet-elevated pressing — chest and triceps, not more of the rowing you just did.',
     steps: [
-      { movement: 'Superman Hold', seconds: 45 },
-      { movement: 'Prone Y-Raise', seconds: 30 },
-      { movement: 'Reverse Snow Angel', seconds: 45 },
+      { movement: 'Diamond Push-ups', seconds: 30 },
+      { movement: 'Decline Push-ups', seconds: 40 },
+      { movement: 'Triceps Dips', seconds: 45 },
+      { movement: 'Plank Walkouts', seconds: 45 },
       { movement: 'Push-ups', seconds: 40 },
-      { movement: 'Plank to Down Dog', seconds: 45 },
     ],
   },
   {
@@ -263,6 +280,20 @@ const CIRCUITS: Finisher[] = [
       { movement: 'Reverse Lunges', seconds: 30, perSide: true },
       { movement: 'Calf Raises', seconds: 45 },
       { movement: 'Air Squats', seconds: 45 },
+    ],
+  },
+
+  {
+    name: 'Side Track',
+    focus: 'lower',
+    rounds: 2,
+    blurb: 'Glute activation in the plane squats and lunges skip. A mini band around the ankles helps; without one, lean the reps toward the top of each range instead.',
+    steps: [
+      { movement: 'Lateral Band Walk', seconds: 40 },
+      { movement: 'Banded Glute Bridge', seconds: 45 },
+      { movement: 'Monster Walk', seconds: 30 },
+      { movement: 'Clamshells', seconds: 30, perSide: true },
+      { movement: 'Banded Squat', seconds: 45 },
     ],
   },
 
