@@ -34,6 +34,7 @@ import {
   deleteLiftEntry,
   getPreviousLiftEntry,
   getSettings,
+  listAllLiftDates,
   listLiftEntriesForDate,
   serializeWrite,
   setFinisher,
@@ -46,6 +47,7 @@ import { describeLiftSession } from '@/lib/lift-format';
 import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
 import { FinisherWheel } from '@/components/finisher-wheel';
 import { progressAgainst } from '@/lib/session';
+import { deloadPlan, deloadStatus, deloadedExercises } from '@/lib/deload';
 import { DEFAULT_TRAINING_DAYS, parseNumberInput, programForDate, toDateKey } from '@/lib/calculations';
 
 type ExerciseInputs = Record<string, { weight: string; reps: string; assisted: boolean }>;
@@ -92,15 +94,27 @@ export default function LiftingScreen() {
    *  change to your program. */
   const [swapped, setSwapped] = useState<Record<string, string>>({});
   const [swapFor, setSwapFor] = useState<string | null>(null);
+  /** Every date with a lift on it, for reading the deload cycle. Whole history rather than
+   *  a window: a windowed count would truncate a long streak and drift out of step. */
+  const [liftDates, setLiftDates] = useState<string[]>([]);
 
-  // The session as it will actually be performed: the variation's list, with any
-  // substitution made for today applied in place so the order is unchanged.
+  // Read against the date on screen rather than today, so date-stepping back into a past
+  // week shows the week as it actually was.
+  const deload = useMemo(() => deloadStatus(liftDates, date), [liftDates, date]);
+  const plan = deloadPlan(deload);
+
+  // The session as it will actually be performed: the variation's list, lightened if this
+  // is a deload week, with any substitution made for today applied in place so the order
+  // is unchanged.
   const session = useMemo(
     () =>
-      exercisesFor(dayType, variation).map((entry) =>
+      (deload.isDeloadWeek
+        ? deloadedExercises(dayType, exercisesFor(dayType, variation))
+        : exercisesFor(dayType, variation)
+      ).map((entry) =>
         swapped[entry.name] ? { ...entry, name: swapped[entry.name], swappedFrom: entry.name } : entry
       ),
-    [dayType, variation, swapped]
+    [dayType, variation, swapped, deload.isDeloadWeek]
   );
 
 
@@ -114,11 +128,13 @@ export default function LiftingScreen() {
     (async () => {
       setIsLoading(true);
       try {
-        const [existing, settings] = await Promise.all([
+        const [existing, settings, allLiftDates] = await Promise.all([
           listLiftEntriesForDate(db, date, dayType),
           getSettings(db),
+          listAllLiftDates(db),
         ]);
         if (cancelled) return;
+        setLiftDates(allLiftDates);
         setEquipment(settings.equipment);
         setVariation(variationFor(dayType, settings.variations));
         const base = emptyInputsFor(dayType, variation);
@@ -271,6 +287,24 @@ export default function LiftingScreen() {
           disabled={isSaving || isLoading}
         />
       }>
+      {/* Above the exercises, because the numbers below it have already been adjusted and
+          a note underneath them would explain the change after you had read it. */}
+      {plan ? (
+        <Card style={styles.deloadCard}>
+          <ThemedText type="defaultBold" themeColor="accent">
+            {plan.headline}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {plan.rationale}
+          </ThemedText>
+          {plan.changes.map((change) => (
+            <ThemedText key={change} type="small" themeColor="textSecondary">
+              · {change}
+            </ThemedText>
+          ))}
+        </Card>
+      ) : null}
+
       {session.map((ex) => {
         const details = exerciseByName(ex.name);
         const metric = details?.metric ?? 'reps';
@@ -290,8 +324,11 @@ export default function LiftingScreen() {
                 {ex.name}
               </ThemedText>
             </Pressable>
-            <ThemedText type="small" themeColor="textSecondary">
+            {/* Marked rather than left to be noticed: the same exercise showing 2 sets
+                this week and 3 the next is a change worth naming where it happens. */}
+            <ThemedText type="small" themeColor={plan ? 'accent' : 'textSecondary'}>
               {ex.targetSets} × {ex.targetReps}
+              {plan && hasVariations(dayType) ? ' · deload' : ''}
             </ThemedText>
           </ThemedView>
 
@@ -485,6 +522,7 @@ const styles = StyleSheet.create({
   swapList: { gap: Spacing.one, backgroundColor: 'transparent' },
   swapOption: { paddingVertical: Spacing.one },
   finishCard: { gap: Spacing.two },
+  deloadCard: { gap: Spacing.one },
   exerciseCard: {
     gap: Spacing.two,
   },

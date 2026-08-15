@@ -12,6 +12,7 @@ import { ThemedView } from '@/components/themed-view';
 import { hasWeightChartData, WeightChart } from '@/components/weight-chart';
 import { Spacing } from '@/constants/theme';
 import { strengthSignal, strengthTrends } from '@/lib/strength';
+import { deloadPlan, deloadStatus } from '@/lib/deload';
 import {
   getFirstEntryDate,
   getSettings,
@@ -122,6 +123,10 @@ export default function DashboardScreen() {
   // muscle retention, and during a cut it moves before the scale can say anything.
   const trends = useMemo(() => strengthTrends(lifts), [lifts]);
   const strength = strengthSignal(trends, phase);
+  // Read from every logged set rather than from `liftDates`, which covers only the fetch
+  // window: a training streak longer than that window would truncate and put the cycle out
+  // of step with the training that produced it.
+  const deload = useMemo(() => deloadPlan(deloadStatus(lifts.map((l) => l.date), today)), [lifts, today]);
   const lost = settings ? lbsLost(currentAvg, settings.startWeight) : null;
   const currentBmi = settings?.heightInches && currentAvg ? bmi(currentAvg, settings.heightInches) : null;
 
@@ -163,6 +168,25 @@ export default function DashboardScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             {strength.rationale}
           </ThemedText>
+        </Card>
+      ) : null}
+
+      {/* A week-level instruction, so it sits with the weekly numbers rather than on the
+          Lifting screen alone -- where it would only be read once you were already there
+          with the session in front of you. */}
+      {deload ? (
+        <Card style={styles.goalCard}>
+          <ThemedText type="defaultBold" themeColor="accent">
+            {deload.headline}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {deload.rationale}
+          </ThemedText>
+          {deload.changes.map((change) => (
+            <ThemedText key={change} type="small" themeColor="textSecondary">
+              · {change}
+            </ThemedText>
+          ))}
         </Card>
       ) : null}
 

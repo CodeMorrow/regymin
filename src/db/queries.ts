@@ -342,6 +342,21 @@ export async function listLiftDatesInRange(
   return rows.map((r) => r.date);
 }
 
+/**
+ * Every distinct date with a lift logged, oldest first.
+ *
+ * Unbounded on purpose. The deload cycle counts consecutive trained weeks backwards, and a
+ * windowed query would truncate a long streak and silently put the cycle out of step -- a
+ * run of training longer than the window would restart the count at whatever the window
+ * happened to be. Dates rather than rows keeps it to one small column.
+ */
+export async function listAllLiftDates(db: SQLiteDatabase): Promise<string[]> {
+  const rows = await db.getAllAsync<{ date: string }>(
+    'SELECT DISTINCT date FROM lift_entries ORDER BY date ASC'
+  );
+  return rows.map((r) => r.date);
+}
+
 /** The most recent session logged for an exercise *before* `beforeDate`, for showing
  *  "last time" alongside today's inputs. */
 export async function getPreviousLiftEntry(
