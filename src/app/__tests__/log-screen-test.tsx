@@ -1,0 +1,350 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Alert } from 'react-native';
+
+import LogScreen from '@/app/(tabs)/log';
+import * as queries from '@/db/queries';
+import type { DailyEntry } from '@/db/schema';
+import * as health from '@/lib/health-source';
+
+/**
+ * The Log screen, rendered.
+ *
+ * This is the screen the whole app rests on -- job one is making the daily entry cheap
+ * enough to actually do -- and it is also where the worst bug of the project lived: saving
+ * a day wrote a null over a finisher spun on the Lifting screen, silently, on a column this
+ * screen does not own. That class of bug is invisible to a unit test of the maths, because
+ * the maths was right. It is only visible from the outside, which is what these are.
+ *
+ * `render` and `fireEvent` are async in this version of the library and must be awaited.
+ */
+
+const mockPush = jest.fn();
+const mockDb = {};
+const mockRouter = { push: mockPush };
+
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useLocalSearchParams: () => ({}),
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(callback, []);
+  },
+}));
+
+// Reanimated's native side does not exist under jest, and nothing here is about the wheel
+// itself -- only about what the screen does with the name it lands on.
+jest.mock('@/components/finisher-wheel', () => ({ FinisherWheel: () => null }));
+
+jest.mock('@/db/queries', () => ({
+  getDailyEntry: jest.fn(),
+  getSettings: jest.fn(),
+  upsertDailyEntry: jest.fn(),
+  deleteDailyEntry: jest.fn(),
+  setFinisher: jest.fn(),
+  serializeWrite: (task: () => Promise<unknown>) => task(),
+}));
+
+// The merge is real logic with its own tests; only the read is faked, because there is no
+// HealthKit under jest.
+jest.mock('@/lib/health-source', () => ({
+  ...jest.requireActual<typeof import('@/lib/health-source')>('@/lib/health-source'),
+  readHealthDay: jest.fn(),
+}));
+
+const mocked = queries as jest.Mocked<typeof queries>;
+const mockedHealth = health as jest.Mocked<typeof health>;
+
+const SETTINGS = {
+  id: 1 as const,
+  startWeight: 230,
+  goalWeight: 195,
+  heightInches: 74,
+  age: 37,
+  deficitTarget: 500,
+  trainingDays: [1, 3, 5],
+  runDays: [],
+  equipment: ['dumbbells' as const, 'bench' as const],
+  variations: {},
+  dailyReminderMin: null,
+  weeklyReminderMin: null,
+  trainingTime: null,
+  trainingPlace: null,
+  healthSyncEnabled: false,
+};
+
+const EMPTY_DAY: Omit<DailyEntry, 'date'> = {
+  weight: null,
+  waistInches: null,
+  sleepQuality: null,
+  lifeHappened: false,
+  runDistanceMi: null,
+  runDurationSec: null,
+  finisher: null,
+  calories: null,
+  protein: null,
+  water: null,
+  sleepHours: null,
+  steps: null,
+  energyRating: null,
+  workoutType: null,
+  notes: null,
+};
+
+/** A stored day, for the cases that need one to already exist. */
+const day = (over: Partial<DailyEntry> & { date: string }): DailyEntry => ({ ...EMPTY_DAY, ...over });
+
+/** A day Health knows nothing about. Its field names are HealthKit's, not the database's. */
+const NO_HEALTH = {
+  weightLb: null,
+  steps: null,
+  sleepHours: null,
+  calories: null,
+  proteinG: null,
+  waterOz: null,
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mocked.getSettings.mockResolvedValue(SETTINGS);
+  mocked.getDailyEntry.mockResolvedValue(null);
+  mocked.upsertDailyEntry.mockResolvedValue(undefined);
+  mocked.deleteDailyEntry.mockResolvedValue(undefined);
+  mockedHealth.readHealthDay.mockResolvedValue(NO_HEALTH);
+  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+});
+
+/** Renders and waits for the load effect to settle, so nothing asserts against the frame
+ *  before the one it means. */
+async function renderLog() {
+  const view = await render(<LogScreen />);
+  await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenCalled());
+  return view;
+}
+
+/** The single entry the screen wrote. */
+const written = () => mocked.upsertDailyEntry.mock.calls[0][1];
+
+describe('the Log screen', () => {
+  it('writes what was typed', async () => {
+    await renderLog();
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.changeText(screen.getByLabelText('Protein in g'), '190');
+    await fireEvent.changeText(screen.getByLabelText('Notes for today'), 'Slept badly, lifted anyway');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ weight: 228.4, protein: 190, notes: 'Slept badly, lifted anyway' });
+  });
+
+  it('leaves a field you did not fill in as unknown, not as zero', async () => {
+    // The principle the whole database is built on: a day with no weight recorded is not a
+    // day you weighed nothing. A zero here would be averaged, charted and trended.
+    await renderLog();
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ calories: null, protein: null, steps: null, energyRating: null });
+  });
+
+  it('does not write the finisher column when you save a day', async () => {
+    // The bug: the wheel writes the finisher from the Lifting screen the moment it lands,
+    // and this screen sent its own copy of that column on every save. Logging your weight
+    // after a session erased the circuit you had already spun.
+    mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', finisher: 'Core Ladder' }));
+    await renderLog();
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).not.toHaveProperty('finisher');
+  });
+
+  it('shows a finisher spun elsewhere for this day', async () => {
+    mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', finisher: 'Core Ladder' }));
+    await renderLog();
+
+    // "Spun", not "done": nothing asks whether you did it, so saying otherwise would be the
+    // app claiming something it never checked.
+    expect(await screen.findByLabelText('Core Ladder, see the circuit')).toBeTruthy();
+    expect(screen.getByText(/Spun for this day/)).toBeTruthy();
+  });
+
+  it('clears a rating back to unrated when the same chip is tapped again', async () => {
+    // Optional means undoable. Without this a mis-tap on an optional field is permanent
+    // short of clearing the whole day.
+    await renderLog();
+
+    await fireEvent.press(screen.getByLabelText('Energy 4 of 5'));
+    await fireEvent.press(screen.getByLabelText('Energy 4 of 5'));
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ energyRating: null });
+  });
+
+  it('records the two ratings separately', async () => {
+    // A watch can say how long you slept; only you can say whether it was any good.
+    await renderLog();
+
+    await fireEvent.press(screen.getByLabelText('Energy 2 of 5'));
+    await fireEvent.press(screen.getByLabelText('Sleep quality 5 of 5'));
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ energyRating: 2, sleepQuality: 5 });
+  });
+
+  it('asks for distance and time once the day is a run', async () => {
+    await renderLog();
+    expect(screen.queryByLabelText('Distance in mi')).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('Run'));
+
+    expect(await screen.findByLabelText('Distance in mi')).toBeTruthy();
+    expect(screen.getByLabelText('Time in mm:ss')).toBeTruthy();
+  });
+
+  it('keeps the run fields for a run logged on a day that was not one', async () => {
+    // The schedule recommends and never restricts. A run on a rest day is still a run.
+    mocked.getDailyEntry.mockResolvedValue(
+      day({ date: '2026-08-14', workoutType: 'Rest/Walk', runDistanceMi: 3.1, runDurationSec: 1680 })
+    );
+    await renderLog();
+
+    expect(await screen.findByLabelText('Distance in mi')).toBeTruthy();
+  });
+
+  it('works the pace out rather than asking for it', async () => {
+    // Derived, never stored: a saved pace could disagree with the two numbers it came from.
+    await renderLog();
+    await fireEvent.press(screen.getByLabelText('Run'));
+
+    expect(await screen.findByText(/Pace shows once/)).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText('Distance in mi'), '3');
+    await fireEvent.changeText(screen.getByLabelText('Time in mm:ss'), '27:00');
+
+    expect(await screen.findByText('9:00 /mi pace')).toBeTruthy();
+  });
+
+  it('saves a run as distance and seconds', async () => {
+    await renderLog();
+    await fireEvent.press(screen.getByLabelText('Run'));
+    await fireEvent.changeText(await screen.findByLabelText('Distance in mi'), '3');
+    await fireEvent.changeText(screen.getByLabelText('Time in mm:ss'), '27:00');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ workoutType: 'Run', runDistanceMi: 3, runDurationSec: 1620 });
+  });
+
+  it('offers the wheel after a run, and only after one', async () => {
+    // A run is a session, so it earns the same optional finisher a lifting day does -- but
+    // a wheel sitting on an empty run card reads as something you owe before you have run.
+    await renderLog();
+    await fireEvent.press(screen.getByLabelText('Run'));
+    expect(screen.queryByLabelText('Spin for a finisher')).toBeNull();
+
+    await fireEvent.changeText(await screen.findByLabelText('Distance in mi'), '3');
+    await fireEvent.changeText(screen.getByLabelText('Time in mm:ss'), '27:00');
+
+    expect(await screen.findByLabelText('Spin for a finisher')).toBeTruthy();
+  });
+
+  it('offers to clear a day that exists', async () => {
+    mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', weight: 228 }));
+    await renderLog();
+
+    await fireEvent.press(await screen.findByLabelText('Clear this day'));
+
+    // Asked, not done: this is the one destructive action on the screen.
+    expect(Alert.alert).toHaveBeenCalledWith(
+      expect.stringMatching(/clear this day/i),
+      expect.any(String),
+      expect.arrayContaining([expect.objectContaining({ text: 'Cancel' })])
+    );
+    expect(mocked.deleteDailyEntry).not.toHaveBeenCalled();
+  });
+
+  it('does not offer to clear a day that was never logged', async () => {
+    await renderLog();
+    expect(screen.queryByLabelText('Clear this day')).toBeNull();
+  });
+
+  it('removes the day once you confirm', async () => {
+    mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', weight: 228 }));
+    await renderLog();
+
+    await fireEvent.press(await screen.findByLabelText('Clear this day'));
+    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    // Through act, because this is the alert's own callback rather than a press the library
+    // dispatched -- nothing else would flush the state it sets.
+    await act(async () => buttons.find((b) => b.text === 'Clear')!.onPress!());
+
+    await waitFor(() => expect(mocked.deleteDailyEntry).toHaveBeenCalled());
+    // And the fields it was holding are emptied, rather than sitting there over a row that
+    // no longer exists.
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe(''));
+  });
+
+  it('says which numbers came from Health', async () => {
+    // Provenance matters here: a weight you typed and a weight your scale sent are worth the
+    // same to the average, but not to you when one of them looks wrong.
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, weightLb: 227.6, steps: 8410 });
+    await renderLog();
+
+    // Two, because two fields were filled: the weight and the step count, and not the five
+    // that stayed blank.
+    await waitFor(() => expect(screen.getAllByText('From Health')).toHaveLength(2));
+    expect(screen.getByLabelText('Weight in lb').props.value).toBe('227.6');
+    expect(screen.getByLabelText('Steps').props.value).toBe('8410');
+  });
+
+  it('stops calling a value Health’s once you have edited it', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, weightLb: 227.6 });
+    await renderLog();
+
+    await waitFor(() => expect(screen.getByText('From Health')).toBeTruthy());
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228');
+
+    await waitFor(() => expect(screen.queryByText('From Health')).toBeNull());
+  });
+
+  it('never overwrites something you typed with a number from Health', async () => {
+    // Health fills blanks only. Your scale is one source among several, and the value in the
+    // row is the one you decided on.
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', weight: 230 }));
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, weightLb: 227.6 });
+    await renderLog();
+
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('230'));
+    expect(screen.queryByText('From Health')).toBeNull();
+  });
+
+  it('does not go near Health when the sync is off', async () => {
+    await renderLog();
+    expect(mockedHealth.readHealthDay).not.toHaveBeenCalled();
+  });
+
+  it('carries a day that went sideways as context and nothing more', async () => {
+    // "Life happened" changes no maths. It is recorded so the weekly review can say what the
+    // week was like, not so the percentages can be softened.
+    await renderLog();
+
+    await fireEvent(screen.getByRole('switch'), 'valueChange', true);
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ lifeHappened: true });
+    expect(screen.getByText(/does not excuse the day/)).toBeTruthy();
+  });
+});
