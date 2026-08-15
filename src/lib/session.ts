@@ -38,6 +38,20 @@ export function hasLoggedWork(entry: LoggedWork): boolean {
   return (entry.reps ?? '').trim() !== '';
 }
 
+/**
+ * Whether a run has been recorded for the day.
+ *
+ * Either number on its own is enough, deliberately: a run you timed but never measured is
+ * still a run, and so is one you measured on a watch that lost the clock. Requiring both
+ * would make the wheel unreachable after a perfectly real session.
+ *
+ * This is the run's equivalent of `sessionProgress().isComplete` -- what the finisher
+ * offer waits for, so it is offered after the work rather than instead of it.
+ */
+export function hasLoggedRun(distanceMi: number | null, durationSec: number | null): boolean {
+  return (distanceMi != null && distanceMi > 0) || (durationSec != null && durationSec > 0);
+}
+
 export function sessionProgress(
   program: ProgramName,
   variation: Variation,

@@ -1,6 +1,6 @@
 import { exercisesFor } from '@/constants/exercises';
 import type { LiftEntry } from '@/db/schema';
-import { hasLoggedWork, progressAgainst, sessionProgress } from '@/lib/session';
+import { hasLoggedRun, hasLoggedWork, progressAgainst, sessionProgress } from '@/lib/session';
 
 function entryFor(exerciseName: string, over: Partial<LiftEntry> = {}): LiftEntry {
   return {
@@ -117,5 +117,30 @@ describe('progressAgainst', () => {
     // An empty session is not a finished one, and reporting 0 of 0 as complete would offer
     // a finisher for a workout nobody did.
     expect(progressAgainst([], [])).toMatchObject({ total: 0, isComplete: false });
+  });
+});
+
+describe('hasLoggedRun', () => {
+  it('counts a run with both numbers', () => {
+    expect(hasLoggedRun(3.1, 1800)).toBe(true);
+  });
+
+  it('counts a run with only one of them', () => {
+    // A run you timed but never measured is still a run, and so is one measured by a watch
+    // that lost the clock. Requiring both would put the wheel out of reach after a real
+    // session.
+    expect(hasLoggedRun(3.1, null)).toBe(true);
+    expect(hasLoggedRun(null, 1800)).toBe(true);
+  });
+
+  it('does not count an empty run day', () => {
+    // The finisher comes after the work, not instead of it.
+    expect(hasLoggedRun(null, null)).toBe(false);
+  });
+
+  it('does not count zeroes as a run', () => {
+    // A half-typed field parses to 0 well before it parses to a distance.
+    expect(hasLoggedRun(0, 0)).toBe(false);
+    expect(hasLoggedRun(0, null)).toBe(false);
   });
 });

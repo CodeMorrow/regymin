@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { StyleSheet, Switch } from 'react-native';
+import { Pressable, StyleSheet, Switch } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
@@ -14,7 +14,16 @@ import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { getDailyEntry, getSettings, serializeWrite, upsertDailyEntry } from '@/db/queries';
+import {
+  getDailyEntry,
+  getSettings,
+  serializeWrite,
+  setFinisher as saveFinisher,
+  upsertDailyEntry,
+} from '@/db/queries';
+import { FinisherWheel } from '@/components/finisher-wheel';
+import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
+import { hasLoggedRun } from '@/lib/session';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import type { DailyEntry } from '@/db/schema';
 import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
@@ -86,6 +95,9 @@ export default function LogScreen() {
   /** Written by the wheel, shown here, never editable as text -- a field would let the log
    *  disagree with what you actually spun. */
   const [finisher, setFinisher] = useState<string | null>(null);
+  /** Revealed on demand, like the Lifting screen's. A wheel sitting at the bottom of every
+   *  run day reads as something you owe. */
+  const [wheel, setWheel] = useState<Finisher[] | null>(null);
   const [notes, setNotes] = useState('');
   /** Fields filled from Health rather than typed, so the screen can say where they came from. */
   const [fromHealth, setFromHealth] = useState<Set<FieldKey>>(new Set());
@@ -103,6 +115,10 @@ export default function LogScreen() {
   // unplanned run is still recordable, without two fields sitting on every other day.
   const showRun = workoutType === RUN_LABEL || runDistance !== '' || runDuration !== '';
   const pace = runPace(parseNumberInput(runDistance), parseDurationInput(runDuration));
+  // A run is a session, so it earns the same optional finisher a lifting day does. The
+  // pool for a run is core and mobility -- more cardio after a run is the one combination
+  // that helps least.
+  const runLogged = hasLoggedRun(parseNumberInput(runDistance), parseDurationInput(runDuration));
 
   // If a saved value isn't one of the fixed options (e.g. from before this became a
   // controlled vocabulary), show it as an extra selectable chip instead of hiding it.
@@ -188,6 +204,19 @@ export default function LogScreen() {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     };
   }, []);
+
+  const handleLanded = (circuit: Finisher) => {
+    // Written straight away rather than waiting for Save, exactly as the Lifting screen
+    // does it: closing the app between the spin and the save would otherwise lose a result
+    // you already watched land. Local state is set too, so this screen's own Save writes
+    // the same name back rather than a stale null.
+    setFinisher(circuit.name);
+    setWheel(null);
+    serializeWrite(() => saveFinisher(db, date, circuit.name)).catch((error) =>
+      console.error('Failed to record finisher:', error)
+    );
+    router.push({ pathname: '/finisher', params: { name: circuit.name } });
+  };
 
   const handleSave = () => {
     const entry: DailyEntry = {
@@ -275,6 +304,41 @@ export default function LogScreen() {
           <ThemedText type="small" themeColor={pace ? 'accent' : 'textMuted'}>
             {pace ? `${pace} pace` : 'Pace shows once distance and time are both in.'}
           </ThemedText>
+        </Card>
+      ) : null}
+
+      {/* Offered after a run for the same reason it is offered after a lifting session:
+          a run is a session. Also where a finisher spun on the Lifting screen shows up,
+          since this is the screen that owns the day. */}
+      {finisher || (showRun && runLogged) ? (
+        <Card style={styles.groupCard}>
+          <ThemedText type="sectionTitle" themeColor="textSecondary">
+            FINISHER
+          </ThemedText>
+          {finisher ? (
+            <Pressable
+              onPress={() => router.push({ pathname: '/finisher', params: { name: finisher } })}
+              accessibilityRole="link"
+              accessibilityLabel={`${finisher}, see the circuit`}>
+              <ThemedText type="defaultBold" themeColor="accent">
+                {finisher}
+              </ThemedText>
+            </Pressable>
+          ) : wheel ? (
+            <>
+              <FinisherWheel wedges={wheel} onLand={handleLanded} disabled={isSaving} />
+              <Button label="Not today" variant="secondary" onPress={() => setWheel(null)} />
+            </>
+          ) : (
+            <>
+              <ThemedText type="small" themeColor="textSecondary">
+                Five to ten minutes of core or mobility — not more cardio. Entirely optional.
+              </ThemedText>
+              {/* Drawn once when the wheel opens rather than per spin, so pressing Spin
+                  again does not quietly reshuffle the board you were looking at. */}
+              <Button label="Spin for a finisher" onPress={() => setWheel(drawWheel(finishersFor(RUN_LABEL)))} />
+            </>
+          )}
         </Card>
       ) : null}
 
