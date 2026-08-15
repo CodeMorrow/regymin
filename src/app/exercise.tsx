@@ -12,6 +12,7 @@ import { exerciseByName } from '@/constants/exercises';
 import { listLiftEntriesForExercise } from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
 import { describeLiftSession } from '@/lib/lift-format';
+import { strengthTrends, type LiftTrend } from '@/lib/strength';
 
 /**
  * How to perform one exercise, plus every set of it you have logged.
@@ -45,6 +46,10 @@ export default function ExerciseScreen() {
       };
     }, [db, exerciseName])
   );
+
+  // Only ever one exercise here, so the grouping in strengthTrends collapses to one entry
+  // -- or to none, for the bodyweight and band movements it cannot estimate from.
+  const trend = strengthTrends(history)[0] ?? null;
 
   return (
     <Screen topInset={false}>
@@ -81,6 +86,36 @@ export default function ExerciseScreen() {
         </Card>
       )}
 
+      {trend ? (
+        <Card style={styles.card}>
+          <ThemedText type="sectionTitle" themeColor="textSecondary">
+            ESTIMATED MAX
+          </ThemedText>
+          <ThemedView style={styles.trendRow}>
+            <ThemedText type="metric">{Math.round(trend.current)}</ThemedText>
+            <ThemedText type="subtitle" themeColor="textSecondary">
+              lb
+            </ThemedText>
+          </ThemedView>
+          <ThemedText
+            type="defaultBold"
+            themeColor={trend.direction === 'down' ? 'danger' : trend.direction === 'up' ? 'accent' : 'textSecondary'}>
+            {describeTrend(trend)}
+          </ThemedText>
+          {/* The gap between best and current is the number that matters on a cut: it is
+              how much has been given back, and it moves before the scale does. */}
+          {trend.best > trend.current ? (
+            <ThemedText type="small" themeColor="textMuted">
+              Best in this window was {Math.round(trend.best)} lb.
+            </ThemedText>
+          ) : null}
+          <ThemedText type="small" themeColor="textMuted">
+            Epley estimate from your best set, across {trend.sessions} sessions. A guide to the
+            direction, not a number to attempt.
+          </ThemedText>
+        </Card>
+      ) : null}
+
       <Card style={styles.card}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           YOUR HISTORY
@@ -104,12 +139,26 @@ export default function ExerciseScreen() {
   );
 }
 
+/** "Up 4% over 5 sessions", or the flat case said plainly rather than dressed up. */
+function describeTrend(trend: LiftTrend): string {
+  const pct = Math.abs(trend.changePct).toFixed(1);
+  if (trend.direction === 'flat') return `Holding steady across ${trend.sessions} sessions`;
+  const word = trend.direction === 'up' ? 'Up' : 'Down';
+  return `${word} ${pct}% across ${trend.sessions} sessions`;
+}
+
 function formatDate(date: string): string {
   return new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 const styles = StyleSheet.create({
   card: { gap: Spacing.two },
+  trendRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'baseline',

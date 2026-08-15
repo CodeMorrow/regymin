@@ -52,7 +52,7 @@
       "expo-sharing",
       "expo-secure-store",
       "expo-apple-authentication",
-      "expo-notifications"
+      "./plugins/with-local-notifications-only"
     ],
     "experiments": {
       "typedRoutes": true,

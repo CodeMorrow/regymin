@@ -1,0 +1,194 @@
+import type { LiftEntry } from '@/db/schema';
+import type { TrainingPhase } from '@/lib/calculations';
+
+/**
+ * Estimated one-rep max, and whether it is going anywhere.
+ *
+ * This exists because the app recorded the number and never interpreted it. Weight, waist,
+ * sleep, energy, steps and protein all fed something; the working weight of every lift fed
+ * nothing but a "last time" line.
+ *
+ * That matters most during a cut, and for a reason that is easy to miss: **strength is the
+ * readout for muscle retention.** Bodyweight is confounded by water, glycogen and sodium for
+ * weeks at a time, so a downward strength trend is the earliest and most specific signal
+ * that the deficit has gone too far -- it arrives before the scale can say anything useful.
+ * After the cut it stops being an early warning and becomes the entire scoreboard, because
+ * the whole point of maintenance is that the scale does not move.
+ */
+
+/** Epley's formula is fitted to low-rep work and drifts badly above about a dozen reps. A
+ *  set of twenty says a great deal about endurance and almost nothing about a single. */
+export const E1RM_REP_CEILING = 12;
+
+/** Sessions in the window a trend is drawn through. Fewer is a line through noise. */
+export const MIN_TREND_SESSIONS = 3;
+
+/** Below this a change is sleep, caffeine and how the bar felt. A warning that fires most
+ *  weeks is a warning nobody reads. */
+export const MEANINGFUL_STRENGTH_CHANGE_PCT = 3;
+
+/** How many recent sessions a trend looks at. A lift that fell for a month and has climbed
+ *  since is climbing; averaged over a year it would read as flat forever. */
+const DEFAULT_TREND_WINDOW = 5;
+
+/**
+ * The reps of one session, as numbers.
+ *
+ * Null for anything that is not whole reps, which is the important half: `reps` also holds
+ * "45s" for a timed hold and "40yd" for a carry, and any lenient reader turns "45s" into 45
+ * reps and an estimated max of two and a half times the working weight.
+ */
+export function parseRepList(reps: string | null): number[] | null {
+  if (reps == null) return null;
+  const parts = reps.split(',').map((part) => part.trim());
+  if (parts.length === 0) return null;
+  const numbers: number[] = [];
+  for (const part of parts) {
+    // Digits only. Number('45s') is NaN but Number('') is 0 and parseInt('45s') is 45, so
+    // the shape is checked before anything is converted.
+    if (!/^\d+$/.test(part)) return null;
+    const value = Number(part);
+    // A zero-rep set is a set that did not happen -- skipped rather than fatal, because a
+    // trailing empty set is a normal thing to leave in the field.
+    if (value > 0) numbers.push(value);
+  }
+  return numbers.length > 0 ? numbers : null;
+}
+
+/** Epley. Returns null rather than a bad number for inputs it cannot estimate from. */
+export function estimate1RM(weight: number, reps: number): number | null {
+  if (!Number.isFinite(weight) || weight <= 0) return null;
+  if (!Number.isInteger(reps) || reps <= 0 || reps > E1RM_REP_CEILING) return null;
+  // Epley returns 1.033x the weight at one rep, which is wrong by construction: a single
+  // *is* the max for that day, and nothing should be extrapolated from it.
+  if (reps === 1) return weight;
+  return weight * (1 + reps / 30);
+}
+
+/**
+ * The strongest set of one session, as an estimated max.
+ *
+ * Null for everything the estimate does not apply to, and that list is most of the library:
+ * bands carry a label rather than a number, bodyweight movements carry no load at all, and
+ * an assisted set's number depends entirely on how much help was used -- including it would
+ * drag the trend around according to the height of the chair.
+ */
+export function bestSetE1RM(entry: LiftEntry): number | null {
+  if (entry.assisted) return null;
+  if (entry.weight == null) return null;
+  const reps = parseRepList(entry.reps);
+  if (!reps) return null;
+  const estimates = reps
+    .map((count) => estimate1RM(entry.weight as number, count))
+    .filter((value): value is number => value != null);
+  // Every set that day shares one weight, so the most reps is the strongest set -- but a
+  // session logged entirely above the rep ceiling leaves nothing to take a max of.
+  return estimates.length > 0 ? Math.max(...estimates) : null;
+}
+
+export interface LiftTrend {
+  exerciseName: string;
+  /** Estimated max from the most recent session in the window. */
+  current: number;
+  /** The best in the window, which is not always the latest -- the gap between the two is
+   *  the thing worth seeing during a cut. */
+  best: number;
+  /** Change from the window's first session to its last, as a percentage. */
+  changePct: number;
+  sessions: number;
+  direction: 'up' | 'flat' | 'down';
+}
+
+/**
+ * A trend per exercise, most concerning first.
+ *
+ * Falling lifts sort to the top because they are the ones to act on; a list that opened
+ * with everything going well would bury the one line worth reading.
+ */
+export function strengthTrends(
+  lifts: readonly LiftEntry[],
+  options: { window?: number } = {}
+): LiftTrend[] {
+  const window = options.window ?? DEFAULT_TREND_WINDOW;
+  const byExercise = new Map<string, LiftEntry[]>();
+  for (const lift of lifts) {
+    const list = byExercise.get(lift.exerciseName) ?? [];
+    list.push(lift);
+    byExercise.set(lift.exerciseName, list);
+  }
+
+  const trends: LiftTrend[] = [];
+  for (const [exerciseName, entries] of byExercise) {
+    // Sorted here rather than trusting the caller: the query returns newest first, the
+    // tests build oldest first, and the arithmetic below depends on knowing which is which.
+    const estimates = entries
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((entry) => bestSetE1RM(entry))
+      .filter((value): value is number => value != null)
+      .slice(-window);
+
+    if (estimates.length < MIN_TREND_SESSIONS) continue;
+
+    const first = estimates[0];
+    const current = estimates[estimates.length - 1];
+    const changePct = ((current - first) / first) * 100;
+    trends.push({
+      exerciseName,
+      current,
+      best: Math.max(...estimates),
+      changePct,
+      sessions: estimates.length,
+      direction:
+        changePct >= MEANINGFUL_STRENGTH_CHANGE_PCT
+          ? 'up'
+          : changePct <= -MEANINGFUL_STRENGTH_CHANGE_PCT
+            ? 'down'
+            : 'flat',
+    });
+  }
+
+  const order = { down: 0, flat: 1, up: 2 };
+  return trends.sort(
+    (a, b) => order[a.direction] - order[b.direction] || a.exerciseName.localeCompare(b.exerciseName)
+  );
+}
+
+export function regressingLifts(trends: readonly LiftTrend[]): LiftTrend[] {
+  return trends.filter((trend) => trend.direction === 'down');
+}
+
+export interface StrengthSignal {
+  headline: string;
+  rationale: string;
+  /** The lifts that are actually falling, so the message can name them. */
+  lifts: string[];
+}
+
+/**
+ * What a falling lift means, which depends entirely on the phase.
+ *
+ * During a cut the calories are the first suspect and the message says so. At maintenance
+ * they are not -- the food is deliberately level -- so pointing at the deficit would send
+ * you to fix something that is not broken.
+ */
+export function strengthSignal(trends: readonly LiftTrend[], phase: TrainingPhase): StrengthSignal | null {
+  const falling = regressingLifts(trends);
+  if (falling.length === 0) return null;
+  const lifts = falling.map((trend) => trend.exerciseName);
+  const named = lifts.join(', ');
+
+  if (phase === 'cut') {
+    return {
+      headline: 'Strength is drifting down',
+      rationale: `${named} ${lifts.length === 1 ? 'is' : 'are'} below where the window started. During a deficit that is the earliest sign it has gone too far — before the scale can tell you, since weight is confounded by water for weeks. Check protein first, then whether the deficit wants easing.`,
+      lifts,
+    };
+  }
+
+  return {
+    headline: 'Strength is drifting down',
+    rationale: `${named} ${lifts.length === 1 ? 'is' : 'are'} below where the window started. The food is level, so this is a training or recovery question: sleep, accumulated fatigue, or a week lighter than usual.`,
+    lifts,
+  };
+}

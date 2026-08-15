@@ -11,8 +11,15 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { hasWeightChartData, WeightChart } from '@/components/weight-chart';
 import { Spacing } from '@/constants/theme';
-import { getFirstEntryDate, getSettings, listDailyEntriesInRange, listLiftDatesInRange } from '@/db/queries';
-import type { DailyEntry, Settings } from '@/db/schema';
+import { strengthSignal, strengthTrends } from '@/lib/strength';
+import {
+  getFirstEntryDate,
+  getSettings,
+  listAllLiftEntries,
+  listDailyEntriesInRange,
+  listLiftDatesInRange,
+} from '@/db/queries';
+import type { DailyEntry, LiftEntry, Settings } from '@/db/schema';
 import {
   bmi,
   buildWeeklyReview,
@@ -51,6 +58,9 @@ export default function DashboardScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const [entries, setEntries] = useState<DailyEntry[]>([]);
+  /** Every logged set, for the strength trends. Unbounded on purpose -- the trend window
+   *  is applied per exercise, and five sessions of one lift can span months. */
+  const [lifts, setLifts] = useState<LiftEntry[]>([]);
   const [firstEntryDate, setFirstEntryDate] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [liftDates, setLiftDates] = useState<string[]>([]);
@@ -61,17 +71,19 @@ export default function DashboardScreen() {
       (async () => {
         const today = new Date();
         const rangeStart = toDateKey(subDays(today, FETCH_WINDOW_DAYS - 1));
-        const [windowEntries, first, s, lifts] = await Promise.all([
+        const [windowEntries, first, s, lifts, allLifts] = await Promise.all([
           listDailyEntriesInRange(db, rangeStart, toDateKey(today)),
           getFirstEntryDate(db),
           getSettings(db),
           listLiftDatesInRange(db, rangeStart, toDateKey(today)),
+          listAllLiftEntries(db),
         ]);
         if (cancelled) return;
         setEntries(windowEntries);
         setFirstEntryDate(first);
         setSettings(s);
         setLiftDates(lifts);
+        setLifts(allLifts);
       })();
       return () => {
         cancelled = true;
@@ -106,6 +118,10 @@ export default function DashboardScreen() {
   // negative number in a tile labelled "To go".
   const reachedGoal = settings ? hasReachedGoal(currentAvg, settings.goalWeight) : false;
   const phase = trainingPhase(settings?.deficitTarget ?? null);
+  // The one number the app recorded and never interpreted. Strength is the readout for
+  // muscle retention, and during a cut it moves before the scale can say anything.
+  const trends = useMemo(() => strengthTrends(lifts), [lifts]);
+  const strength = strengthSignal(trends, phase);
   const lost = settings ? lbsLost(currentAvg, settings.startWeight) : null;
   const currentBmi = settings?.heightInches && currentAvg ? bmi(currentAvg, settings.heightInches) : null;
 
@@ -138,6 +154,17 @@ export default function DashboardScreen() {
         />
         <StatTile label="BMI" value={currentBmi != null ? currentBmi.toFixed(1) : EMPTY} />
       </ThemedView>
+
+      {strength ? (
+        <Card style={styles.goalCard}>
+          <ThemedText type="defaultBold" themeColor="danger">
+            {strength.headline}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {strength.rationale}
+          </ThemedText>
+        </Card>
+      ) : null}
 
       {reachedGoal && phase === 'cut' ? (
         <Card style={styles.goalCard}>

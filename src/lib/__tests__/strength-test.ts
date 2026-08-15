@@ -1,0 +1,280 @@
+import type { LiftEntry } from '@/db/schema';
+import {
+  E1RM_REP_CEILING,
+  MEANINGFUL_STRENGTH_CHANGE_PCT,
+  MIN_TREND_SESSIONS,
+  bestSetE1RM,
+  estimate1RM,
+  parseRepList,
+  regressingLifts,
+  strengthSignal,
+  strengthTrends,
+} from '@/lib/strength';
+
+function lift(over: Partial<LiftEntry> & { date: string }): LiftEntry {
+  return {
+    id: 1,
+    dayType: 'Full Body',
+    exerciseName: 'Barbell Bench Press',
+    weight: 185,
+    loadLabel: null,
+    reps: '8,8,7',
+    variation: 'A',
+    assisted: false,
+    ...over,
+  };
+}
+
+/** Sessions for one exercise, oldest first, at the given weights. */
+function sessions(weights: number[], reps = '5,5,5'): LiftEntry[] {
+  return weights.map((weight, i) =>
+    lift({ date: `2026-0${Math.floor(i / 28) + 6}-${String((i % 28) + 1).padStart(2, '0')}`, weight, reps })
+  );
+}
+
+describe('parseRepList', () => {
+  it('reads a comma-separated set list', () => {
+    expect(parseRepList('8,8,7,6')).toEqual([8, 8, 7, 6]);
+  });
+
+  it('tolerates spaces', () => {
+    expect(parseRepList('8, 8, 7')).toEqual([8, 8, 7]);
+  });
+
+  it('reads a single set', () => {
+    expect(parseRepList('5')).toEqual([5]);
+  });
+
+  it('refuses a time, which is not a rep count', () => {
+    // "45s" parses to 45 under any lenient reader, and 45 reps would produce an estimated
+    // 1RM of two and a half times the working weight.
+    expect(parseRepList('45s')).toBeNull();
+    expect(parseRepList('40yd')).toBeNull();
+  });
+
+  it('refuses anything that is not whole reps', () => {
+    expect(parseRepList('')).toBeNull();
+    expect(parseRepList('8,x,7')).toBeNull();
+    expect(parseRepList('8.5')).toBeNull();
+    expect(parseRepList('AMRAP')).toBeNull();
+  });
+
+  it('drops a zero-rep set rather than counting it', () => {
+    expect(parseRepList('8,0,7')).toEqual([8, 7]);
+    expect(parseRepList('0')).toBeNull();
+  });
+});
+
+describe('estimate1RM', () => {
+  it('returns the weight itself for a single', () => {
+    expect(estimate1RM(225, 1)).toBe(225);
+  });
+
+  it('scales with reps', () => {
+    // Epley: w x (1 + reps/30). 185 for 8 is 185 x 1.2667.
+    expect(estimate1RM(185, 8)).toBeCloseTo(234.3, 1);
+  });
+
+  it('refuses a rep count too high to estimate from', () => {
+    // The formula is fitted to low-rep sets and drifts badly above about a dozen. A set of
+    // twenty says a lot about endurance and almost nothing about a one-rep max.
+    expect(estimate1RM(135, E1RM_REP_CEILING)).not.toBeNull();
+    expect(estimate1RM(135, E1RM_REP_CEILING + 1)).toBeNull();
+  });
+
+  it('refuses a weight that is not one', () => {
+    expect(estimate1RM(0, 5)).toBeNull();
+    expect(estimate1RM(-100, 5)).toBeNull();
+    expect(estimate1RM(NaN, 5)).toBeNull();
+  });
+
+  it('refuses a rep count that is not one', () => {
+    expect(estimate1RM(135, 0)).toBeNull();
+    expect(estimate1RM(135, -3)).toBeNull();
+  });
+});
+
+describe('bestSetE1RM', () => {
+  it('takes the best set of the session', () => {
+    // Every set that day carries the same weight, so the most reps is the strongest set.
+    expect(bestSetE1RM(lift({ date: '2026-08-10', weight: 185, reps: '6,8,7' }))).toBeCloseTo(
+      estimate1RM(185, 8)!,
+      5
+    );
+  });
+
+  it('ignores an assisted set', () => {
+    // A chair under a pull-up makes the number meaningless, and an assisted rep in the
+    // series would drag the whole trend around depending on how much help was used.
+    expect(bestSetE1RM(lift({ date: '2026-08-10', assisted: true }))).toBeNull();
+  });
+
+  it('ignores a band, which has no number to estimate from', () => {
+    expect(bestSetE1RM(lift({ date: '2026-08-10', weight: null, loadLabel: 'Green', reps: '15,15' }))).toBeNull();
+  });
+
+  it('ignores a bodyweight movement', () => {
+    expect(bestSetE1RM(lift({ date: '2026-08-10', weight: null, reps: '12,10' }))).toBeNull();
+  });
+
+  it('ignores a timed hold', () => {
+    expect(bestSetE1RM(lift({ date: '2026-08-10', weight: null, reps: '45s' }))).toBeNull();
+  });
+
+  it('ignores a set logged with no reps at all', () => {
+    expect(bestSetE1RM(lift({ date: '2026-08-10', reps: null }))).toBeNull();
+  });
+
+  it('ignores a set whose reps are all too high to estimate from', () => {
+    expect(bestSetE1RM(lift({ date: '2026-08-10', weight: 95, reps: '20,20' }))).toBeNull();
+  });
+});
+
+describe('strengthTrends', () => {
+  it('says nothing from too few sessions', () => {
+    // Two points is a line through noise. Day-to-day estimates move a few per cent on
+    // sleep and caffeine alone.
+    expect(strengthTrends(sessions([185, 190]))).toEqual([]);
+    expect(strengthTrends(sessions(Array(MIN_TREND_SESSIONS).fill(185)))).toHaveLength(1);
+  });
+
+  it('reads a climbing lift as climbing', () => {
+    const [trend] = strengthTrends(sessions([185, 195, 205, 215]));
+    expect(trend.direction).toBe('up');
+    expect(trend.changePct).toBeGreaterThan(0);
+  });
+
+  it('reads a falling lift as falling', () => {
+    const [trend] = strengthTrends(sessions([225, 215, 205, 195]));
+    expect(trend.direction).toBe('down');
+    expect(trend.changePct).toBeLessThan(0);
+  });
+
+  it('reads a lift going nowhere as flat', () => {
+    const [trend] = strengthTrends(sessions([200, 200, 200, 200]));
+    expect(trend.direction).toBe('flat');
+  });
+
+  it('does not call ordinary noise a decline', () => {
+    // A couple of pounds either way is sleep, caffeine and how the bar felt. Flagging that
+    // would mean flagging something most weeks, and a warning that always fires is ignored.
+    const [trend] = strengthTrends(sessions([200, 202, 198, 199]));
+    expect(trend.direction).toBe('flat');
+  });
+
+  it('measures from the start of the window to the latest session', () => {
+    const [trend] = strengthTrends(sessions([200, 210, 220, 230]));
+    expect(trend.sessions).toBe(4);
+    expect(trend.current).toBeCloseTo(estimate1RM(230, 5)!, 5);
+    expect(trend.best).toBeCloseTo(estimate1RM(230, 5)!, 5);
+  });
+
+  it('remembers the best even after it has been lost', () => {
+    // The gap between best and current is the thing worth seeing during a cut.
+    const [trend] = strengthTrends(sessions([200, 240, 210, 205]));
+    expect(trend.best).toBeCloseTo(estimate1RM(240, 5)!, 5);
+    expect(trend.current).toBeCloseTo(estimate1RM(205, 5)!, 5);
+  });
+
+  it('groups by exercise rather than mixing them into one number', () => {
+    const bench = sessions([185, 190, 195, 200]);
+    const squat = sessions([225, 235, 245, 255]).map((e) => ({ ...e, exerciseName: 'Goblet Squat' }));
+    const trends = strengthTrends([...bench, ...squat]);
+    expect(trends.map((t) => t.exerciseName).sort()).toEqual(['Barbell Bench Press', 'Goblet Squat']);
+  });
+
+  it('skips exercises it cannot estimate at all', () => {
+    // Bodyweight and band movements are most of the library, and a trend list padded with
+    // nulls would be a list nobody reads.
+    const bodyweight = sessions([0, 0, 0, 0]).map((e) => ({
+      ...e,
+      exerciseName: 'Push-ups',
+      weight: null,
+      reps: '12,10,9',
+    }));
+    expect(strengthTrends(bodyweight)).toEqual([]);
+  });
+
+  it('puts the falling lifts first, because those are the ones to act on', () => {
+    const bench = sessions([225, 215, 205, 195]);
+    const squat = sessions([185, 195, 205, 215]).map((e) => ({ ...e, exerciseName: 'Goblet Squat' }));
+    expect(strengthTrends([...squat, ...bench])[0].direction).toBe('down');
+  });
+
+  it('does not care what order it was given the sessions in', () => {
+    const rising = sessions([185, 195, 205, 215]);
+    expect(strengthTrends([...rising].reverse())[0].direction).toBe('up');
+  });
+
+  it('uses only the most recent sessions, not your whole history', () => {
+    // A lift that fell for a month and has been climbing since is climbing. Averaged over
+    // a year it would read as flat forever.
+    const long = sessions([300, 280, 260, 185, 195, 205, 215]);
+    expect(strengthTrends(long, { window: 4 })[0].direction).toBe('up');
+  });
+});
+
+describe('regressingLifts', () => {
+  it('picks out only the ones going backwards', () => {
+    const trends = strengthTrends([
+      ...sessions([225, 215, 205, 195]),
+      ...sessions([185, 195, 205, 215]).map((e) => ({ ...e, exerciseName: 'Goblet Squat' })),
+    ]);
+    expect(regressingLifts(trends).map((t) => t.exerciseName)).toEqual(['Barbell Bench Press']);
+  });
+
+  it('is empty when everything is holding', () => {
+    expect(regressingLifts(strengthTrends(sessions([200, 200, 200, 200])))).toEqual([]);
+  });
+});
+
+describe('strengthSignal', () => {
+  const falling = () => strengthTrends(sessions([225, 215, 205, 195]));
+  const holding = () => strengthTrends(sessions([200, 202, 198, 199]));
+
+  it('says nothing when nothing is wrong', () => {
+    expect(strengthSignal(holding(), 'cut')).toBeNull();
+    expect(strengthSignal([], 'cut')).toBeNull();
+  });
+
+  it('reads a falling lift during a cut as the deficit biting', () => {
+    // The whole reason this exists. Strength is the earliest readout of whether muscle is
+    // being kept, and it moves before the scale can tell you anything -- weight is
+    // confounded by water and glycogen for weeks at a time.
+    const signal = strengthSignal(falling(), 'cut')!;
+    expect(signal.headline).toMatch(/strength/i);
+    // Deficit specifically, not the looser "recovery" the maintenance message also uses --
+    // otherwise both branches satisfy the same assertion and the phase could be ignored
+    // entirely without a test noticing.
+    expect(signal.rationale).toMatch(/deficit/i);
+    expect(signal.rationale).toMatch(/protein/i);
+    expect(signal.lifts).toEqual(['Barbell Bench Press']);
+  });
+
+  it('reads a falling lift at maintenance as a training problem, not a food one', () => {
+    // At maintenance the calories are not the suspect, so pointing at them would send you
+    // to fix the wrong thing.
+    const signal = strengthSignal(falling(), 'maintain')!;
+    expect(signal.rationale).not.toMatch(/deficit/i);
+    expect(signal.rationale).toMatch(/recovery|sleep|deload|volume/i);
+  });
+
+  it('names every lift that is falling, not just the first', () => {
+    const trends = strengthTrends([
+      ...sessions([225, 215, 205, 195]),
+      ...sessions([315, 300, 290, 275]).map((e) => ({ ...e, exerciseName: 'Barbell Deadlift' })),
+    ]);
+    expect(strengthSignal(trends, 'cut')!.lifts).toHaveLength(2);
+  });
+});
+
+describe('the thresholds', () => {
+  it('needs a change bigger than day-to-day noise before it says anything', () => {
+    expect(MEANINGFUL_STRENGTH_CHANGE_PCT).toBeGreaterThanOrEqual(2);
+    expect(MEANINGFUL_STRENGTH_CHANGE_PCT).toBeLessThanOrEqual(6);
+  });
+
+  it('needs enough sessions to draw a line through', () => {
+    expect(MIN_TREND_SESSIONS).toBeGreaterThanOrEqual(3);
+  });
+});
