@@ -18,9 +18,9 @@ import { variationFor } from '@/constants/exercises';
 
 import { makeEntry } from '../../lib/__tests__/fixtures';
 
-import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, seedV10Schema, userVersion } from './test-db';
+import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, seedV10Schema, seedV11Schema, userVersion } from './test-db';
 
-const CURRENT_VERSION = 11;
+const CURRENT_VERSION = 12;
 
 describe('migrateDbIfNeeded — fresh install', () => {
   it('creates every table at the current version', async () => {
@@ -43,6 +43,8 @@ describe('migrateDbIfNeeded — fresh install', () => {
         'training_days',
         'equipment',
         'variations',
+        'daily_reminder_min',
+        'weekly_reminder_min',
       ])
     );
     expect(columnsOf(db, 'lift_entries')).toEqual(
@@ -573,6 +575,61 @@ describe('migrateDbIfNeeded — upgrade from v10', () => {
   });
 });
 
+describe('migrateDbIfNeeded — upgrade from v11', () => {
+  it('leaves reminders off until you ask for them', async () => {
+    // An app that starts notifying you before you turned it on is the fastest way to get
+    // its notifications disabled permanently.
+    const db = createTestDb();
+    seedV11Schema(db);
+    await migrateDbIfNeeded(db);
+
+    expect(userVersion(db)).toBe(CURRENT_VERSION);
+    const settings = await getSettings(db);
+    expect(settings.dailyReminderMin).toBeNull();
+    expect(settings.weeklyReminderMin).toBeNull();
+  });
+
+  it('round-trips both reminder times', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await updateSettings(db, {
+      ...(await getSettings(db)),
+      dailyReminderMin: 20 * 60,
+      weeklyReminderMin: 9 * 60,
+    });
+
+    const saved = await getSettings(db);
+    expect(saved.dailyReminderMin).toBe(1200);
+    expect(saved.weeklyReminderMin).toBe(540);
+  });
+
+  it('turns a reminder off by clearing the time, not by a separate flag', async () => {
+    // One column per reminder, so there is no switch that can disagree with the hour.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await updateSettings(db, { ...(await getSettings(db)), dailyReminderMin: 1200 });
+    await updateSettings(db, { ...(await getSettings(db)), dailyReminderMin: null });
+    expect((await getSettings(db)).dailyReminderMin).toBeNull();
+  });
+
+  it('keeps midnight, which is a real time and not "off"', async () => {
+    // 0 is falsy, and the one value most likely to be lost by a truthiness check.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await updateSettings(db, { ...(await getSettings(db)), dailyReminderMin: 0 });
+    expect((await getSettings(db)).dailyReminderMin).toBe(0);
+  });
+
+  it('reaches the same schema from v11 as from a fresh install', async () => {
+    const fresh = createTestDb();
+    await migrateDbIfNeeded(fresh);
+    const upgraded = createTestDb();
+    seedV11Schema(upgraded);
+    await migrateDbIfNeeded(upgraded);
+    expect(columnsOf(upgraded, 'settings')).toEqual(columnsOf(fresh, 'settings'));
+  });
+});
+
 describe('migrateDbIfNeeded — safety', () => {
   it('is idempotent when run repeatedly', async () => {
     // The provider calls this on every launch, so a second run must be a no-op.
@@ -749,6 +806,8 @@ describe('queries round-trip on the migrated schema', () => {
       runDays: [],
       equipment: [],
       variations: {},
+      dailyReminderMin: null,
+      weeklyReminderMin: null,
       healthSyncEnabled: false,
     });
 
@@ -780,6 +839,8 @@ describe('queries round-trip on the migrated schema', () => {
       runDays: [],
       equipment: [],
       variations: {},
+      dailyReminderMin: null,
+      weeklyReminderMin: null,
       healthSyncEnabled: true,
     });
     expect((await getSettings(db)).healthSyncEnabled).toBe(true);
@@ -798,6 +859,8 @@ describe('queries round-trip on the migrated schema', () => {
       runDays: [],
       equipment: [],
       variations: {},
+      dailyReminderMin: null,
+      weeklyReminderMin: null,
       healthSyncEnabled: false,
     });
     expect(await getSettings(db)).toEqual({
@@ -811,6 +874,8 @@ describe('queries round-trip on the migrated schema', () => {
       runDays: [],
       equipment: [],
       variations: {},
+      dailyReminderMin: null,
+      weeklyReminderMin: null,
       healthSyncEnabled: false,
     });
   });
@@ -920,6 +985,8 @@ describe('queries round-trip on the migrated schema', () => {
       runDays: [],
       equipment: [],
       variations: {},
+      dailyReminderMin: null,
+      weeklyReminderMin: null,
       healthSyncEnabled: true,
     });
 

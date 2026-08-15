@@ -218,6 +218,8 @@ function settingsFields(row: Record<string, unknown>): Omit<Settings, 'id'> {
     runDays: Array.isArray(row.runDays)
       ? row.runDays.map((d) => num(d)).filter((d): d is number => d != null)
       : [],
+    dailyReminderMin: num(row.dailyReminderMin),
+    weeklyReminderMin: num(row.weeklyReminderMin),
     healthSyncEnabled: bool(row.healthSyncEnabled),
   };
 }

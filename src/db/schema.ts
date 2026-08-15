@@ -97,6 +97,11 @@ export interface Settings {
    *  rotation would preserve the variety but mean you run on a different weekday every
    *  week, which is not what a run day is. Empty is a real answer: you may not run. */
   runDays: number[];
+  /** Minutes past midnight for the evening "log today" prompt, or null for off. Null
+   *  rather than a boolean and a time, which could contradict each other. */
+  dailyReminderMin: number | null;
+  /** Minutes past midnight on a Monday for the "your week is ready" prompt, or null. */
+  weeklyReminderMin: number | null;
   /** Opt-in to reading Apple Health. Off until you turn it on, so the app never prompts
    *  for health permissions on first launch. */
   healthSyncEnabled: boolean;
@@ -105,7 +110,7 @@ export interface Settings {
 /** Bump this and add a matching `if (version === N)` block below for every schema change.
  *  Blocks run in sequence and each one advances `version`, so a database created at any
  *  older version catches up by replaying only the migrations it hasn't seen yet. */
-export const DATABASE_VERSION = 11;
+export const DATABASE_VERSION = 12;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
@@ -271,6 +276,18 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     ALTER TABLE lift_entries ADD COLUMN variation TEXT;
     `);
     version = 11;
+  }
+
+  if (version === 11) {
+    // Both nullable and both null by default, which means off. Null rather than a boolean
+    // beside a time, so the switch and the hour cannot disagree about whether reminders
+    // are on -- and off by default because an app that starts notifying you before you
+    // asked is the fastest way to get its notifications turned off permanently.
+    await db.execAsync(`
+    ALTER TABLE settings ADD COLUMN daily_reminder_min INTEGER;
+    ALTER TABLE settings ADD COLUMN weekly_reminder_min INTEGER;
+    `);
+    version = 12;
   }
 
   await db.execAsync(`PRAGMA user_version = ${version};`);

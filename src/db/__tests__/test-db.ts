@@ -166,6 +166,17 @@ export function seedV10Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   `);
 }
 
+/** The v11 schema: v10 plus equipment, program variations and the per-set variation. */
+export function seedV11Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
+  seedV10Schema(db);
+  db.__raw.exec(`
+    ALTER TABLE settings ADD COLUMN equipment TEXT NOT NULL DEFAULT 'barbell,dumbbells,bench,bands,med ball,pull-up bar';
+    ALTER TABLE settings ADD COLUMN variations TEXT NOT NULL DEFAULT '';
+    ALTER TABLE lift_entries ADD COLUMN variation TEXT;
+    PRAGMA user_version = 11;
+  `);
+}
+
 /** The v2 schema: v1 plus the energy_rating column. */
 export function seedV2Schema(db: SQLiteDatabase & { __raw: DatabaseSync }) {
   seedV1Schema(db);

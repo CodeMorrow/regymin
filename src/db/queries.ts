@@ -176,6 +176,8 @@ type SettingsRow = {
   run_days: string | null;
   equipment: string | null;
   variations: string | null;
+  daily_reminder_min: number | null;
+  weekly_reminder_min: number | null;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -192,6 +194,8 @@ function rowToSettings(row: SettingsRow): Settings {
     runDays: parseRunDays(row.run_days),
     equipment: parseEquipment(row.equipment),
     variations: parseVariations(row.variations),
+    dailyReminderMin: row.daily_reminder_min,
+    weeklyReminderMin: row.weekly_reminder_min,
   };
 }
 
@@ -210,6 +214,8 @@ export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
       runDays: [],
       equipment: [...ALL_EQUIPMENT],
       variations: {},
+      dailyReminderMin: null,
+      weeklyReminderMin: null,
     };
   }
   return rowToSettings(row);
@@ -218,7 +224,8 @@ export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
 export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings, 'id'>): Promise<void> {
   await db.runAsync(
     `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, age = ?, deficit_target = ?,
-       health_sync_enabled = ?, training_days = ?, run_days = ?, equipment = ?, variations = ? WHERE id = 1`,
+       health_sync_enabled = ?, training_days = ?, run_days = ?, equipment = ?, variations = ?,
+       daily_reminder_min = ?, weekly_reminder_min = ? WHERE id = 1`,
     [
       toSqlNumber(settings.startWeight),
       toSqlNumber(settings.goalWeight),
@@ -230,6 +237,8 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
       serializeWeekdays(settings.runDays),
       serializeEquipment(settings.equipment),
       serializeVariations(settings.variations),
+      toSqlNumber(settings.dailyReminderMin),
+      toSqlNumber(settings.weeklyReminderMin),
     ]
   );
 }

@@ -9,6 +9,12 @@ import { CloudBackupCard } from '@/components/cloud-backup-card';
 import { Field } from '@/components/field';
 import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
+import { ensureReminderPermission, syncReminders } from '@/lib/reminder-source';
+import {
+  DEFAULT_DAILY_REMINDER_MIN,
+  DEFAULT_WEEKLY_REMINDER_MIN,
+  formatTimeOfDay,
+} from '@/lib/reminders';
 import { WeekdayPicker } from '@/components/weekday-picker';
 import {
   EQUIPMENT,
@@ -81,6 +87,11 @@ export default function SettingsScreen() {
   // training days and cycle, so folding runs in would mean running on a different weekday
   // every week. Empty is a real answer -- you may not run at all.
   const [runDays, setRunDays] = useState<number[]>([]);
+  /** Null means off. One value per reminder rather than a switch beside a time, so the two
+   *  cannot disagree about whether it is on. */
+  const [dailyReminder, setDailyReminder] = useState<number | null>(null);
+  const [weeklyReminder, setWeeklyReminder] = useState<number | null>(null);
+  const [reminderNote, setReminderNote] = useState<string | null>(null);
   /** Kit you have access to. Filters what the app will offer when you swap an exercise. */
   const [equipment, setEquipment] = useState<Equipment[]>([]);
   /** Which cut of each program you are on. Set here rather than only on the Lifting screen
@@ -134,6 +145,8 @@ export default function SettingsScreen() {
         setRunDays(s.runDays);
         setEquipment(s.equipment);
         setVariations(s.variations);
+        setDailyReminder(s.dailyReminderMin);
+        setWeeklyReminder(s.weeklyReminderMin);
         setSaved(false);
       } catch (error) {
         console.error('Failed to load settings:', error);
@@ -168,9 +181,15 @@ export default function SettingsScreen() {
             runDays,
             equipment,
             variations,
+            dailyReminderMin: dailyReminder,
+            weeklyReminderMin: weeklyReminder,
             healthSyncEnabled,
           })
         );
+        // The OS holds its own copy of the schedule, so it has to be told every time the
+        // times change. Without this the setting and the notification quietly diverge and
+        // the app looks like it is ignoring you.
+        await syncReminders({ dailyMin: dailyReminder, weeklyMin: weeklyReminder });
         // Re-read so the derived targets below reflect what was actually persisted rather
         // than the in-flight text fields.
         setSettings(await getSettings(db));
@@ -486,6 +505,56 @@ export default function SettingsScreen() {
         </ThemedText>
       </Card>
 
+
+      <Card style={styles.splitCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          REMINDERS
+        </ThemedText>
+        <ThemedText type="small" themeColor="textMuted">
+          Off until you turn them on. A prompt to open the app, never a note about what you
+          missed — there is nothing here that counts a streak or asks where you were.
+        </ThemedText>
+
+        <ReminderRow
+          label="Log today"
+          hint="Evening, once the day's numbers are final"
+          minutes={dailyReminder}
+          fallback={DEFAULT_DAILY_REMINDER_MIN}
+          disabled={isBusy || isLoading}
+          onChange={async (next) => {
+            if (next != null && !(await ensureReminderPermission())) {
+              setReminderNote('iOS is blocking notifications for Regymin. Turn them on in Settings → Notifications.');
+              return;
+            }
+            setReminderNote(null);
+            setDailyReminder(next);
+          }}
+        />
+        <ReminderRow
+          label="Weekly review"
+          hint="Monday morning, when last week's review first exists"
+          minutes={weeklyReminder}
+          fallback={DEFAULT_WEEKLY_REMINDER_MIN}
+          disabled={isBusy || isLoading}
+          onChange={async (next) => {
+            if (next != null && !(await ensureReminderPermission())) {
+              setReminderNote('iOS is blocking notifications for Regymin. Turn them on in Settings → Notifications.');
+              return;
+            }
+            setReminderNote(null);
+            setWeeklyReminder(next);
+          }}
+        />
+        {reminderNote ? (
+          <ThemedText type="small" themeColor="danger">
+            {reminderNote}
+          </ThemedText>
+        ) : null}
+        <ThemedText type="small" themeColor="textMuted">
+          Save to apply — the phone is only told the new times once the settings are saved.
+        </ThemedText>
+      </Card>
+
       <Card style={styles.exportCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           EXPORT
@@ -572,6 +641,79 @@ function TargetStat({ label, value }: { label: string; value: string }) {
   );
 }
 
+/**
+ * One reminder: a switch, and a time you nudge in half-hour steps when it is on.
+ *
+ * Steppers rather than a native time picker because half past is as fine as this needs to
+ * be -- the difference between 8:00 and 8:07 does not exist for a prompt to open an app,
+ * and a wheel picker would be three taps to do what one does.
+ */
+function ReminderRow({
+  label,
+  hint,
+  minutes,
+  fallback,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  minutes: number | null;
+  fallback: number;
+  disabled?: boolean;
+  onChange: (next: number | null) => void;
+}) {
+  const theme = useTheme();
+  const STEP = 30;
+  const shift = (by: number) => {
+    if (minutes == null) return;
+    // Wraps within the day rather than clamping, so stepping back from midnight lands on
+    // 11:30pm instead of sticking.
+    onChange((minutes + by + 24 * 60) % (24 * 60));
+  };
+
+  return (
+    <ThemedView style={styles.reminderRow}>
+      <ThemedView style={styles.reminderLabel}>
+        <ThemedText type="defaultBold">{label}</ThemedText>
+        <ThemedText type="small" themeColor="textMuted">
+          {hint}
+        </ThemedText>
+      </ThemedView>
+      <ThemedView style={styles.reminderTime}>
+        {minutes != null ? (
+          <>
+            <Pressable
+              onPress={() => shift(-STEP)}
+              disabled={disabled}
+              accessibilityRole="button"
+              accessibilityLabel={`${label} half an hour earlier`}
+              style={({ pressed }) => [styles.stepper, pressed && styles.pressedChip]}>
+              <ThemedText themeColor="accent">−</ThemedText>
+            </Pressable>
+            <ThemedText type="defaultBold">{formatTimeOfDay(minutes)}</ThemedText>
+            <Pressable
+              onPress={() => shift(STEP)}
+              disabled={disabled}
+              accessibilityRole="button"
+              accessibilityLabel={`${label} half an hour later`}
+              style={({ pressed }) => [styles.stepper, pressed && styles.pressedChip]}>
+              <ThemedText themeColor="accent">+</ThemedText>
+            </Pressable>
+          </>
+        ) : null}
+        <Switch
+          value={minutes != null}
+          onValueChange={(on) => onChange(on ? fallback : null)}
+          disabled={disabled}
+          accessibilityLabel={label}
+          trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+        />
+      </ThemedView>
+    </ThemedView>
+  );
+}
+
 const styles = StyleSheet.create({
   resetPressable: {
     alignItems: 'center',
@@ -582,6 +724,21 @@ const styles = StyleSheet.create({
   targetsCard: { gap: Spacing.two },
   healthCard: { gap: Spacing.two },
   exportCard: { gap: Spacing.two },
+  reminderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  reminderLabel: { flexShrink: 1, backgroundColor: 'transparent' },
+  reminderTime: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  stepper: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.one },
   variationRow: {
     flexDirection: 'row',
     alignItems: 'center',

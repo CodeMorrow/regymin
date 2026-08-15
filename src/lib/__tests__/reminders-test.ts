@@ -1,0 +1,137 @@
+import {
+  DEFAULT_DAILY_REMINDER_MIN,
+  DEFAULT_WEEKLY_REMINDER_MIN,
+  REVIEW_WEEKDAY,
+  dailyReminderContent,
+  formatTimeOfDay,
+  parseTimeOfDay,
+  reminderTriggers,
+  weeklyReminderContent,
+} from '@/lib/reminders';
+
+describe('parseTimeOfDay', () => {
+  it('reads 24-hour clock time as minutes past midnight', () => {
+    expect(parseTimeOfDay('19:30')).toBe(19 * 60 + 30);
+    expect(parseTimeOfDay('00:00')).toBe(0);
+  });
+
+  it('accepts a single-digit hour', () => {
+    expect(parseTimeOfDay('9:05')).toBe(9 * 60 + 5);
+  });
+
+  it('rejects a time that is not one', () => {
+    expect(parseTimeOfDay('24:00')).toBeNull();
+    expect(parseTimeOfDay('19:60')).toBeNull();
+    expect(parseTimeOfDay('7pm')).toBeNull();
+    expect(parseTimeOfDay('')).toBeNull();
+    expect(parseTimeOfDay('-1:00')).toBeNull();
+  });
+
+  it('round-trips through the display format', () => {
+    for (const minutes of [0, 5, 540, 1170, 1439]) {
+      expect(parseTimeOfDay(formatTimeOfDay(minutes, { clock24: true }))).toBe(minutes);
+    }
+  });
+});
+
+describe('formatTimeOfDay', () => {
+  it('writes a 12-hour clock by default, which is what the phone shows', () => {
+    expect(formatTimeOfDay(1170)).toBe('7:30 PM');
+    expect(formatTimeOfDay(540)).toBe('9:00 AM');
+  });
+
+  it('writes midnight and noon the way people say them', () => {
+    // 0:00 AM and 12:00 PM are both wrong in one direction or the other.
+    expect(formatTimeOfDay(0)).toBe('12:00 AM');
+    expect(formatTimeOfDay(720)).toBe('12:00 PM');
+  });
+
+  it('pads the minutes', () => {
+    expect(formatTimeOfDay(545)).toBe('9:05 AM');
+  });
+
+  it('has nothing to show when reminders are off', () => {
+    // Null is off, rather than a separate boolean that could disagree with the time.
+    expect(formatTimeOfDay(null)).toBe('Off');
+  });
+});
+
+describe('reminderTriggers', () => {
+  it('schedules nothing when both are off', () => {
+    expect(reminderTriggers({ dailyMin: null, weeklyMin: null })).toEqual([]);
+  });
+
+  it('schedules a daily repeat at the chosen time', () => {
+    const [trigger] = reminderTriggers({ dailyMin: 19 * 60 + 30, weeklyMin: null });
+    expect(trigger).toMatchObject({ kind: 'daily', hour: 19, minute: 30 });
+  });
+
+  it('schedules the weekly one on the day the review actually becomes available', () => {
+    // The review reports the *previous* complete week, so it only exists once the week has
+    // ended. Reminding on any other day points at a screen that says "not enough history".
+    const [trigger] = reminderTriggers({ dailyMin: null, weeklyMin: 9 * 60 });
+    expect(trigger).toMatchObject({ kind: 'weekly', weekday: REVIEW_WEEKDAY, hour: 9, minute: 0 });
+  });
+
+  it('schedules both when both are set', () => {
+    const triggers = reminderTriggers({ dailyMin: 1170, weeklyMin: 540 });
+    expect(triggers.map((t) => t.kind)).toEqual(['daily', 'weekly']);
+  });
+
+  it('gives each trigger a stable identifier so it can be replaced rather than duplicated', () => {
+    // Rescheduling happens on every save. Without stable ids the phone would accumulate a
+    // new notification each time and fire a dozen at once.
+    const first = reminderTriggers({ dailyMin: 1170, weeklyMin: 540 });
+    const second = reminderTriggers({ dailyMin: 600, weeklyMin: 400 });
+    expect(first.map((t) => t.id)).toEqual(second.map((t) => t.id));
+  });
+
+  it('refuses a time outside the day rather than scheduling something impossible', () => {
+    expect(reminderTriggers({ dailyMin: 1440, weeklyMin: null })).toEqual([]);
+    expect(reminderTriggers({ dailyMin: -30, weeklyMin: null })).toEqual([]);
+  });
+});
+
+describe('what the reminders actually say', () => {
+  it('asks rather than accuses', () => {
+    // The one rule these have to follow. GOALS.md rules out "no notification asking where
+    // you were", and a prompt is only compatible with that if it never implies a failure.
+    const ACCUSING = /forgot|missed|still|haven't|didn't|again|behind|streak|don't lose/i;
+    for (const content of [dailyReminderContent(), weeklyReminderContent()]) {
+      expect(content.title.length).toBeGreaterThan(0);
+      expect(content.body.length).toBeGreaterThan(0);
+      expect(ACCUSING.test(content.title)).toBe(false);
+      expect(ACCUSING.test(content.body)).toBe(false);
+    }
+  });
+
+  it('says what is waiting rather than what you owe', () => {
+    expect(weeklyReminderContent().body).toMatch(/ready|waiting|in/i);
+  });
+
+  it('keeps them short enough to read on a lock screen', () => {
+    for (const content of [dailyReminderContent(), weeklyReminderContent()]) {
+      expect(content.title.length).toBeLessThanOrEqual(40);
+      expect(content.body.length).toBeLessThanOrEqual(110);
+    }
+  });
+});
+
+describe('the defaults', () => {
+  it('suggests an evening time for the daily log', () => {
+    // The day's numbers are not final until the day is over.
+    expect(DEFAULT_DAILY_REMINDER_MIN).toBeGreaterThanOrEqual(17 * 60);
+    expect(DEFAULT_DAILY_REMINDER_MIN).toBeLessThanOrEqual(21 * 60);
+  });
+
+  it('suggests a morning time for the weekly review', () => {
+    expect(DEFAULT_WEEKLY_REMINDER_MIN).toBeGreaterThanOrEqual(7 * 60);
+    expect(DEFAULT_WEEKLY_REMINDER_MIN).toBeLessThanOrEqual(11 * 60);
+  });
+
+  it('points the weekly reminder at Monday, matching the week the app measures', () => {
+    // Every summary in the app keys off a Monday start, so the review for last week appears
+    // on a Monday.
+    expect(REVIEW_WEEKDAY).toBe(2);
+  });
+});

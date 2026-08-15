@@ -74,8 +74,14 @@ exactly the same. Any program is loggable on any date. The picker decides what t
 suggests and nothing else.
 
 **No guilt mechanics.** "Life happened" is context that changes no maths. Finishers are
-optional and skipping one is not recorded as a failure. There are no streaks to break, no
-badges, no notification asking where you were. The app is a mirror, not a coach.
+optional and skipping one is not recorded as a failure. There are no streaks to break and no
+badges — the reminders carry no badge count for exactly that reason.
+
+Reminders themselves are not a guilt mechanic, and the distinction is the whole design: a
+prompt says what is *waiting*, never what you *missed*. "Log today" and "your week is ready"
+are compatible with this principle; "you haven't logged in 3 days" is not, and a test in
+`reminders-test.ts` fails the build if the copy drifts that way. The app is a mirror that
+taps you on the shoulder, not a coach.
 
 **Honest over flattering.** The wheel is not rigged. Adherence denominators include what you
 planned, not just what you did. A week with two of three sessions says two of three. An app
@@ -148,9 +154,6 @@ the wheel does in either phase.
 Written down so they are decisions rather than oversights. All three came out of a training
 and behavioural review of the app against these goals.
 
-- **Nothing prompts you to open it.** No notifications at all. The whole product is a
-  feedback loop that only closes if you remember unaided, which makes "the daily entry gets
-  filled in most days" a hope rather than a design. The largest gap on this page.
 - **No progressive overload tracking.** The app shows what you lifted last time and stops:
   no estimated 1RM, no trend, no stall detection. Strength is the readout for whether muscle
   is being kept during a cut and the whole point in phase two, and it is the one number the

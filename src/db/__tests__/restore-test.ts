@@ -54,6 +54,8 @@ function payload(over: Partial<Parameters<typeof buildBackup>[0]> = {}): BackupP
       runDays: [],
       equipment: [],
       variations: {},
+      dailyReminderMin: null,
+      weeklyReminderMin: null,
       healthSyncEnabled: true,
     },
     appVersion: '1.0.0',
@@ -85,6 +87,8 @@ describe('replaceAllData', () => {
       runDays: [],
       equipment: [],
       variations: {},
+      dailyReminderMin: null,
+      weeklyReminderMin: null,
       healthSyncEnabled: true,
     });
   });
@@ -141,6 +145,8 @@ describe('replaceAllData', () => {
       runDays: [],
       equipment: [],
       variations: {},
+      dailyReminderMin: null,
+      weeklyReminderMin: null,
       healthSyncEnabled: false,
     });
 
