@@ -77,6 +77,10 @@ suggests and nothing else.
 optional and skipping one is not recorded as a failure. There are no streaks to break and no
 badges — the reminders carry no badge count for exactly that reason.
 
+A count is not a streak, and the difference is the whole point: a streak makes one day away
+cost everything before it, where "23 of the last 30 days" prices it at one day. Counting is
+allowed here; anything that resets to zero is not.
+
 Reminders themselves are not a guilt mechanic, and the distinction is the whole design: a
 prompt says what is *waiting*, never what you *missed*. "Log today" and "your week is ready"
 are compatible with this principle; "you haven't logged in 3 days" is not, and a test in
@@ -110,6 +114,7 @@ mattered, not after five months of logging.
 | Estimated 1RM and the strength trend | Job 2 in phase one, Job 3 in phase two |
 | Deload week, every fifth | Job 3 — the lighter week arrives either way |
 | Daily and weekly reminders | All three. Nothing else is used if the app is not opened |
+| Days logged out of the last 30 | Job 1 — feedback on the habit everything else rests on |
 | Finisher wheel | Job 3 only. See below. |
 | CSV / database export, Firestore backup | The data outlives the app |
 
@@ -158,10 +163,6 @@ Written down so they are decisions rather than oversights, and kept current: the
 were here — no reminders, no progressive overload tracking, no deload — are all built now.
 What is left, from the same training and behavioural review:
 
-- **Logging consistency is invisible.** There is no way to see how often the daily entry
-  actually gets filled in. "No guilt mechanics" was read as "no streaks", but they are
-  different things: a streak punishes a break, where "23 of the last 30 days" is
-  information. The most fragile habit in the system is the only one with no feedback on it.
 - **No implementation intentions.** The app knows which days you train and never asks when
   or where. Specifying that in advance is among the cheapest interventions in the
   behavioural literature. It is two text fields.
