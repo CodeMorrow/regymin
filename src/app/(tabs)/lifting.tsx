@@ -15,6 +15,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import {
   exercisesFor,
+  warmUpFor,
   swapsFor,
   hasVariations,
   variationFor,
@@ -142,6 +143,9 @@ export default function LiftingScreen() {
   // week shows the week as it actually was.
   const deload = useMemo(() => deloadStatus(liftDates, date), [liftDates, date]);
   const plan = deloadPlan(deload);
+
+  // What to do before the first working set. Null for Mobility and Core, which are this.
+  const warmUp = useMemo(() => warmUpFor(dayType, variation), [dayType, variation]);
 
   // The session as it will actually be performed: the variation's list, lightened if this
   // is a deload week, with any substitution made for today applied in place so the order
@@ -390,6 +394,39 @@ export default function LiftingScreen() {
       {/* Above the exercises, because the numbers below it have already been adjusted and
           a note underneath them would explain the change after you had read it. */}
       {plan ? <PlanCard headline={plan.headline} rationale={plan.rationale} changes={plan.changes} /> : null}
+
+      {/* Before the exercises, because that is when it is any use. The Mobility program
+          existed and nothing linked it to the start of a lifting day, which left Posterior
+          opening on a barbell deadlift off a cold hip. */}
+      {warmUp ? (
+        <Card style={styles.warmUpCard}>
+          <ThemedText type="sectionTitle" themeColor="textSecondary">
+            FIRST
+          </ThemedText>
+          <ThemedView style={styles.warmUpRow}>
+            {warmUp.movements.map((movement) => (
+              <Pressable
+                key={movement}
+                onPress={() => router.push({ pathname: '/exercise', params: { name: movement } })}
+                accessibilityRole="link"
+                accessibilityLabel={`${movement}, how to do it`}
+                style={({ pressed }) => [pressed && styles.pressed]}>
+                <ThemedText type="small" themeColor="accent">
+                  {movement}
+                </ThemedText>
+              </Pressable>
+            ))}
+          </ThemedView>
+          {/* The ramp matters as much as the mobility, and it is the part that gets skipped
+              precisely because it was never written down. */}
+          {warmUp.rampFor ? (
+            <ThemedText type="small" themeColor="textMuted">
+              Then two ramp-up sets of {warmUp.rampFor}: about half your working weight, then most
+              of it. Neither counts as a set.
+            </ThemedText>
+          ) : null}
+        </Card>
+      ) : null}
 
       {session.map((ex) => {
         const details = exerciseByName(ex.name);
@@ -657,6 +694,15 @@ const styles = StyleSheet.create({
   swapOption: { paddingVertical: Spacing.one },
   finishCard: { gap: Spacing.two },
   effortRow: { gap: Spacing.one, backgroundColor: 'transparent' },
+  warmUpCard: { gap: Spacing.two },
+  // Wrapping, because four movement names do not fit one phone row.
+  warmUpRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: Spacing.three,
+    rowGap: Spacing.one,
+    backgroundColor: 'transparent',
+  },
   exerciseCard: {
     gap: Spacing.two,
   },

@@ -2,11 +2,14 @@ import {
   EXERCISE_LIBRARY,
   exercisesFor,
   PROGRAMS,
+  VARIATIONS,
+  WARM_UPS,
   exerciseByName,
   loadLabel,
   loadPlaceholder,
   metricLabel,
   metricPlaceholder,
+  warmUpFor,
 } from '@/constants/exercises';
 
 describe('exerciseByName', () => {
@@ -147,5 +150,54 @@ describe('metrics', () => {
     expect(metricPlaceholder('reps')).toBe('8,8,7,6');
     expect(metricPlaceholder('time')).toBe('45s');
     expect(metricPlaceholder('distance')).toBe('40yd');
+  });
+});
+
+describe('the warm-up', () => {
+  it('names movements the library actually has', () => {
+    // These render as links to a detail screen. A name with no entry behind it is a dead
+    // tap and a warm-up you cannot look up.
+    for (const program of PROGRAMS) {
+      for (const movement of WARM_UPS[program]) {
+        expect(EXERCISE_LIBRARY[movement]).toBeDefined();
+      }
+    }
+  });
+
+  it('asks for a few movements, not a session', () => {
+    // This is what you do before the first working set. A ten-minute list is one that gets
+    // skipped, which is how the Posterior day ended up opening on a cold deadlift.
+    for (const program of PROGRAMS) {
+      expect(WARM_UPS[program].length).toBeGreaterThanOrEqual(3);
+      expect(WARM_UPS[program].length).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it('warms up with movements that need no kit', () => {
+    // The warm-up cannot depend on equipment the session itself might have been swapped
+    // away from, and it happens before anything is loaded.
+    for (const program of PROGRAMS) {
+      for (const movement of WARM_UPS[program]) {
+        const exercise = EXERCISE_LIBRARY[movement];
+        expect(exercise.equipment.filter((kit) => kit !== 'bands')).toEqual([]);
+      }
+    }
+  });
+
+  it('ramps up to the first loaded lift of the session', () => {
+    for (const program of PROGRAMS) {
+      for (const variation of VARIATIONS) {
+        const warmUp = warmUpFor(program, variation)!;
+        const scheduled = exercisesFor(program, variation);
+        const firstLoaded = scheduled.find((e) => EXERCISE_LIBRARY[e.name]?.load === 'lb');
+        expect(warmUp.rampFor).toBe(firstLoaded?.name ?? null);
+      }
+    }
+  });
+
+  it('has nothing to add to Mobility or Core', () => {
+    // Those sessions are the warm-up. Prefixing one with another is busywork.
+    expect(warmUpFor('Mobility')).toBeNull();
+    expect(warmUpFor('Core')).toBeNull();
   });
 });

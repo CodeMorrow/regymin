@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { Alert } from 'react-native';
 
 import LiftingScreen from '@/app/(tabs)/lifting';
-import { exerciseByName, exercisesFor } from '@/constants/exercises';
+import { WARM_UPS, exerciseByName, exercisesFor } from '@/constants/exercises';
 import * as queries from '@/db/queries';
 
 /**
@@ -224,6 +224,24 @@ describe('the Lifting screen', () => {
         expect.objectContaining({ exerciseName: scheduled, rir: null })
       )
     );
+  });
+
+  it('puts the warm-up before the session', async () => {
+    // The Mobility program existed and nothing linked it to a lifting day, which left the
+    // Posterior session opening on a barbell deadlift off a cold hip.
+    await renderLifting();
+
+    for (const movement of WARM_UPS['Full Body']) {
+      expect(screen.getByLabelText(`${movement}, how to do it`)).toBeTruthy();
+    }
+    // And what to ramp up to, which is the half that gets skipped for never being written
+    // down anywhere.
+    // Matched loosely: the name is interpolated as its own text node, and "RDL (DB)" is
+    // not a regular expression.
+    expect(screen.getByText(/ramp-up sets of/)).toBeTruthy();
+    // Twice on screen now: once as the lift's own card, once inside the ramp sentence --
+    // which is one flattened string, hence the loose match.
+    expect(screen.getAllByText(firstOf('A'), { exact: false }).length).toBeGreaterThan(1);
   });
 
   it('does not create a row for an exercise that was only rated', async () => {

@@ -118,6 +118,7 @@ mattered, not after five months of logging.
 | Days logged out of the last 30 | Job 1 — feedback on the habit everything else rests on |
 | When and where you train | Job 3 — deciding in advance is what makes a plan happen |
 | The route off assisted reps | Job 3 — a target with no way out of it is not a plan |
+| A warm-up on every lifting day | Job 3 — the deadlift should not be the first hinge |
 | Finisher wheel | Job 3 only. See below. |
 | CSV / database export, Firestore backup | The data outlives the app |
 
@@ -172,8 +173,6 @@ What is left, from the same training and behavioural review:
 - **Runs have no structure.** Distance and time are recorded, which is the right minimum,
   but there is no easy/hard distinction and no progression. Ramping volume at the current weight is the
   main injury risk in the plan and the one activity the app says nothing about.
-- **No warm-up is attached to a session.** The Mobility program exists and nothing links it
-  to the start of a lifting day. The first movement of Posterior is a barbell deadlift.
 - **One target, months away.** The goal is stored and nothing sits between here and there. The
   non-negotiables are process-focused, which is right, but they are framed as compliance
   percentages rather than as things achieved.

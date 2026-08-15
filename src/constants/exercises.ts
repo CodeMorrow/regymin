@@ -993,6 +993,47 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
   },
 };
 
+/**
+ * What to do before the first working set.
+ *
+ * The Mobility program existed and nothing linked it to the start of a lifting day, which
+ * left the Posterior session opening on a barbell deadlift off a cold hip. These are three
+ * or four movements from that same library, chosen for what the day is about to ask for --
+ * not a session of their own, and not a substitute for one.
+ *
+ * Only the scheduled programs have one. Mobility and Core *are* this.
+ */
+export const WARM_UPS: Record<ScheduledProgram, readonly string[]> = {
+  // Hinge and squat under load, with a press: hips, ankles and the upper back.
+  'Full Body': ['Cat-Cow', '90/90 Hip Switches', 'Ankle Rocks', 'Shoulder Dislocates'],
+  // The heaviest hinge of the week. Hips and ankles first, then wake the glutes up so the
+  // first pull is not the thing that introduces them to the session.
+  Posterior: ['Cat-Cow', '90/90 Hip Switches', 'Ankle Rocks', 'Glute Bridge'],
+  // Overhead and pulling. Shoulders and thoracic spine, and the band work doubles as the
+  // rehearsal for what the day is about to do.
+  'Push/Pull': ['Shoulder Dislocates', 'Thoracic Rotations', 'Cat-Cow', 'Band Pull-Aparts'],
+};
+
+export interface WarmUp {
+  movements: readonly string[];
+  /** The first loaded lift of the session, to ramp up to. Null when the day opens on
+   *  something with no weight to ramp -- there is nothing to work up to. */
+  rampFor: string | null;
+}
+
+/**
+ * The warm-up for a session, or null for the programs that are one.
+ *
+ * The ramp-up matters as much as the mobility: two lighter sets of the first lift is how
+ * you find out what today feels like before it is loaded, and it is the part people skip
+ * precisely because it is not written down anywhere.
+ */
+export function warmUpFor(program: ProgramName, variation: Variation = DEFAULT_VARIATION): WarmUp | null {
+  if (!hasVariations(program)) return null;
+  const first = exercisesFor(program, variation).find((entry) => exerciseByName(entry.name)?.load === 'lb');
+  return { movements: WARM_UPS[program], rampFor: first?.name ?? null };
+}
+
 /** How an exercise appears in a program: the movement, plus the volume prescribed for it. */
 export interface ProgramEntry {
   name: string;
