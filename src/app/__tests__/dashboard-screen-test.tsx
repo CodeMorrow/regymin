@@ -1,0 +1,301 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { subDays } from 'date-fns';
+
+import DashboardScreen from '@/app/(tabs)/index';
+import * as queries from '@/db/queries';
+import type { DailyEntry } from '@/db/schema';
+import type { StrengthSet } from '@/lib/strength';
+import { toDateKey } from '@/lib/calculations';
+
+/**
+ * The dashboard, rendered.
+ *
+ * Every number on this screen is derived, and each one has a unit test behind it. What those
+ * tests cannot see is whether the right number reaches the right place on the screen -- and
+ * this is the screen where being wrong is most expensive, because it is the one that changes
+ * a decision. A deload card that never appears is a deload that never happens.
+ *
+ * Fixtures are built relative to the real today rather than to a fixed date, because the
+ * screen reads the clock through `useToday` and a frozen fixture would drift out of every
+ * window it is meant to sit inside.
+ */
+
+const mockPush = jest.fn();
+const mockDb = {};
+
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush }),
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(callback, []);
+  },
+}));
+
+jest.mock('@/db/queries', () => ({
+  listDailyEntriesInRange: jest.fn(),
+  getFirstEntryDate: jest.fn(),
+  getSettings: jest.fn(),
+  listLiftDatesInRange: jest.fn(),
+  listLiftSets: jest.fn(),
+}));
+
+const mocked = queries as jest.Mocked<typeof queries>;
+
+const ago = (days: number) => toDateKey(subDays(new Date(), days));
+
+const SETTINGS = {
+  id: 1 as const,
+  startWeight: 230,
+  goalWeight: 195,
+  heightInches: 74,
+  age: 37,
+  deficitTarget: 500,
+  trainingDays: [1, 3, 5],
+  runDays: [],
+  equipment: ['dumbbells' as const, 'bench' as const],
+  variations: {},
+  dailyReminderMin: null,
+  weeklyReminderMin: null,
+  trainingTime: null,
+  trainingPlace: null,
+  healthSyncEnabled: false,
+};
+
+const BLANK: Omit<DailyEntry, 'date'> = {
+  weight: null,
+  waistInches: null,
+  sleepQuality: null,
+  lifeHappened: false,
+  runDistanceMi: null,
+  runDurationSec: null,
+  finisher: null,
+  calories: null,
+  protein: null,
+  water: null,
+  sleepHours: null,
+  steps: null,
+  energyRating: null,
+  workoutType: null,
+  notes: null,
+};
+
+const entry = (over: Partial<DailyEntry> & { date: string }): DailyEntry => ({ ...BLANK, ...over });
+
+/** `days` days ending today, each weighed at `weight`. */
+function weighedDays(days: number, weight: number): DailyEntry[] {
+  return Array.from({ length: days }, (_, i) => entry({ date: ago(days - 1 - i), weight }));
+}
+
+/** Three lifting days a week for `weeks` weeks *behind* the current one -- which is the only
+ *  place the deload cycle reads from. */
+function hardWeeksBehind(weeks: number): string[] {
+  const dates: string[] = [];
+  for (let week = 1; week <= weeks; week++) {
+    for (const offset of [0, 2, 4]) dates.push(ago(week * 7 + offset));
+  }
+  return dates;
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mocked.getSettings.mockResolvedValue(SETTINGS);
+  mocked.listDailyEntriesInRange.mockResolvedValue([]);
+  mocked.getFirstEntryDate.mockResolvedValue(null);
+  mocked.listLiftDatesInRange.mockResolvedValue([]);
+  mocked.listLiftSets.mockResolvedValue([]);
+});
+
+async function renderDashboard() {
+  const view = await render(<DashboardScreen />);
+  await waitFor(() => expect(mocked.getSettings).toHaveBeenCalled());
+  return view;
+}
+
+describe('the dashboard', () => {
+  it('says what to do instead of showing an average it cannot compute', async () => {
+    // A fresh install has no seven days to average. Showing "0.0 lb" would be the app's
+    // first act being to state something false.
+    await renderDashboard();
+
+    expect(await screen.findByText(/Log your weight for 7 days/)).toBeTruthy();
+    expect(screen.queryByText('7-DAY AVERAGE')).toBeTruthy();
+  });
+
+  it('leads with the seven-day average once there is one', async () => {
+    // The average and not this morning's number: weight fluctuates daily and means nothing
+    // at that resolution, which is the reason this screen exists at all.
+    // A week walking down from 231 to 225: the average is 228.0, which is a number that
+    // appears nowhere in the data it came from -- so finding it on screen proves the screen
+    // is showing the average rather than a reading.
+    mocked.listDailyEntriesInRange.mockResolvedValue(
+      [231, 230, 229, 228.5, 227, 226, 224.5].map((weight, i) => entry({ date: ago(6 - i), weight }))
+    );
+    mocked.getFirstEntryDate.mockResolvedValue(ago(6));
+    await renderDashboard();
+
+    expect(await screen.findByText('228.0')).toBeTruthy();
+  });
+
+  it('shows what has gone and what is left', async () => {
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(7, 220));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(6));
+    await renderDashboard();
+
+    await waitFor(() => expect(screen.getByText('Lost')).toBeTruthy());
+    // 230 -> 220 is 10 down, with 25 still to go.
+    expect(screen.getByText('10.0')).toBeTruthy();
+    expect(screen.getByText('To go')).toBeTruthy();
+    expect(screen.getByText('25.0')).toBeTruthy();
+  });
+
+  it('marks the goal rather than showing a negative number of pounds to go', async () => {
+    // The single biggest moment in the plan, and it used to be rendered as "-3.0" under a
+    // tile labelled "To go".
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(7, 192));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(6));
+    await renderDashboard();
+
+    await waitFor(() => expect(screen.getByText('Past goal')).toBeTruthy());
+    expect(screen.getByText('3.0')).toBeTruthy();
+    expect(screen.queryByText('To go')).toBeNull();
+    expect(screen.getByText('You hit your goal weight.')).toBeTruthy();
+  });
+
+  it('counts the days logged, and never counts a streak', async () => {
+    // A count prices a day away at one day. A streak prices it at everything before it,
+    // which is the mechanism that turns a skipped day into a skipped fortnight.
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(30, 225).filter((_, i) => i % 5 !== 0));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(29));
+    await renderDashboard();
+
+    expect(await screen.findByText('24 of 30 days')).toBeTruthy();
+    expect(screen.getByText(/costs one day and nothing else/)).toBeTruthy();
+  });
+
+  it('shortens the window to how long the app has been in use', async () => {
+    // "3 of 30" on a fresh install reports a 90% miss rate for the 27 days before the app
+    // existed.
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(4, 229));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(3));
+    await renderDashboard();
+
+    expect(await screen.findByText('4 of 4 days')).toBeTruthy();
+  });
+
+  it('says nothing about consistency before there is any history', async () => {
+    await renderDashboard();
+    expect(screen.queryByText('LOGGING')).toBeNull();
+  });
+
+  it('says the training plan back to you', async () => {
+    // An implementation intention is only worth storing if it is visible somewhere you
+    // actually look, and this is the screen you open.
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, trainingTime: '06:30', trainingPlace: 'the garage' });
+    await renderDashboard();
+
+    expect(await screen.findByText(/Training: /)).toBeTruthy();
+    expect(screen.getByText(/the garage/)).toBeTruthy();
+  });
+
+  it('has nothing to say about a plan you have not made', async () => {
+    await renderDashboard();
+    expect(screen.queryByText(/^Training: /)).toBeNull();
+  });
+
+  it('calls the deload week when four hard weeks are behind you', async () => {
+    mocked.listLiftSets.mockResolvedValue(
+      hardWeeksBehind(4).map((date) => liftSet({ date, weight: 185, reps: '8,8,8' }))
+    );
+    await renderDashboard();
+
+    expect(await screen.findByText(/deload week/i)).toBeTruthy();
+  });
+
+  it('gives a week of notice, because Friday is decided on Monday', async () => {
+    mocked.listLiftSets.mockResolvedValue(
+      hardWeeksBehind(3).map((date) => liftSet({ date, weight: 185, reps: '8,8,8' }))
+    );
+    await renderDashboard();
+
+    expect(await screen.findByText(/Next week is a deload/)).toBeTruthy();
+  });
+
+  it('says nothing about a deload three weeks out', async () => {
+    mocked.listLiftSets.mockResolvedValue(
+      hardWeeksBehind(1).map((date) => liftSet({ date, weight: 185, reps: '8,8,8' }))
+    );
+    await renderDashboard();
+
+    await waitFor(() => expect(mocked.listLiftSets).toHaveBeenCalled());
+    expect(screen.queryByText(/deload/i)).toBeNull();
+  });
+
+  it('does not read a deload week as strength lost', async () => {
+    // The trap this screen fell into: a deload session is lighter because the app said so,
+    // and read at face value it is about a 5% drop -- past the threshold that warns the
+    // deficit has gone too far. The app would be warning about its own prescription.
+    const hard = hardWeeksBehind(4).map((date) => liftSet({ date, weight: 185, reps: '8,8,8' }));
+    const deloadWeek = [0, 2, 4].map((offset) => liftSet({ date: ago(offset), weight: 185, reps: '6' }));
+    mocked.listLiftSets.mockResolvedValue([...hard, ...deloadWeek]);
+    await renderDashboard();
+
+    await waitFor(() => expect(screen.getByText(/deload week/i)).toBeTruthy());
+    expect(screen.queryByText(/drifting down|losing strength/i)).toBeNull();
+  });
+
+  it('opens the log', async () => {
+    await renderDashboard();
+    await fireEvent.press(screen.getByLabelText('Log today'));
+    expect(mockPush).toHaveBeenCalledWith('/log');
+  });
+
+  it('waits for a finished week before reviewing one', async () => {
+    // Nothing to say on a fresh install, and saying it anyway would fill the screen with
+    // dashes on day one.
+    await renderDashboard();
+    expect(screen.queryByText(/WEEKLY REVIEW/)).toBeNull();
+  });
+
+  it('reviews the week once one has finished', async () => {
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(21, 224));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(20));
+    await renderDashboard();
+
+    expect(await screen.findByText(/WEEKLY REVIEW/)).toBeTruthy();
+    expect(screen.getByText('THE THREE NON-NEGOTIABLES')).toBeTruthy();
+    // Honest denominators: a week with two of three sessions says two of three, and a week
+    // with none says none rather than being left out.
+    expect(screen.getByText('Workouts')).toBeTruthy();
+    expect(screen.getByText('0/3')).toBeTruthy();
+  });
+
+  it('never changes the plan on its own', async () => {
+    // Five weeks flat with protein hit every day: two complete weeks of change is the
+    // minimum a suggestion is entitled to speak from, and solid adherence is what makes a
+    // flat fortnight a stall rather than a week of not following the plan.
+    mocked.listDailyEntriesInRange.mockResolvedValue(
+      weighedDays(35, 224).map((e) => ({ ...e, protein: 260, calories: 2200 }))
+    );
+    mocked.getFirstEntryDate.mockResolvedValue(ago(34));
+    await renderDashboard();
+
+    await waitFor(() => expect(screen.getByText('SUGGESTION')).toBeTruthy());
+    expect(screen.getByText(/Nothing changes on its own/)).toBeTruthy();
+  });
+});
+
+/** A logged set, with only the fields the strength and deload readings look at. */
+function liftSet(over: Partial<StrengthSet> & { date: string }): StrengthSet {
+  return {
+    exerciseName: 'Barbell Deadlift',
+    weight: null,
+    loadLabel: null,
+    reps: null,
+    assisted: false,
+    rir: null,
+    ...over,
+  };
+}
