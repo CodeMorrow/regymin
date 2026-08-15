@@ -68,11 +68,19 @@ export default function ExerciseScreen() {
             <ThemedText>{exercise.how}</ThemedText>
           </Card>
 
+          {/* A list rather than a paragraph, because this gets read standing over a bar
+              between sets -- and the fault you were about to make is rarely the first
+              sentence. */}
           <Card style={styles.card}>
             <ThemedText type="sectionTitle" themeColor="textSecondary">
               WATCH FOR
             </ThemedText>
-            <ThemedText>{exercise.watch}</ThemedText>
+            {exercise.cues.map((cue) => (
+              <ThemedView key={cue} style={styles.cueRow}>
+                <ThemedText themeColor="accent">·</ThemedText>
+                <ThemedText style={styles.cueText}>{cue}</ThemedText>
+              </ThemedView>
+            ))}
           </Card>
         </>
       ) : (
@@ -153,6 +161,13 @@ function formatDate(date: string): string {
 
 const styles = StyleSheet.create({
   card: { gap: Spacing.two },
+  cueRow: {
+    flexDirection: 'row',
+    gap: Spacing.one,
+    backgroundColor: 'transparent',
+  },
+  // Shrinkable so a long cue wraps under itself rather than pushing past the card edge.
+  cueText: { flex: 1, minWidth: 0 },
   trendRow: {
     flexDirection: 'row',
     alignItems: 'baseline',

@@ -48,9 +48,25 @@ describe('library integrity', () => {
   it('gives every exercise real instructions', () => {
     for (const [name, exercise] of Object.entries(EXERCISE_LIBRARY)) {
       expect(exercise.how.length).toBeGreaterThan(20);
-      expect(exercise.watch.length).toBeGreaterThan(20);
       // The key and the name must agree, or lookups by name miss entries that exist.
       expect(exercise.name).toBe(name);
+    }
+  });
+
+  it('gives every exercise two or three things to watch for', () => {
+    // Two or three, not one and not a list: one cue leaves the other common faults
+    // unmentioned, and a screen of eight is one nobody reads between sets. Each is a
+    // separate fault with its own fix, which is why they are separate strings rather than
+    // a paragraph -- a paragraph gets skimmed to its first sentence.
+    for (const exercise of Object.values(EXERCISE_LIBRARY)) {
+      expect(exercise.cues.length).toBeGreaterThanOrEqual(2);
+      expect(exercise.cues.length).toBeLessThanOrEqual(3);
+      for (const cue of exercise.cues) {
+        expect(cue.length).toBeGreaterThan(20);
+        expect(cue.trim()).toBe(cue);
+      }
+      // A cue repeated within an entry is a padded list rather than a longer one.
+      expect(new Set(exercise.cues).size).toBe(exercise.cues.length);
     }
   });
 

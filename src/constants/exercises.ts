@@ -113,8 +113,18 @@ export interface Exercise {
   canBeAssisted?: boolean;
   /** How to perform it, for a set you have not done before. */
   how: string;
-  /** The common way it goes wrong -- the thing worth checking mid-set. */
-  watch: string;
+  /**
+   * The common ways it goes wrong, two or three of them.
+   *
+   * Separate strings rather than a paragraph, because this is read standing over a bar
+   * between sets: a paragraph gets skimmed to its first sentence, and the second fault is
+   * the one you were about to make. Two or three is the whole range -- one cue leaves the
+   * rest unmentioned, and eight is a list nobody reads at all.
+   *
+   * Each names a fault and what to do about it. "Keep your back straight" is not a cue; it
+   * is a slogan, and it tells someone whose back is rounding nothing they can act on.
+   */
+  cues: readonly string[];
 }
 
 /**
@@ -136,7 +146,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'hinge',
     equipment: ['dumbbells'],
     how: 'Stand holding dumbbells at your thighs. Push your hips back and let the weights travel down your legs, keeping a soft bend in the knee, until you feel a stretch in your hamstrings. Drive your hips forward to stand.',
-    watch: 'This is a hinge, not a squat — the movement comes from your hips travelling backwards, not your knees bending. Stop lowering when your back would otherwise round.',
+    cues: [
+      'This is a hinge, not a squat — the movement comes from your hips travelling backwards, not your knees bending.',
+      'Stop lowering when your back would otherwise round. That point is the bottom of your range today, whatever the mirror says it should be.',
+      'The dumbbells stay close enough to brush your legs. Drifting out in front hands the load to your lower back.',
+    ],
   },
   'Goblet Squat': {
     name: 'Goblet Squat',
@@ -146,7 +160,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'squat',
     equipment: ['dumbbells'],
     how: 'Hold one dumbbell vertically against your chest. Sit straight down between your hips, keeping your elbows inside your knees, then drive back up through your midfoot.',
-    watch: 'The weight at your chest should keep your torso upright. If you find yourself leaning forward to make the rep, the load is too heavy for the depth you are asking for.',
+    cues: [
+      'The weight at your chest should keep your torso upright. If you find yourself leaning forward to make the rep, the load is too heavy for the depth you are asking for.',
+      'Elbows stay inside your knees on the way down, which is what keeps your chest up out of the bottom.',
+      'Push your knees out as you descend rather than letting them fall together.',
+    ],
   },
   'Barbell Bench Press': {
     name: 'Barbell Bench Press',
@@ -156,7 +174,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal push',
     equipment: ['barbell', 'bench'],
     how: 'Lie flat with your eyes under the bar, feet planted. Lower the bar to your lower chest under control, then press back up and slightly back towards your shoulders.',
-    watch: 'Keep your shoulder blades pulled together and down into the bench throughout. Letting them roll forward at the bottom is what turns this into a shoulder problem.',
+    cues: [
+      'Keep your shoulder blades pulled together and down into the bench throughout. Letting them roll forward at the bottom is what turns this into a shoulder problem.',
+      'Elbows tucked to roughly 45 degrees from your body, not flared straight out to the sides.',
+      'Feet planted and pushing into the floor. A press with loose legs loses the platform the rest of it is built on.',
+    ],
   },
   'Bent Over DB Row': {
     name: 'Bent Over DB Row',
@@ -166,7 +188,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal pull',
     equipment: ['dumbbells'],
     how: 'Hinge forward to roughly 45 degrees with dumbbells hanging. Row both to your ribs, leading with your elbows, then lower under control.',
-    watch: 'Your torso angle should not change as you row. Standing up slightly to finish each rep means your legs are doing what your back was meant to.',
+    cues: [
+      'Your torso angle should not change as you row. Standing up slightly to finish each rep means your legs are doing what your back was meant to.',
+      'Lead with your elbows and finish at your ribs, not at your chest.',
+      'Lower all the way to a full stretch each rep. Half a rep down is half an exercise.',
+    ],
   },
   'Band Standing Rotation': {
     name: 'Band Standing Rotation',
@@ -176,7 +202,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'rotation',
     equipment: ['bands'],
     how: 'Anchor a band at chest height and stand side-on with arms extended. Rotate away from the anchor, turning through your ribs and hips, then return slowly.',
-    watch: 'Rotate your whole torso rather than swinging your arms across a fixed trunk. Your back foot should pivot as you turn, exactly as it would in a golf swing.',
+    cues: [
+      'Rotate your whole torso rather than swinging your arms across a fixed trunk. Your back foot should pivot as you turn, exactly as it would in a golf swing.',
+      'Return slower than you rotate. The band wants to snap you back, and giving in to it is where the strain comes from.',
+      'Keep your arms at the same height throughout — dipping or lifting them turns rotation into a chop.',
+    ],
   },
   Plank: {
     name: 'Plank',
@@ -186,7 +216,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'core',
     equipment: [],
     how: 'Forearms under your shoulders, body in one line from head to heels. Squeeze your glutes and brace your stomach as though about to be pushed, and breathe normally.',
-    watch: 'Hips sagging or riding up both mean the brace has gone. End the set when the line breaks rather than holding a broken position for the clock.',
+    cues: [
+      'Hips sagging or riding up both mean the brace has gone. End the set when the line breaks rather than holding a broken position for the clock.',
+      'Squeeze your glutes as hard as your stomach. A plank braced only at the front is a lower-back hold.',
+      'Breathe normally throughout. Holding your breath makes the number bigger and the exercise smaller.',
+    ],
   },
 
   'Barbell Deadlift': {
@@ -197,7 +231,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'hinge',
     equipment: ['barbell'],
     how: 'Bar over midfoot, shins close. Hinge to grip it, take the slack out of the bar, then push the floor away and stand tall. Lower by pushing your hips back first.',
-    watch: 'Your hips and shoulders should rise together. Hips shooting up first leaves your back to finish the lift on its own — the single most common way this hurts people.',
+    cues: [
+      'Your hips and shoulders should rise together. Hips shooting up first leaves your back to finish the lift on its own — the single most common way this hurts people.',
+      'Take the slack out of the bar before you pull. Yanking a loose bar is how a good setup becomes a rounded first inch.',
+      'The bar stays against your legs the whole way up. If it swings out, reset rather than chasing it.',
+    ],
   },
   'Walking Lunge w/ DBs': {
     name: 'Walking Lunge w/ DBs',
@@ -207,7 +245,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'lunge',
     equipment: ['dumbbells'],
     how: 'Dumbbells at your sides. Step forward and lower until your back knee is just above the floor, then drive through your front heel into the next step.',
-    watch: 'Keep your torso upright and your front knee tracking over your toes. A short step turns this into a knee exercise; a long one into a hip exercise.',
+    cues: [
+      'Keep your torso upright and your front knee tracking over your toes. A short step turns this into a knee exercise; a long one into a hip exercise.',
+      'Lower straight down rather than pitching forward into the step.',
+      'The back knee should touch down softly, or nearly. Crashing it into the floor means the descent is a fall, not a rep.',
+    ],
   },
   'Single Arm DB Row': {
     name: 'Single Arm DB Row',
@@ -217,7 +259,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal pull',
     equipment: ['dumbbells'],
     how: 'Brace your free hand on a bench with your torso roughly parallel to the floor. Row the dumbbell to your hip, pause, and lower it fully until you feel the stretch.',
-    watch: 'Do not let your torso rotate open as you pull. The reps that feel easiest are usually the ones where your shoulder has twisted towards the ceiling.',
+    cues: [
+      'Do not let your torso rotate open as you pull. The reps that feel easiest are usually the ones where your shoulder has twisted towards the ceiling.',
+      'Pause for a beat at the top with the dumbbell at your hip.',
+      'Let the weight down to a full stretch, shoulder blade and all, before starting the next rep.',
+    ],
   },
   'Med Ball Rotational Throw': {
     name: 'Med Ball Rotational Throw',
@@ -227,7 +273,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'rotation',
     equipment: ['med ball'],
     how: 'Stand side-on to a wall, ball at your ribs. Push off your back foot, rotate through your hips, and throw hard into the wall. Catch or collect and reset.',
-    watch: 'Speed is the point, not the weight of the ball. If you can do these slowly and in control, the ball is too heavy to be training power.',
+    cues: [
+      'Speed is the point, not the weight of the ball. If you can do these slowly and in control, the ball is too heavy to be training power.',
+      'Push off the back foot and let the hips lead. Arms are the last thing to move, not the first.',
+      'Reset fully between reps. Rushing them turns a power exercise into conditioning, which is not what it is here for.',
+    ],
   },
   'Band Pull-Aparts': {
     name: 'Band Pull-Aparts',
@@ -237,7 +287,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal pull',
     equipment: ['bands'],
     how: 'Hold a band at shoulder height with straight arms. Pull it apart until it touches your chest, squeezing your shoulder blades together, then return slowly.',
-    watch: 'Keep your ribs down and your shoulders away from your ears. Shrugging turns a mid-back exercise into a neck one.',
+    cues: [
+      'Keep your ribs down and your shoulders away from your ears. Shrugging turns a mid-back exercise into a neck one.',
+      'Arms stay straight throughout — bending them mid-rep is how a hard band gets easier without you noticing.',
+      'Return slowly rather than letting the band pull your hands back together.',
+    ],
   },
   'Farmer Carry': {
     name: 'Farmer Carry',
@@ -247,7 +301,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'carry',
     equipment: ['dumbbells'],
     how: 'Pick up a heavy dumbbell in each hand, stand tall, and walk. Short controlled steps, shoulders back, breathing steadily.',
-    watch: 'Grip usually fails before anything else, which is fine — but set the weights down deliberately rather than dropping them once it goes.',
+    cues: [
+      'Grip usually fails before anything else, which is fine — but set the weights down deliberately rather than dropping them once it goes.',
+      'Stand tall the whole way: shoulders back, ribs down, eyes ahead rather than at your feet.',
+      'Short controlled steps. Long strides turn a carry into a stagger.',
+    ],
   },
 
   'Standing OHP (barbell)': {
@@ -258,7 +316,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'vertical push',
     equipment: ['barbell'],
     how: 'Bar on your front shoulders, hands just outside them, feet under your hips. Move your head back slightly and press straight up, finishing with the bar over your ears.',
-    watch: 'Squeeze your glutes and brace your stomach so the press does not become a standing back arch. If you have to lean back to finish, the weight is too heavy.',
+    cues: [
+      'Squeeze your glutes and brace your stomach so the press does not become a standing back arch. If you have to lean back to finish, the weight is too heavy.',
+      'Move your head back out of the way, then bring it through under the bar as it passes. Pressing around your face costs you the line.',
+      'Finish with the bar over your ears, not out in front of them.',
+    ],
   },
   'Pull-ups': {
     name: 'Pull-ups',
@@ -269,7 +331,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     equipment: ['pull-up bar'],
     canBeAssisted: true,
     how: 'Hang from the bar with hands just outside your shoulders. Pull your elbows down to your ribs until your chin clears the bar, then lower under control to a full hang.',
-    watch: 'Start each rep from a dead hang rather than bouncing out of the bottom. If you used a chair or a foot on something to take weight off, mark the set assisted — it is a different exercise otherwise.',
+    cues: [
+      'Start each rep from a dead hang rather than bouncing out of the bottom.',
+      'If you used a chair or a foot on something to take weight off, mark the set assisted — it is a different exercise otherwise.',
+      'Pull your elbows down to your ribs rather than thinking about your hands. Chin over the bar is the result, not the aim.',
+    ],
   },
   'DB Chest Fly': {
     name: 'DB Chest Fly',
@@ -279,7 +345,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal push',
     equipment: ['dumbbells', 'bench'],
     how: 'Lie on a bench with dumbbells above your chest, elbows slightly bent. Open your arms wide until you feel a stretch across your chest, then bring them back together.',
-    watch: 'Keep the elbow angle fixed throughout — if it opens and closes you are pressing, not flying, and the stretch that makes this worth doing disappears.',
+    cues: [
+      'Keep the elbow angle fixed throughout — if it opens and closes you are pressing, not flying, and the stretch that makes this worth doing disappears.',
+      'Go lighter than your press by a long way. This is the one lift here where the stretched position is the whole point and also the vulnerable one.',
+      'Stop opening when you feel the stretch, not when your arms reach the floor.',
+    ],
   },
   'Med Ball Rotational Slam': {
     name: 'Med Ball Rotational Slam',
@@ -289,7 +359,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'rotation',
     equipment: ['med ball'],
     how: 'Hold the ball overhead and slightly to one side. Rotate and slam it down past the opposite hip, following through with your hips and back foot.',
-    watch: 'Throw it as hard as you can. Pacing yourself defeats the purpose — this is here for rotational power, not conditioning.',
+    cues: [
+      'Throw it as hard as you can. Pacing yourself defeats the purpose — this is here for rotational power, not conditioning.',
+      'Let your back foot pivot and your hips turn through. Slamming with arms alone is a shoulder exercise.',
+      'Keep your back long as you follow through rather than folding over the ball.',
+    ],
   },
   'Hip Mobility Flow': {
     name: 'Hip Mobility Flow',
@@ -299,7 +373,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'mobility',
     equipment: [],
     how: 'Ten minutes moving through 90/90 hip switches, a couch stretch each side, deep squat holds and the world’s greatest stretch. Move slowly and breathe out into each position.',
-    watch: 'Rotate through the positions rather than repeating your three favourites. Different tight spots need different work, and the ones you avoid are usually the ones that need it.',
+    cues: [
+      'Rotate through the positions rather than repeating your three favourites. Different tight spots need different work, and the ones you avoid are usually the ones that need it.',
+      'Breathe out into each position and give it time. Bouncing at end range achieves nothing you keep.',
+      'Sharp pain is a stop, not a target. Stretch tension and joint pain feel nothing alike.',
+    ],
   },
 
   '90/90 Hip Switches': {
@@ -310,7 +388,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'mobility',
     equipment: [],
     how: 'Sit with one leg bent in front at 90 degrees and the other out to the side at 90. Keeping your chest tall, rotate both knees over to the other side and settle into the new position.',
-    watch: 'Move from the hips rather than levering yourself round with your hands. If your back rounds to get there, sit up on a cushion and take a smaller range.',
+    cues: [
+      'Move from the hips rather than levering yourself round with your hands. If your back rounds to get there, sit up on a cushion and take a smaller range.',
+      'Keep your chest tall through the switch instead of collapsing forward between sides.',
+      'Settle for a moment in each position rather than swinging straight through it.',
+    ],
   },
   'Couch Stretch': {
     name: 'Couch Stretch',
@@ -320,7 +402,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'mobility',
     equipment: [],
     how: 'Kneel with your back foot up against a wall or couch and the other foot planted in front. Squeeze the glute on the kneeling side and bring your torso upright until you feel the front of the hip open.',
-    watch: 'The glute squeeze is what makes this work. Without it your lower back arches and takes the stretch instead of your hip flexor.',
+    cues: [
+      'The glute squeeze is what makes this work. Without it your lower back arches and takes the stretch instead of your hip flexor.',
+      'Come up slowly and stop at the first real stretch. This one punishes enthusiasm the next morning.',
+      'Keep your ribs down. Arching to sit taller only fakes the range.',
+    ],
   },
   "World's Greatest Stretch": {
     name: "World's Greatest Stretch",
@@ -330,7 +416,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'mobility',
     equipment: [],
     how: 'From a lunge, put the inside hand on the floor and drive the opposite elbow towards it. Then rotate that arm up towards the ceiling, following it with your eyes, and return.',
-    watch: 'Keep the back leg straight and the back knee off the floor. Letting it drop turns a full-body flow into a hip stretch you already did.',
+    cues: [
+      'Keep the back leg straight and the back knee off the floor. Letting it drop turns a full-body flow into a hip stretch you already did.',
+      'Follow the rotating hand with your eyes — the neck should turn with the upper back rather than staying fixed.',
+      'Take your time at the bottom before rotating. Rushing through is how the hip half gets skipped.',
+    ],
   },
   'Thoracic Rotations': {
     name: 'Thoracic Rotations',
@@ -340,7 +430,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'mobility',
     equipment: [],
     how: 'On all fours, put one hand behind your head. Rotate that elbow down under your body, then open it up towards the ceiling as far as it will go.',
-    watch: 'Rotate through your upper back, not your lower one. Your hips should stay square to the floor throughout.',
+    cues: [
+      'Rotate through your upper back, not your lower one. Your hips should stay square to the floor throughout.',
+      'Reach for the ceiling with the elbow rather than just twisting your shoulders.',
+      'Move to the end of the range slowly and hold a beat there. This is where the movement is actually gained.',
+    ],
   },
   'Deep Squat Hold': {
     name: 'Deep Squat Hold',
@@ -350,7 +444,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'mobility',
     equipment: [],
     how: 'Sit into the bottom of a squat, feet flat, and stay there. Use your elbows against the inside of your knees to open your hips, and breathe.',
-    watch: 'Heels down. If they lift, hold a light dumbbell out in front as a counterweight rather than letting your weight roll forward.',
+    cues: [
+      'Heels down. If they lift, hold a light dumbbell out in front as a counterweight rather than letting your weight roll forward.',
+      'Use your elbows against the inside of your knees to push them out and open your hips.',
+      'Keep your chest up and breathe. Slumping into it is a rest, not a stretch.',
+    ],
   },
   'Shoulder Dislocates': {
     name: 'Shoulder Dislocates',
@@ -360,7 +458,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'mobility',
     equipment: [],
     how: 'Hold a band wide with straight arms in front of you. Raise it overhead and behind you as far as comfortable, then reverse the path slowly.',
-    watch: 'Go wider than feels necessary. A narrow grip forces the end range through your shoulder rather than around it -- this is the one to be conservative with.',
+    cues: [
+      'Go wider than feels necessary. A narrow grip forces the end range through your shoulder rather than around it — this is the one to be conservative with.',
+      'Arms stay straight the whole way. Bending them to get behind you hides exactly the restriction you came to work on.',
+      'Slowly, both directions. Speed here is how a warm-up becomes an injury.',
+    ],
   },
   'Ankle Rocks': {
     name: 'Ankle Rocks',
@@ -370,7 +472,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'mobility',
     equipment: [],
     how: 'In a half-kneeling position with your front foot a few inches from a wall, drive your knee forward over your toes towards the wall, then back.',
-    watch: 'Keep the heel down. Once it lifts you are stretching your calf by cheating rather than opening the ankle.',
+    cues: [
+      'Keep the heel down. Once it lifts you are stretching your calf by cheating rather than opening the ankle.',
+      'Drive the knee straight over your middle toes rather than letting it collapse inward.',
+      'Small movements, repeated. The range comes back a millimetre at a time, not in one push.',
+    ],
   },
   'Cat-Cow': {
     name: 'Cat-Cow',
@@ -380,7 +486,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'mobility',
     equipment: [],
     how: 'On all fours, alternate between arching your back and rounding it, moving one vertebra at a time and letting your head follow.',
-    watch: 'Slower than feels natural, and to both ends of the range. Rushing it makes it a warm-up gesture rather than actual spinal movement.',
+    cues: [
+      'Slower than feels natural, and to both ends of the range. Rushing it makes it a warm-up gesture rather than actual spinal movement.',
+      'Move one vertebra at a time rather than hinging at your mid-back only.',
+      'Let the breath lead: out as you round, in as you arch.',
+    ],
   },
   'Standing Hamstring Stretch': {
     name: 'Standing Hamstring Stretch',
@@ -390,7 +500,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'mobility',
     equipment: [],
     how: 'One heel forward with the leg straight, hinge at the hips and reach towards that foot, keeping your back long rather than curled.',
-    watch: 'Hinge rather than curl. Rounding your back to reach further stretches your spine and leaves the hamstring alone.',
+    cues: [
+      'Hinge rather than curl. Rounding your back to reach further stretches your spine and leaves the hamstring alone.',
+      'Keep the front leg straight but not locked, and the hips square.',
+      'Reach with your chest towards your foot, not with your hands past it.',
+    ],
   },
 
   'Side Plank': {
@@ -401,7 +515,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'core',
     equipment: [],
     how: 'On one forearm with your body in a straight line, feet stacked or staggered. Push the floor away and lift your hips until there is a clean line from ankle to ear.',
-    watch: 'Do not let the top hip roll backwards. Point your chest and hips squarely at the wall in front of you for the whole hold.',
+    cues: [
+      'Do not let the top hip roll backwards. Point your chest and hips squarely at the wall in front of you for the whole hold.',
+      'Push the floor away with the bottom shoulder so you are not resting on the joint.',
+      'Lift the hips into a clean line and end the set when it drops, not when the clock says so.',
+    ],
   },
   'Hollow Body Hold': {
     name: 'Hollow Body Hold',
@@ -411,7 +529,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'core',
     equipment: [],
     how: 'On your back, press your lower back flat into the floor, then lift your shoulders and legs until only your mid-back is in contact.',
-    watch: 'The lower back must stay flat. The moment a gap opens under it, bring your legs higher — that is the version you can actually hold.',
+    cues: [
+      'The lower back must stay flat. The moment a gap opens under it, bring your legs higher — that is the version you can actually hold.',
+      'Keep your ribs pulled down towards your hips rather than flared open.',
+      'Legs and shoulders both stay off the floor. Dropping one to hold the other for longer is a different exercise.',
+    ],
   },
   'Band Pallof Press': {
     name: 'Band Pallof Press',
@@ -421,7 +543,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'rotation',
     equipment: ['bands'],
     how: 'Anchor a band at chest height, stand side-on and hold it at your sternum. Press it straight out and back in while refusing to let it twist you.',
-    watch: 'This is the opposite of the standing rotation — the work is in not turning. If your torso moves at all, step closer to the anchor.',
+    cues: [
+      'This is the opposite of the standing rotation — the work is in not turning. If your torso moves at all, step closer to the anchor.',
+      'Press straight out from your sternum and back on the same line.',
+      'Breathe out as you press. Holding your breath to stay rigid is bracing you cannot repeat.',
+    ],
   },
   'Med Ball Woodchop': {
     name: 'Med Ball Woodchop',
@@ -431,7 +557,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'rotation',
     equipment: ['med ball'],
     how: 'Hold the ball high on one side and bring it down diagonally past the opposite hip, pivoting your back foot as you go, then reverse.',
-    watch: 'Drive it with your hips and trunk, not your arms. If only your arms move you are swinging a weight rather than training rotation.',
+    cues: [
+      'Drive it with your hips and trunk, not your arms. If only your arms move you are swinging a weight rather than training rotation.',
+      'Pivot the back foot as you come down, the way you would to throw something.',
+      'Control it back up rather than letting the ball drag you into the next rep.',
+    ],
   },
   'Dead Bug': {
     name: 'Dead Bug',
@@ -441,7 +571,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'core',
     equipment: [],
     how: 'On your back, arms up and knees over hips. Lower one arm and the opposite leg towards the floor, keeping your back flat, then return and swap.',
-    watch: 'Move slowly enough that your lower back never lifts. The range you can hold flat is the range that counts.',
+    cues: [
+      'Move slowly enough that your lower back never lifts. The range you can hold flat is the range that counts.',
+      'Press your lower back into the floor before the first rep and keep it there.',
+      'Exhale as the arm and leg travel out. The brace comes from the breath, not from gripping.',
+    ],
   },
   // ---- Added with variations B and C -----------------------------------------------
   // Several of these exist because the review found holes rather than because a variation
@@ -455,7 +589,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'hinge',
     equipment: ['barbell'],
     how: 'Stand holding the bar at your thighs. Push your hips back and let the bar slide down your legs, knees barely bending, until you feel your hamstrings pull. Drive your hips forward to stand.',
-    watch: 'The bar should stay in contact with your legs the whole way. If it drifts forward your lower back is taking the load your hamstrings should be.',
+    cues: [
+      'The bar should stay in contact with your legs the whole way. If it drifts forward your lower back is taking the load your hamstrings should be.',
+      'Knees barely bend. This is a hinge, and turning it into a squat is the usual way the hamstrings get let off.',
+      'Stop where your back would otherwise round, whatever that means for the plates reaching the floor.',
+    ],
   },
   'Front Squat': {
     name: 'Front Squat',
@@ -465,7 +603,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'squat',
     equipment: ['barbell'],
     how: 'Rest the bar across the front of your shoulders with your elbows pointed forward and high. Squat down between your knees, keeping your torso upright, and stand back up.',
-    watch: 'Elbows drop as you tire, and the bar rolls forward the moment they do. If you cannot keep them up, the set is over regardless of what your legs have left.',
+    cues: [
+      'Elbows drop as you tire, and the bar rolls forward the moment they do. If you cannot keep them up, the set is over regardless of what your legs have left.',
+      'Keep your torso vertical and sit straight down. Leaning forward is how a front squat becomes a good morning.',
+      'The bar rests on your shoulders, not in your hands. The grip is only there to keep it in place.',
+    ],
   },
   'DB Bench Press': {
     name: 'DB Bench Press',
@@ -475,7 +617,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal push',
     equipment: ['dumbbells', 'bench'],
     how: 'Lie on the bench with a dumbbell in each hand at chest level. Press them up until your arms are straight, then lower under control until you feel a stretch across your chest.',
-    watch: 'Let the dumbbells travel slightly inward as they rise rather than straight up. Pressing them wide puts the work on your shoulder joint instead of your chest.',
+    cues: [
+      'Let the dumbbells travel slightly inward as they rise rather than straight up. Pressing them wide puts the work on your shoulder joint instead of your chest.',
+      'Lower until you feel the stretch, not until the dumbbells reach your armpits.',
+      'Keep your shoulder blades pinned back into the bench, exactly as with the barbell.',
+    ],
   },
   'Inverted Row': {
     name: 'Inverted Row',
@@ -485,7 +631,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal pull',
     equipment: ['pull-up bar'],
     how: 'Set a bar at waist height, lie underneath it and grip it slightly wider than your shoulders. Keep your body in one straight line and pull your chest to the bar.',
-    watch: 'Hips sag first and you will not feel it happen. Squeeze your glutes hard — and walk your feet in to make it easier rather than letting your form go.',
+    cues: [
+      'Hips sag first and you will not feel it happen. Squeeze your glutes hard — and walk your feet in to make it easier rather than letting your form go.',
+      'Pull your chest to the bar rather than your chin, finishing with your shoulder blades squeezed.',
+      'Lower under control to straight arms every rep.',
+    ],
   },
   'Single Leg RDL': {
     name: 'Single Leg RDL',
@@ -495,7 +645,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'hinge',
     equipment: ['dumbbells'],
     how: 'Stand on one leg holding a dumbbell in the opposite hand. Hinge forward, letting the free leg travel back as a counterweight, until your torso is near parallel. Stand back up.',
-    watch: 'Your hips will want to open toward the free leg. Keep them square to the floor — the balance challenge is the point, and rotating cheats past it.',
+    cues: [
+      'Your hips will want to open toward the free leg. Keep them square to the floor — the balance challenge is the point, and rotating cheats past it.',
+      'Fix your eyes on one spot on the floor ahead. Balance goes the moment your head moves.',
+      'Go lighter than you would two-legged. This is a control exercise that happens to be loaded.',
+    ],
   },
   'Bulgarian Split Squat': {
     name: 'Bulgarian Split Squat',
@@ -505,7 +659,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'lunge',
     equipment: ['dumbbells', 'bench'],
     how: 'Stand a stride in front of a bench and rest the top of your back foot on it. Lower straight down until your front thigh is parallel, then drive back up through the front heel.',
-    watch: 'If your front knee shoots far past your toes, your foot is too close to the bench. Step it forward until you can go straight down rather than forward.',
+    cues: [
+      'If your front knee shoots far past your toes, your foot is too close to the bench. Step it forward until you can go straight down rather than forward.',
+      'The back leg is a kickstand, not an engine. All the drive comes from the front heel.',
+      'Keep your hips square. It is easy to twist away from the elevated leg as it gets hard.',
+    ],
   },
   'Push-ups': {
     name: 'Push-ups',
@@ -516,7 +674,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     equipment: [],
     canBeAssisted: true,
     how: 'Hands slightly wider than your shoulders, body in one straight line from head to heels. Lower until your chest is just off the floor, then press back up.',
-    watch: 'The hips are the tell — they drop before your arms give out. When they do, put your hands on a bench and keep the line rather than grinding out bad reps.',
+    cues: [
+      'The hips are the tell — they drop before your arms give out. When they do, put your hands on a bench and keep the line rather than grinding out bad reps.',
+      'Elbows at roughly 45 degrees from your body, not flared out to the sides.',
+      'Full range every rep: chest to just off the floor, then all the way to straight arms.',
+    ],
   },
   'Chest Supported DB Row': {
     name: 'Chest Supported DB Row',
@@ -526,7 +688,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal pull',
     equipment: ['dumbbells', 'bench'],
     how: 'Lie chest-down on an inclined bench with a dumbbell in each hand hanging straight down. Row them to your ribs, then lower under full control.',
-    watch: 'The bench is there to stop you using your lower back, so let it — if your chest lifts off to help the weight up, the weight is too heavy.',
+    cues: [
+      'The bench is there to stop you using your lower back, so let it — if your chest lifts off to help the weight up, the weight is too heavy.',
+      'Row to your ribs with your elbows close, then lower to a full stretch.',
+      'Keep your neck long and your head off the bench rather than craning it up to see.',
+    ],
   },
   'Calf Raises': {
     name: 'Calf Raises',
@@ -536,7 +702,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'calf',
     equipment: [],
     how: 'Stand tall, rise onto the balls of your feet as high as you can, pause at the top, then lower slowly until your heels are below the step or flat on the floor.',
-    watch: 'Bouncing turns this into a tendon exercise. Pause at the top and take a full two seconds coming down — calves respond to time, not speed.',
+    cues: [
+      'Bouncing turns this into a tendon exercise. Pause at the top and take a full two seconds coming down — calves respond to time, not speed.',
+      'Go all the way up onto the ball of the foot and all the way down below level if you have a step.',
+      'Keep your knees straight. Bending them shifts the work to a different muscle entirely.',
+    ],
   },
   'Sumo Deadlift': {
     name: 'Sumo Deadlift',
@@ -546,7 +716,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'hinge',
     equipment: ['barbell'],
     how: 'Stand with a wide stance, toes turned out, and grip the bar inside your knees. Push the floor away with your legs, keeping your chest up, until you are standing tall.',
-    watch: 'It starts as a leg press, not a pull. If your hips shoot up first and the bar drags up your shins, you have made it into a stiff-legged deadlift.',
+    cues: [
+      'It starts as a leg press, not a pull. If your hips shoot up first and the bar drags up your shins, you have made it into a stiff-legged deadlift.',
+      'Turn your toes out and push your knees out over them as you start.',
+      'Chest up and arms straight — they are hooks, and bending them is how a bicep goes.',
+    ],
   },
   'Reverse Lunge w/ DBs': {
     name: 'Reverse Lunge w/ DBs',
@@ -556,7 +730,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'lunge',
     equipment: ['dumbbells'],
     how: 'Stand holding a dumbbell in each hand. Step one foot back and lower until both knees are near ninety degrees, then drive through the front heel to return.',
-    watch: 'Stepping backward rather than forward is what makes this kinder on the knees, so resist turning it into a forward lunge as you fatigue.',
+    cues: [
+      'Stepping backward rather than forward is what makes this kinder on the knees, so resist turning it into a forward lunge as you fatigue.',
+      'Torso upright and the front shin near vertical throughout.',
+      'Drive back up through the front heel rather than pushing off the back toe.',
+    ],
   },
   'Band Face Pull': {
     name: 'Band Face Pull',
@@ -566,7 +744,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal pull',
     equipment: ['bands'],
     how: 'Anchor a band at head height. Pull it toward your face with your elbows high and wide, finishing with your hands beside your ears and your shoulder blades pinched.',
-    watch: 'Elbows must stay above your wrists. Let them drop and it becomes a row, which trains something you already do plenty of on the other days.',
+    cues: [
+      'Elbows must stay above your wrists. Let them drop and it becomes a row, which trains something you already do plenty of on the other days.',
+      'Finish with your hands beside your ears and your shoulder blades pinched.',
+      'Light band, high reps. This is a postural exercise and loading it heavy just recruits everything it is meant to isolate from.',
+    ],
   },
   'Suitcase Carry': {
     name: 'Suitcase Carry',
@@ -576,7 +758,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'carry',
     equipment: ['dumbbells'],
     how: 'Hold one heavy dumbbell at your side and walk. Stand tall, shoulders level, and resist the pull toward the loaded side. Swap hands each round.',
-    watch: 'The whole exercise is in not leaning. Watch your shoulders in a window or a doorway — if one has dropped, the weight is winning.',
+    cues: [
+      'The whole exercise is in not leaning. Watch your shoulders in a window or a doorway — if one has dropped, the weight is winning.',
+      'Keep both shoulders level and your ribs down, and do not let the loaded side twist you.',
+      'Swap hands each round so both sides get the same work.',
+    ],
   },
   'Step-ups w/ DBs': {
     name: 'Step-ups w/ DBs',
@@ -586,7 +772,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'lunge',
     equipment: ['dumbbells', 'bench'],
     how: 'Hold a dumbbell in each hand. Place one whole foot on a knee-height bench and stand up through it, bringing the trailing leg up. Lower under control.',
-    watch: 'Pushing off the back foot is the easy way out. The trailing leg should feel like dead weight — if it is helping, lower the step.',
+    cues: [
+      'Pushing off the back foot is the easy way out. The trailing leg should feel like dead weight — if it is helping, lower the step.',
+      'Place your whole foot on the bench, not just the ball of it.',
+      'Lower under control rather than dropping off the step. The way down is half the exercise.',
+    ],
   },
   'Band Row': {
     name: 'Band Row',
@@ -596,7 +786,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal pull',
     equipment: ['bands'],
     how: 'Anchor a band at chest height or loop it around your feet while seated. Pull the handles to your ribs, elbows close, and squeeze your shoulder blades together.',
-    watch: 'Bands are hardest at the end of the pull, which is where people quit. Hold the squeeze for a beat before letting it back out.',
+    cues: [
+      'Bands are hardest at the end of the pull, which is where people quit. Hold the squeeze for a beat before letting it back out.',
+      'Sit tall and pull to your ribs with your elbows close to your sides.',
+      'Let it back out slowly. A band snapping your arms straight trains nothing on the way home.',
+    ],
   },
   'DB Swing': {
     name: 'DB Swing',
@@ -606,7 +800,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'hinge',
     equipment: ['dumbbells'],
     how: 'Hold one dumbbell by the head with both hands. Hinge at the hips to swing it back between your legs, then snap your hips forward to float it to chest height.',
-    watch: 'This is a hip snap, not a front raise. If your arms are lifting the weight rather than your hips throwing it, slow down and start again lighter.',
+    cues: [
+      'This is a hip snap, not a front raise. If your arms are lifting the weight rather than your hips throwing it, slow down and start again lighter.',
+      'The dumbbell floats to chest height because your hips finished, and no higher.',
+      'Hinge back with the weight between your legs rather than squatting down to it.',
+    ],
   },
   'Reverse Fly (DB)': {
     name: 'Reverse Fly (DB)',
@@ -616,7 +814,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal pull',
     equipment: ['dumbbells'],
     how: 'Hinge forward with a light dumbbell in each hand hanging down. With a slight elbow bend, raise them out to your sides until level with your shoulders.',
-    watch: 'Ego ruins this one faster than any other lift here. Go light enough that your shoulder blades do the work rather than your lower back swinging it up.',
+    cues: [
+      'Ego ruins this one faster than any other lift here. Go light enough that your shoulder blades do the work rather than your lower back swinging it up.',
+      'Keep a fixed slight bend in the elbows and raise to shoulder height, no further.',
+      'Lead with your knuckles rather than your thumbs to keep the work in your rear shoulders.',
+    ],
   },
   'Band Lat Pulldown': {
     name: 'Band Lat Pulldown',
@@ -626,7 +828,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'vertical pull',
     equipment: ['bands'],
     how: 'Anchor a band overhead. Kneel or stand and pull the handles down to your chest, driving your elbows toward your ribs and finishing with your shoulder blades down.',
-    watch: 'Leaning back turns this into a row. Stay upright — this exists to train pulling from overhead, which is the pattern your week has least of.',
+    cues: [
+      'Leaning back turns this into a row. Stay upright — this exists to train pulling from overhead, which is the pattern your week has least of.',
+      'Drive your elbows down towards your ribs and finish with your shoulder blades down.',
+      'Control the return all the way to straight arms rather than letting the band recoil.',
+    ],
   },
   'Overhead Triceps Extension': {
     name: 'Overhead Triceps Extension',
@@ -636,7 +842,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'arms',
     equipment: ['dumbbells'],
     how: 'Hold one dumbbell overhead with both hands. Keeping your elbows pointed at the ceiling, lower it behind your head, then press it back up.',
-    watch: 'Elbows flare out and travel forward as it gets hard. Keep them still and close to your ears — the upper arm should not move at all.',
+    cues: [
+      'Elbows flare out and travel forward as it gets hard. Keep them still and close to your ears — the upper arm should not move at all.',
+      'Lower until you feel the stretch behind your arm, then press back up without locking out hard.',
+      'Brace your stomach so your ribs do not flare and turn it into a back arch.',
+    ],
   },
   'Standing OHP (DB)': {
     name: 'Standing OHP (DB)',
@@ -646,7 +856,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'vertical push',
     equipment: ['dumbbells'],
     how: 'Stand with a dumbbell at each shoulder, palms facing forward. Brace your midsection and press them overhead until your arms are straight, then lower to your shoulders.',
-    watch: 'Do not lean back to get them up. If your lower back arches, you are pressing more than you can press standing — the ribs stay down.',
+    cues: [
+      'Do not lean back to get them up. If your lower back arches, you are pressing more than you can press standing — the ribs stay down.',
+      'Press slightly inward so the dumbbells finish over the middle of your head, not out to the sides.',
+      'Lower all the way to your shoulders each rep rather than stopping at eye level.',
+    ],
   },
   'Chin-ups': {
     name: 'Chin-ups',
@@ -657,7 +871,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     equipment: ['pull-up bar'],
     canBeAssisted: true,
     how: 'Hang from the bar with your palms facing you, hands about shoulder width. Pull until your chin clears the bar, then lower all the way down under control.',
-    watch: 'The underhand grip lets your biceps help, so this is usually the version to build on first. Log assisted honestly — a chair under your foot is a different set.',
+    cues: [
+      'The underhand grip lets your biceps help, so this is usually the version to build on first.',
+      'Log assisted honestly — a chair under your foot is a different set, and averaging the two makes both meaningless.',
+      'Lower all the way to a full hang. The way down is where most of the strength is built.',
+    ],
   },
   'DB Curl': {
     name: 'DB Curl',
@@ -667,7 +885,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'arms',
     equipment: ['dumbbells'],
     how: 'Stand with a dumbbell in each hand, palms forward. Curl them to your shoulders without moving your upper arms, then lower slowly all the way down.',
-    watch: 'Swinging your body to start the rep is the whole failure mode. If your torso moves, go lighter — nobody has ever grown an arm with momentum.',
+    cues: [
+      'Swinging your body to start the rep is the whole failure mode. If your torso moves, go lighter — nobody has ever grown an arm with momentum.',
+      'Keep your upper arms still at your sides throughout.',
+      'Lower slowly and all the way down. Stopping halfway to keep the burn just shortens the exercise.',
+    ],
   },
   'Pike Push-ups': {
     name: 'Pike Push-ups',
@@ -678,7 +900,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     equipment: [],
     canBeAssisted: true,
     how: 'From a push-up position, walk your feet in and lift your hips until your body forms an upside-down V. Lower the crown of your head toward the floor, then press back up.',
-    watch: 'The steeper your hips, the more this becomes an overhead press. Start shallow — going too vertical too early just puts your neck at an angle it dislikes.',
+    cues: [
+      'The steeper your hips, the more this becomes an overhead press. Start shallow — going too vertical too early just puts your neck at an angle it dislikes.',
+      'Lower the crown of your head towards the floor, not your forehead or your nose.',
+      'Keep your elbows travelling back rather than flaring straight out.',
+    ],
   },
   'Air Squat': {
     name: 'Air Squat',
@@ -688,7 +914,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'squat',
     equipment: [],
     how: 'Feet about shoulder width, toes slightly out. Sit your hips back and down until your thighs are at least parallel, then drive up through your whole foot.',
-    watch: 'Heels lifting means your ankles are the limit, not your legs. Widen your stance or turn your toes out a little more before you shorten the range.',
+    cues: [
+      'Heels lifting means your ankles are the limit, not your legs. Widen your stance or turn your toes out a little more before you shorten the range.',
+      'Sit your hips back and down together rather than dropping straight down onto your toes.',
+      'Push your knees out over your feet instead of letting them fall inward as you stand.',
+    ],
   },
   'Bodyweight Lunge': {
     name: 'Bodyweight Lunge',
@@ -698,7 +928,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'lunge',
     equipment: [],
     how: 'Stand tall, step one foot back and lower until both knees are near ninety degrees. Drive through the front heel to return, then swap sides.',
-    watch: 'Torso stays upright and the front shin near vertical. Leaning forward turns it into a stretch for your hip rather than work for your leg.',
+    cues: [
+      'Torso stays upright and the front shin near vertical. Leaning forward turns it into a stretch for your hip rather than work for your leg.',
+      'Step back far enough that both knees reach about ninety degrees.',
+      'Return through the front heel rather than pulling yourself up with the back foot.',
+    ],
   },
   'Superman Hold': {
     name: 'Superman Hold',
@@ -708,7 +942,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'horizontal pull',
     equipment: [],
     how: 'Lie face down with your arms out in front. Lift your chest, arms and legs off the floor and hold, squeezing your shoulder blades together.',
-    watch: 'Look at the floor, not forward. Craning your neck up is how this turns into a stiff neck rather than an upper back that works.',
+    cues: [
+      'Look at the floor, not forward. Craning your neck up is how this turns into a stiff neck rather than an upper back that works.',
+      'Lift with your upper back and glutes rather than cranking your lower back.',
+      'Reach long through your hands and feet instead of trying to get higher.',
+    ],
   },
   'Russian Twist': {
     name: 'Russian Twist',
@@ -718,7 +956,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'rotation',
     equipment: [],
     how: 'Sit with your knees bent and heels light on the floor, leaning back to about forty-five degrees. Rotate your torso to touch beside each hip in turn.',
-    watch: 'Rotate through your ribs, not just your arms. If your shoulders swing while your chest stays square, nothing is being trained.',
+    cues: [
+      'Rotate through your ribs, not just your arms. If your shoulders swing while your chest stays square, nothing is being trained.',
+      'Keep your chest up and your back long. Slumping backwards puts the whole thing on your spine.',
+      'Slow enough to touch beside each hip deliberately rather than flapping side to side.',
+    ],
   },
   'Triceps Dips': {
     name: 'Triceps Dips',
@@ -729,7 +971,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     equipment: [],
     canBeAssisted: true,
     how: 'Sit on the edge of a chair or step, hands beside your hips, and slide your weight forward off it. Bend your elbows to lower, then press back up.',
-    watch: 'Keep your elbows pointing straight back and stay close to the edge. Letting them flare wide puts the strain on the front of your shoulder.',
+    cues: [
+      'Keep your elbows pointing straight back and stay close to the edge. Letting them flare wide puts the strain on the front of your shoulder.',
+      'Only go as deep as your shoulders are comfortable with — this one has no prize for depth.',
+      'Keep your shoulders down away from your ears throughout.',
+    ],
   },
   'Glute Bridge': {
     name: 'Glute Bridge',
@@ -739,7 +985,11 @@ export const EXERCISE_LIBRARY: Record<string, Exercise> = {
     pattern: 'hinge',
     equipment: [],
     how: 'Lie on your back with your knees bent and feet flat. Drive through your heels to lift your hips until your body is straight from knees to shoulders, then lower.',
-    watch: 'Finish with your glutes, not your lower back. If you feel it in your spine at the top, tuck your pelvis under slightly before you lift.',
+    cues: [
+      'Finish with your glutes, not your lower back. If you feel it in your spine at the top, tuck your pelvis under slightly before you lift.',
+      'Drive through your heels and keep your ribs down at the top.',
+      'Pause and squeeze for a beat before lowering rather than bouncing off the floor.',
+    ],
   },
 };
 
