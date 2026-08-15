@@ -1,0 +1,180 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+
+import HistoryScreen from '@/app/(tabs)/history';
+import * as queries from '@/db/queries';
+import type { DailyEntry } from '@/db/schema';
+
+/**
+ * The History screen, rendered.
+ *
+ * The screen that proves the data outlives the session it was typed in. Its one real risk is
+ * quietly dropping things: the run and the finisher were both recorded for months and then
+ * appeared nowhere afterwards, which made them feel optional in a way that was never decided.
+ */
+
+const mockPush = jest.fn();
+const mockDb = {};
+
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush }),
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(callback, []);
+  },
+}));
+
+jest.mock('@/db/queries', () => ({
+  listDailyEntries: jest.fn(),
+  listLiftDays: jest.fn(),
+}));
+
+const mocked = queries as jest.Mocked<typeof queries>;
+
+const BLANK: Omit<DailyEntry, 'date'> = {
+  weight: null,
+  waistInches: null,
+  sleepQuality: null,
+  lifeHappened: false,
+  runDistanceMi: null,
+  runDurationSec: null,
+  finisher: null,
+  calories: null,
+  protein: null,
+  water: null,
+  sleepHours: null,
+  steps: null,
+  energyRating: null,
+  workoutType: null,
+  notes: null,
+};
+
+const entry = (over: Partial<DailyEntry> & { date: string }): DailyEntry => ({ ...BLANK, ...over });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mocked.listDailyEntries.mockResolvedValue([]);
+  mocked.listLiftDays.mockResolvedValue([]);
+});
+
+async function renderHistory() {
+  const view = await render(<HistoryScreen />);
+  await waitFor(() => expect(mocked.listDailyEntries).toHaveBeenCalled());
+  return view;
+}
+
+describe('the History screen', () => {
+  it('says the first entry starts the trend rather than showing an empty list', async () => {
+    await renderHistory();
+    expect(await screen.findByText(/Your first entry starts the trend/)).toBeTruthy();
+  });
+
+  it('shows a day with its weight', async () => {
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', weight: 228.4 })]);
+    await renderHistory();
+
+    expect(await screen.findByText('Wed, Aug 12')).toBeTruthy();
+    expect(screen.getByText('228.4')).toBeTruthy();
+  });
+
+  it('leaves a day you did not weigh blank rather than at zero', async () => {
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', calories: 2100 })]);
+    await renderHistory();
+
+    expect(await screen.findByText('—')).toBeTruthy();
+    expect(screen.queryByText('0.0')).toBeNull();
+  });
+
+  it('says what the day actually held', async () => {
+    // The run and the finisher were both recorded and then never appeared again anywhere,
+    // which is most of the reason the wheel felt like it did not count.
+    mocked.listDailyEntries.mockResolvedValue([
+      entry({ date: '2026-08-12', workoutType: 'Run', runDistanceMi: 3, runDurationSec: 1620, finisher: 'Core Ladder' }),
+    ]);
+    await renderHistory();
+
+    expect(await screen.findByText(/3 mi · 27:00 · 9:00 \/mi/)).toBeTruthy();
+    expect(screen.getByText(/Core Ladder/)).toBeTruthy();
+  });
+
+  it('names the session from the sets, not from the label on the day', async () => {
+    // A Monday session done on Tuesday is labelled Rest and is still a session. The label is
+    // a plan; the sets are a fact.
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', workoutType: 'Rest/Walk' })]);
+    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Full Body' }]);
+    await renderHistory();
+
+    expect(await screen.findByText(/Full Body/)).toBeTruthy();
+    expect(screen.queryByText(/Rest\/Walk/)).toBeNull();
+  });
+
+  it('says plainly when a day held no workout', async () => {
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', weight: 228 })]);
+    await renderHistory();
+
+    expect(await screen.findByText('No workout logged')).toBeTruthy();
+  });
+
+  it('opens a day for editing', async () => {
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', weight: 228 })]);
+    await renderHistory();
+
+    await fireEvent.press(await screen.findByLabelText('Edit 2026-08-12'));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/log', params: { date: '2026-08-12' } });
+  });
+
+  it('opens the session logged on a day', async () => {
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12' })]);
+    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Posterior' }]);
+    await renderHistory();
+
+    await fireEvent.press(await screen.findByLabelText('See the Posterior session on 2026-08-12'));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/lifting',
+      params: { date: '2026-08-12', program: 'Posterior' },
+    });
+  });
+
+  it('does not offer to open a session under a program that no longer exists', async () => {
+    // Retired names still sit in old rows, and the Lifting screen cannot show one -- the link
+    // would open the right date under the wrong session.
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12' })]);
+    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Upper A' }]);
+    await renderHistory();
+
+    await waitFor(() => expect(screen.getByText(/Upper A/)).toBeTruthy());
+    expect(screen.queryByText('See the session')).toBeNull();
+  });
+
+  it('switches to the week, which is the resolution the numbers mean anything at', async () => {
+    mocked.listDailyEntries.mockResolvedValue([
+      entry({ date: '2026-08-10', weight: 229, calories: 2100 }),
+      entry({ date: '2026-08-11', weight: 228, calories: 2200 }),
+      entry({ date: '2026-08-12', weight: 227, calories: 2000 }),
+    ]);
+    await renderHistory();
+
+    await fireEvent.press(screen.getByLabelText('Weekly'));
+
+    expect(await screen.findByText('Week of Mon, Aug 10')).toBeTruthy();
+    expect(screen.getByText('228.0')).toBeTruthy();
+    expect(screen.getByText('2100')).toBeTruthy();
+  });
+
+  it('does not invent a change for the first week', async () => {
+    // There is no prior week to compare it against, and a zero would read as a stalled week
+    // rather than as the beginning of the data.
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-10', weight: 229 })]);
+    await renderHistory();
+
+    await fireEvent.press(screen.getByLabelText('Weekly'));
+
+    expect(await screen.findByText('Week of Mon, Aug 10')).toBeTruthy();
+    expect(screen.getByText('229.0')).toBeTruthy();
+    // A dash where the change would go, and no change of any size anywhere on the card.
+    expect(screen.queryByText(/lb$/)).toBeNull();
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+  });
+});

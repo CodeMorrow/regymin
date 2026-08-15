@@ -1,0 +1,204 @@
+import { render, screen, waitFor } from '@testing-library/react-native';
+import { subDays } from 'date-fns';
+
+import ExerciseScreen from '@/app/exercise';
+import { exerciseByName } from '@/constants/exercises';
+import * as queries from '@/db/queries';
+import type { LiftEntry } from '@/db/schema';
+import { toDateKey } from '@/lib/calculations';
+
+/**
+ * The exercise detail screen, rendered.
+ *
+ * Two jobs, and they fail in opposite directions. It has to survive being opened on an
+ * exercise the library no longer describes -- retired movements stay in your history forever
+ * and are tappable from it -- and it has to actually show the ladder and the trend for the
+ * ones it does describe, since a route off the assistance that never renders is a route
+ * nobody takes.
+ */
+
+const mockDb = {};
+let mockParams: { name?: string } = {};
+
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockParams,
+  Stack: { Screen: () => null },
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(callback, []);
+  },
+}));
+
+jest.mock('@/db/queries', () => ({
+  listLiftEntriesForExercise: jest.fn(),
+  listAllLiftDates: jest.fn(),
+}));
+
+const mocked = queries as jest.Mocked<typeof queries>;
+
+const ago = (days: number) => toDateKey(subDays(new Date(), days));
+
+let nextId = 1;
+function entry(over: Partial<LiftEntry> & { date: string }): LiftEntry {
+  return {
+    id: nextId++,
+    dayType: 'Full Body',
+    exerciseName: mockParams.name ?? 'Barbell Deadlift',
+    weight: null,
+    loadLabel: null,
+    reps: null,
+    variation: 'A',
+    assisted: false,
+    rir: null,
+    ...over,
+  };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  nextId = 1;
+  mockParams = { name: 'Barbell Deadlift' };
+  mocked.listLiftEntriesForExercise.mockResolvedValue([]);
+  mocked.listAllLiftDates.mockResolvedValue([]);
+});
+
+async function renderExercise() {
+  const view = await render(<ExerciseScreen />);
+  await waitFor(() => expect(mocked.listLiftEntriesForExercise).toHaveBeenCalled());
+  return view;
+}
+
+describe('the exercise screen', () => {
+  it('says how to do it, and what tends to go wrong', async () => {
+    // Read standing over a bar between sets. The fault you were about to make is rarely the
+    // first sentence of a paragraph, which is why the cues are a list.
+    await renderExercise();
+
+    expect(await screen.findByText('HOW TO DO IT')).toBeTruthy();
+    expect(screen.getByText('WATCH FOR')).toBeTruthy();
+    for (const cue of exerciseByName('Barbell Deadlift')!.cues) {
+      expect(screen.getByText(cue)).toBeTruthy();
+    }
+  });
+
+  it('survives being opened on an exercise the programs dropped', async () => {
+    // Retired movements sit in your history and are tappable from it. This used to be a
+    // crash on a screen you could only reach by looking at your own past.
+    mockParams = { name: 'DB Overhead Press' };
+    mocked.listLiftEntriesForExercise.mockResolvedValue([entry({ date: ago(40), weight: 45, reps: '10,9,8' })]);
+    await renderExercise();
+
+    expect(await screen.findByText(/no instructions for it/)).toBeTruthy();
+    // And the sets are still there, which is the reason the screen opened at all.
+    expect(screen.getByText(/45 lb/)).toBeTruthy();
+  });
+
+  it('says nothing has been logged rather than showing an empty card', async () => {
+    await renderExercise();
+    expect(await screen.findByText(/Nothing logged yet/)).toBeTruthy();
+  });
+
+  it('estimates a max, and says what it read to get there', async () => {
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(21), weight: 185, reps: '5,5,5' }),
+      entry({ date: ago(14), weight: 195, reps: '5,5,5' }),
+      entry({ date: ago(7), weight: 205, reps: '5,5,5' }),
+    ]);
+    await renderExercise();
+
+    expect(await screen.findByText('ESTIMATED MAX')).toBeTruthy();
+    // Twice: once in the direction, once in what the estimate was read from.
+    expect(screen.getAllByText(/across 3 sessions/)).toHaveLength(2);
+    // A guide to the direction and not a number to attempt: the estimate is Epley on a set
+    // that was never a single, and going for it is how people get hurt.
+    expect(screen.getByText(/not a number to attempt/)).toBeTruthy();
+  });
+
+  it('says which reading the estimate came from', async () => {
+    // An unrated set is read as though it went to failure; a rated one is read as the reps
+    // you did plus the reps you had left. The two are not comparable in the same way, so the
+    // screen says which it used.
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(21), weight: 185, reps: '5,5,5', rir: 2 }),
+      entry({ date: ago(14), weight: 185, reps: '5,5,5', rir: 2 }),
+      entry({ date: ago(7), weight: 185, reps: '5,5,5', rir: 2 }),
+    ]);
+    await renderExercise();
+
+    expect(await screen.findByText(/the reps you had left/)).toBeTruthy();
+  });
+
+  it('does not estimate a max off a bodyweight movement', async () => {
+    // There is no load to put in the formula, and inventing one would produce a number that
+    // moves for reasons that have nothing to do with you.
+    mockParams = { name: 'Pull-ups' };
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(14), reps: '5,4,3' }),
+      entry({ date: ago(7), reps: '5,5,4' }),
+    ]);
+    await renderExercise();
+
+    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
+    expect(screen.queryByText('ESTIMATED MAX')).toBeNull();
+  });
+
+  it('names the next rung off the assistance', async () => {
+    // The complaint this answers: the assisted flag existed, the target existed, and nothing
+    // said how you stop needing the chair. A weekly encounter with a target and no stated way
+    // out of it is worse than either problem alone.
+    mockParams = { name: 'Pull-ups' };
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(14), reps: '8,7,6', assisted: true }),
+      entry({ date: ago(7), reps: '8,8,7', assisted: true }),
+    ]);
+    await renderExercise();
+
+    expect(await screen.findByText('GETTING OFF THE ASSISTANCE')).toBeTruthy();
+    expect(screen.getByText(/unassisted/i)).toBeTruthy();
+  });
+
+  it('has no ladder to offer on a barbell lift', async () => {
+    // Assistance is not a thing you do to a deadlift.
+    mocked.listLiftEntriesForExercise.mockResolvedValue([entry({ date: ago(7), weight: 225, reps: '5,5,5' })]);
+    await renderExercise();
+
+    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
+    expect(screen.queryByText('GETTING OFF THE ASSISTANCE')).toBeNull();
+  });
+
+  it('does not read a deload session as strength lost', async () => {
+    // Same weight, fewer sets, stopping short -- because the app said to. Read at face value
+    // that is about a 5% drop, which is the app warning about its own prescription.
+    const hardWeeks = [4, 3, 2, 1].flatMap((week) => [0, 2, 4].map((offset) => ago(week * 7 + offset)));
+    const deloadWeek = [0, 2, 4].map((offset) => ago(offset));
+    mocked.listAllLiftDates.mockResolvedValue([...hardWeeks, ...deloadWeek]);
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: hardWeeks[hardWeeks.length - 1], weight: 185, reps: '8,8,8' }),
+      entry({ date: hardWeeks[hardWeeks.length - 2], weight: 185, reps: '8,8,8' }),
+      entry({ date: hardWeeks[hardWeeks.length - 3], weight: 185, reps: '8,8,8' }),
+      // The lighter week, which must not be counted.
+      entry({ date: deloadWeek[0], weight: 185, reps: '6' }),
+    ]);
+    await renderExercise();
+
+    await waitFor(() => expect(screen.getByText('ESTIMATED MAX')).toBeTruthy());
+    // Three, not four: the deload session was left out rather than read as a drop.
+    expect(screen.getAllByText(/across 3 sessions/)).toHaveLength(2);
+    expect(screen.queryByText(/^Down /)).toBeNull();
+  });
+
+  it('shows every set you logged, most recent first', async () => {
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(7), weight: 205, reps: '5,5,5' }),
+      entry({ date: ago(14), weight: 195, reps: '5,5,5' }),
+    ]);
+    await renderExercise();
+
+    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
+    expect(screen.getByText(/205 lb/)).toBeTruthy();
+    expect(screen.getByText(/195 lb/)).toBeTruthy();
+  });
+});
