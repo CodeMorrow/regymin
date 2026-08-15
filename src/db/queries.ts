@@ -9,6 +9,7 @@ import {
 } from '@/constants/exercises';
 import type { DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
 import type { BackupPayload } from '@/lib/cloud-backup';
+import type { StrengthSet } from '@/lib/strength';
 import {
   DEFAULT_DEFICIT_CALORIES,
   DEFAULT_TRAINING_DAYS,
@@ -360,6 +361,34 @@ export async function listLiftEntriesForDate(
     [date, dayType]
   );
   return rows.map(rowToLiftEntry);
+}
+
+/**
+ * Every logged set, down to the columns an estimated max is drawn from.
+ *
+ * Unbounded like listAllLiftEntries, and for a reason a window cannot serve: a trend is the
+ * last five sessions *per exercise*, which for a lift you train once a fortnight reaches
+ * back months. What it does avoid is dragging the whole row -- id, day type, variation --
+ * through the dashboard on every focus.
+ */
+export async function listLiftSets(db: SQLiteDatabase): Promise<StrengthSet[]> {
+  const rows = await db.getAllAsync<{
+    date: string;
+    exercise_name: string;
+    weight: number | null;
+    load_label: string | null;
+    reps: string | null;
+    assisted: number;
+  }>('SELECT date, exercise_name, weight, load_label, reps, assisted FROM lift_entries ORDER BY date ASC');
+  return rows.map((row) => ({
+    date: row.date,
+    exerciseName: row.exercise_name,
+    weight: row.weight,
+    loadLabel: row.load_label,
+    reps: row.reps,
+    // SQLite has no boolean type; stored as 0/1.
+    assisted: row.assisted === 1,
+  }));
 }
 
 /** Every lift ever logged. Only the CSV export wants this -- the screens all read a single

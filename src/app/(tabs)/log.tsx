@@ -380,14 +380,21 @@ export default function LogScreen() {
             FINISHER
           </ThemedText>
           {finisher ? (
-            <Pressable
-              onPress={() => router.push({ pathname: '/finisher', params: { name: finisher } })}
-              accessibilityRole="link"
-              accessibilityLabel={`${finisher}, see the circuit`}>
-              <ThemedText type="defaultBold" themeColor="accent">
-                {finisher}
+            <>
+              <Pressable
+                onPress={() => router.push({ pathname: '/finisher', params: { name: finisher } })}
+                accessibilityRole="link"
+                accessibilityLabel={`${finisher}, see the circuit`}>
+                <ThemedText type="defaultBold" themeColor="accent">
+                  {finisher}
+                </ThemedText>
+              </Pressable>
+              {/* "Spun", not "done". Nothing asks whether you did it, so presenting it as a
+                  completed circuit would be the app claiming something it never checked. */}
+              <ThemedText type="small" themeColor="textMuted">
+                Spun for this day. Tap to see the circuit.
               </ThemedText>
-            </Pressable>
+            </>
           ) : wheel ? (
             <>
               <FinisherWheel wedges={wheel} onLand={handleLanded} disabled={isSaving} />

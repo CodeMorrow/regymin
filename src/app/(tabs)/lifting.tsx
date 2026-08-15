@@ -5,6 +5,7 @@ import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { PlanCard } from '@/components/plan-card';
 import { DateStepper } from '@/components/date-stepper';
 import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
@@ -380,21 +381,7 @@ export default function LiftingScreen() {
       }>
       {/* Above the exercises, because the numbers below it have already been adjusted and
           a note underneath them would explain the change after you had read it. */}
-      {plan ? (
-        <Card style={styles.deloadCard}>
-          <ThemedText type="defaultBold" themeColor="accent">
-            {plan.headline}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {plan.rationale}
-          </ThemedText>
-          {plan.changes.map((change) => (
-            <ThemedText key={change} type="small" themeColor="textSecondary">
-              · {change}
-            </ThemedText>
-          ))}
-        </Card>
-      ) : null}
+      {plan ? <PlanCard headline={plan.headline} rationale={plan.rationale} changes={plan.changes} /> : null}
 
       {session.map((ex) => {
         const details = exerciseByName(ex.name);
@@ -428,7 +415,10 @@ export default function LiftingScreen() {
           <ThemedView style={styles.swapRow}>
             {'swappedFrom' in ex && ex.swappedFrom ? (
               <ThemedText type="small" themeColor="textMuted">
-                Swapped in for {String(ex.swappedFrom)}
+                {/* Says out loud that this is not a change to the programme. Swaps vanish
+                    on the next load, and the only way to find that out was to come back
+                    tomorrow. */}
+                Just for today, in for {String(ex.swappedFrom)}
               </ThemedText>
             ) : (
               <ThemedView style={styles.spacer} />
@@ -622,7 +612,6 @@ const styles = StyleSheet.create({
   swapList: { gap: Spacing.one, backgroundColor: 'transparent' },
   swapOption: { paddingVertical: Spacing.one },
   finishCard: { gap: Spacing.two },
-  deloadCard: { gap: Spacing.one },
   exerciseCard: {
     gap: Spacing.two,
   },

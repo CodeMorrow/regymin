@@ -6,6 +6,7 @@ import { StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { PlanCard } from '@/components/plan-card';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -13,17 +14,17 @@ import { hasWeightChartData, WeightChart } from '@/components/weight-chart';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
-import { strengthSignal, strengthTrends } from '@/lib/strength';
-import { deloadDates, deloadPlan, deloadStatus } from '@/lib/deload';
+import { strengthSignal, strengthTrends, type StrengthSet } from '@/lib/strength';
+import { DELOAD_EVERY_WEEKS, deloadDates, deloadPlan, deloadStatus } from '@/lib/deload';
 import { consistencyExplainer, loggingConsistency } from '@/lib/consistency';
 import {
   getFirstEntryDate,
   getSettings,
-  listAllLiftEntries,
   listDailyEntriesInRange,
   listLiftDatesInRange,
+  listLiftSets,
 } from '@/db/queries';
-import type { DailyEntry, LiftEntry, Settings } from '@/db/schema';
+import type { DailyEntry, Settings } from '@/db/schema';
 import {
   bmi,
   buildWeeklyReview,
@@ -65,7 +66,7 @@ export default function DashboardScreen() {
   const [entries, setEntries] = useState<DailyEntry[]>([]);
   /** Every logged set, for the strength trends. Unbounded on purpose -- the trend window
    *  is applied per exercise, and five sessions of one lift can span months. */
-  const [lifts, setLifts] = useState<LiftEntry[]>([]);
+  const [lifts, setLifts] = useState<StrengthSet[]>([]);
   const [firstEntryDate, setFirstEntryDate] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [liftDates, setLiftDates] = useState<string[]>([]);
@@ -81,7 +82,7 @@ export default function DashboardScreen() {
           getFirstEntryDate(db),
           getSettings(db),
           listLiftDatesInRange(db, rangeStart, toDateKey(today)),
-          listAllLiftEntries(db),
+          listLiftSets(db),
         ]);
         if (cancelled) return;
         setEntries(windowEntries);
@@ -174,34 +175,19 @@ export default function DashboardScreen() {
         <StatTile label="BMI" value={currentBmi != null ? currentBmi.toFixed(1) : EMPTY} />
       </ThemedView>
 
-      {strength ? (
-        <Card style={styles.goalCard}>
-          <ThemedText type="defaultBold" themeColor="danger">
-            {strength.headline}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {strength.rationale}
-          </ThemedText>
-        </Card>
-      ) : null}
+      {strength ? <PlanCard headline={strength.headline} rationale={strength.rationale} tone="warning" /> : null}
 
       {/* A week-level instruction, so it sits with the weekly numbers rather than on the
           Lifting screen alone -- where it would only be read once you were already there
           with the session in front of you. */}
       {deload ? (
-        <Card style={styles.goalCard}>
-          <ThemedText type="defaultBold" themeColor="accent">
-            {deload.headline}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {deload.rationale}
-          </ThemedText>
-          {deload.changes.map((change) => (
-            <ThemedText key={change} type="small" themeColor="textSecondary">
-              · {change}
-            </ThemedText>
-          ))}
-        </Card>
+        <PlanCard headline={deload.headline} rationale={deload.rationale} changes={deload.changes} />
+      ) : deloadNow.weeksUntilDeload === 1 ? (
+        // One week's notice, because a deload changes whether you go for a PR on Friday --
+        // and the model has known it was coming since Monday.
+        <ThemedText type="small" themeColor="textMuted">
+          Next week is a deload — week {deloadNow.weekInCycle} of {DELOAD_EVERY_WEEKS}.
+        </ThemedText>
       ) : null}
 
       {reachedGoal && phase === 'cut' ? (

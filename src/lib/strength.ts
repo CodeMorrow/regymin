@@ -1,4 +1,3 @@
-import type { LiftEntry } from '@/db/schema';
 import type { TrainingPhase } from '@/lib/calculations';
 
 /**
@@ -15,6 +14,22 @@ import type { TrainingPhase } from '@/lib/calculations';
  * After the cut it stops being an early warning and becomes the entire scoreboard, because
  * the whole point of maintenance is that the scale does not move.
  */
+
+/**
+ * The part of a logged set an estimate can be drawn from.
+ *
+ * Structural rather than `LiftEntry`, like `LoggedWork` in session.ts: the dashboard reads
+ * every set ever logged to build these trends, and it has no business fetching the notes
+ * column, the day type or the row id to do it. A full `LiftEntry` satisfies this.
+ */
+export interface StrengthSet {
+  date: string;
+  exerciseName: string;
+  weight: number | null;
+  loadLabel: string | null;
+  reps: string | null;
+  assisted: boolean;
+}
 
 /** Epley's formula is fitted to low-rep work and drifts badly above about a dozen reps. A
  *  set of twenty says a great deal about endurance and almost nothing about a single. */
@@ -73,7 +88,7 @@ export function estimate1RM(weight: number, reps: number): number | null {
  * an assisted set's number depends entirely on how much help was used -- including it would
  * drag the trend around according to the height of the chair.
  */
-export function bestSetE1RM(entry: LiftEntry): number | null {
+export function bestSetE1RM(entry: StrengthSet): number | null {
   if (entry.assisted) return null;
   if (entry.weight == null) return null;
   const reps = parseRepList(entry.reps);
@@ -106,12 +121,12 @@ export interface LiftTrend {
  * with everything going well would bury the one line worth reading.
  */
 export function strengthTrends(
-  lifts: readonly LiftEntry[],
+  lifts: readonly StrengthSet[],
   options: { window?: number; excludeDates?: ReadonlySet<string> } = {}
 ): LiftTrend[] {
   const window = options.window ?? DEFAULT_TREND_WINDOW;
   const excluded = options.excludeDates;
-  const byExercise = new Map<string, LiftEntry[]>();
+  const byExercise = new Map<string, StrengthSet[]>();
   for (const lift of lifts) {
     // Deload sessions are lighter because the app said so. Reading one at face value puts
     // a 5% drop in the trend and fires the warning that a deficit has gone too far -- the
