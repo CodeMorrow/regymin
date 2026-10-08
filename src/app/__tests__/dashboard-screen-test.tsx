@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { subDays } from 'date-fns';
+import { addDays, startOfWeek, subDays } from 'date-fns';
 
 import DashboardScreen from '@/app/(tabs)/index';
 import * as queries from '@/db/queries';
@@ -45,6 +45,14 @@ jest.mock('@/db/queries', () => ({
 const mocked = queries as jest.Mocked<typeof queries>;
 
 const ago = (days: number) => toDateKey(subDays(new Date(), days));
+
+/**
+ * A lifting day in the week `weeksBack` behind this one (Monday-start, as `deloadStatus`
+ * reads it). Offsets from today would land in different calendar weeks depending on the
+ * weekday the suite happens to run on.
+ */
+const weekDay = (weeksBack: number, dayOfWeek: number) =>
+  toDateKey(addDays(startOfWeek(subDays(new Date(), weeksBack * 7), { weekStartsOn: 1 }), dayOfWeek));
 
 const SETTINGS = {
   id: 1 as const,
@@ -94,7 +102,7 @@ function weighedDays(days: number, weight: number): DailyEntry[] {
 function hardWeeksBehind(weeks: number): string[] {
   const dates: string[] = [];
   for (let week = 1; week <= weeks; week++) {
-    for (const offset of [0, 2, 4]) dates.push(ago(week * 7 + offset));
+    for (const day of [0, 2, 4]) dates.push(weekDay(week, day));
   }
   return dates;
 }
@@ -238,7 +246,7 @@ describe('the dashboard', () => {
     // and read at face value it is about a 5% drop -- past the threshold that warns the
     // deficit has gone too far. The app would be warning about its own prescription.
     const hard = hardWeeksBehind(4).map((date) => liftSet({ date, weight: 185, reps: '8,8,8' }));
-    const deloadWeek = [0, 2, 4].map((offset) => liftSet({ date: ago(offset), weight: 185, reps: '6' }));
+    const deloadWeek = [0, 2, 4].map((day) => liftSet({ date: weekDay(0, day), weight: 185, reps: '6' }));
     mocked.listLiftSets.mockResolvedValue([...hard, ...deloadWeek]);
     await renderDashboard();
 
