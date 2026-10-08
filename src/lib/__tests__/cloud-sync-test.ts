@@ -1,0 +1,366 @@
+import type { LiftEntry, Settings } from '@/db/schema';
+import { parseBackup, summarizeBackup } from '@/lib/cloud-backup';
+import type { CloudSession } from '@/lib/firebase-rest';
+
+import { makeEntry } from './fixtures';
+
+/**
+ * Backup and restore, wired together.
+ *
+ * The encoding has its own tests. What is checked here is the orchestration around it: that
+ * nothing is uploaded without a configured project and a session, that a restore can be
+ * previewed without touching the database, that a backup is only recorded as taken once it
+ * was actually written, and that a malformed or oversized document fails loudly instead of
+ * half-succeeding. The database, the network and the keychain are replaced; the backup
+ * format is real.
+ */
+
+const SESSION: CloudSession = { uid: 'uid-1', idToken: 't', refreshToken: 'r', expiresAt: Date.now() + 3_600_000 };
+const DB = { fake: 'db' } as never;
+
+const SETTINGS: Settings = {
+  id: 1,
+  startWeight: 230,
+  goalWeight: 195,
+  heightInches: 74,
+  age: 37,
+  deficitTarget: 500,
+  trainingDays: [1, 3, 5],
+  runDays: [],
+  equipment: [],
+  variations: {},
+  dailyReminderMin: null,
+  weeklyReminderMin: null,
+  trainingTime: null,
+  trainingPlace: null,
+  healthSyncEnabled: true,
+};
+
+function lift(over: Partial<LiftEntry> = {}): LiftEntry {
+  return {
+    id: 7,
+    date: '2026-08-10',
+    dayType: 'Full Body',
+    exerciseName: 'Barbell Deadlift',
+    weight: 225,
+    loadLabel: null,
+    reps: '8,8,7',
+    variation: null,
+    assisted: false,
+    rir: null,
+    ...over,
+  };
+}
+
+interface Options {
+  extra?: unknown;
+  version?: string | undefined;
+}
+
+function load(options: Options = {}) {
+  jest.resetModules();
+  // `in`, not a default: an explicit undefined is the case being tested, and a default
+  // would quietly replace it with the happy path.
+  const extra = 'extra' in options ? options.extra : { firebase: { apiKey: 'key', projectId: 'project' } };
+  const version = 'version' in options ? options.version : '1.2.0';
+
+  const queries = {
+    getSettings: jest.fn(async () => SETTINGS),
+    listDailyEntries: jest.fn(async () => [makeEntry('2026-08-09', { weight: 230 }), makeEntry('2026-08-10')]),
+    listAllLiftEntries: jest.fn(async () => [lift()]),
+    replaceAllData: jest.fn(async () => {}),
+    serializeWrite: jest.fn(async (work: () => Promise<unknown>) => work()),
+  };
+  const auth = {
+    currentSession: jest.fn(async () => SESSION as CloudSession | null),
+    signIn: jest.fn(async () => SESSION),
+    recordBackupAt: jest.fn(async () => {}),
+  };
+  const rest = {
+    writeBackupDocument: jest.fn(async () => {}),
+    fetchBackupDocument: jest.fn(async () => null as { json: string } | null),
+  };
+
+  jest.doMock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version, extra } } }));
+  jest.doMock('@/db/queries', () => queries);
+  jest.doMock('@/lib/cloud-auth', () => auth);
+  jest.doMock('@/lib/firebase-rest', () => ({ ...jest.requireActual('@/lib/firebase-rest'), ...rest }));
+
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const sync = require('@/lib/cloud-sync') as typeof import('@/lib/cloud-sync');
+  const { CloudError } = require('@/lib/firebase-rest') as typeof import('@/lib/firebase-rest');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return { sync, CloudError, queries, auth, rest };
+}
+
+/** The document a backup wrote, decoded back into a payload. */
+function writtenPayload(rest: ReturnType<typeof load>['rest']) {
+  const [, , document] = rest.writeBackupDocument.mock.calls[0] as unknown as [unknown, unknown, { json: string }];
+  return JSON.parse(document.json);
+}
+
+describe('cloudConfig', () => {
+  it('is the project from app config', () => {
+    expect(load().sync.cloudConfig()).toEqual({ apiKey: 'key', projectId: 'project' });
+  });
+
+  it('carries only the two fields the REST client uses', () => {
+    const { sync } = load({ extra: { firebase: { apiKey: 'k', projectId: 'p', authDomain: 'x', other: 1 } } });
+    expect(sync.cloudConfig()).toEqual({ apiKey: 'k', projectId: 'p' });
+  });
+
+  it.each([
+    ['no extra at all', undefined],
+    ['no firebase block', {}],
+    ['no apiKey', { firebase: { projectId: 'p' } }],
+    ['no projectId', { firebase: { apiKey: 'k' } }],
+    ['an empty apiKey', { firebase: { apiKey: '', projectId: 'p' } }],
+  ])('is null with %s, which is a supported build', (_name, extra) => {
+    const { sync } = load({ extra });
+    expect(sync.cloudConfig()).toBeNull();
+    expect(sync.isCloudConfigured()).toBe(false);
+  });
+
+  it('reports a configured build as configured', () => {
+    expect(load().sync.isCloudConfigured()).toBe(true);
+  });
+});
+
+describe('signInToCloud', () => {
+  it('returns the uid of the new session', async () => {
+    const { sync, auth } = load();
+    expect(await sync.signInToCloud()).toBe('uid-1');
+    expect(auth.signIn).toHaveBeenCalledWith({ apiKey: 'key', projectId: 'project' });
+  });
+
+  it('explains itself on a build with no project, without trying to sign in', async () => {
+    const { sync, auth } = load({ extra: {} });
+    await expect(sync.signInToCloud()).rejects.toThrow(/no Firebase project/);
+    expect(auth.signIn).not.toHaveBeenCalled();
+  });
+});
+
+describe('backupNow', () => {
+  it('refuses on a build with no project, reading and writing nothing', async () => {
+    const { sync, queries, rest } = load({ extra: {} });
+
+    await expect(sync.backupNow(DB)).rejects.toThrow(/no Firebase project/);
+    expect(queries.listDailyEntries).not.toHaveBeenCalled();
+    expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+  });
+
+  it('uses the session it already has rather than prompting again', async () => {
+    const { sync, auth } = load();
+    await sync.backupNow(DB);
+    expect(auth.signIn).not.toHaveBeenCalled();
+  });
+
+  it('signs in when there is no session, and uploads with the new one', async () => {
+    const { sync, auth, rest } = load();
+    auth.currentSession.mockResolvedValue(null);
+
+    await sync.backupNow(DB);
+
+    expect(auth.signIn).toHaveBeenCalledTimes(1);
+    expect(rest.writeBackupDocument).toHaveBeenCalledWith(expect.anything(), SESSION, expect.anything());
+  });
+
+  it('uploads nothing when sign-in is abandoned', async () => {
+    const { sync, auth, rest } = load();
+    auth.currentSession.mockResolvedValue(null);
+    auth.signIn.mockRejectedValue(new Error('cancelled'));
+
+    await expect(sync.backupNow(DB)).rejects.toThrow('cancelled');
+    expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+  });
+
+  it('backs up every day, every lift and the settings, without database ids', async () => {
+    const { sync, rest } = load();
+    await sync.backupNow(DB);
+
+    const payload = writtenPayload(rest);
+    expect(payload.dailyEntries.map((e: { date: string }) => e.date)).toEqual(['2026-08-09', '2026-08-10']);
+    expect(payload.liftEntries).toHaveLength(1);
+    expect(payload.liftEntries[0]).not.toHaveProperty('id');
+    expect(payload.settings).not.toHaveProperty('id');
+    expect(payload.settings.goalWeight).toBe(195);
+  });
+
+  it('stamps the backup with the app version and one shared timestamp', async () => {
+    const { sync, rest, auth } = load({ version: '1.2.0' });
+    await sync.backupNow(DB);
+
+    const [, , document] = rest.writeBackupDocument.mock.calls[0] as unknown as [
+      unknown,
+      unknown,
+      { json: string; createdAt: string; appVersion: string; schemaVersion: number },
+    ];
+    const payload = JSON.parse(document.json);
+    expect(document.appVersion).toBe('1.2.0');
+    expect(payload.appVersion).toBe('1.2.0');
+    expect(payload.createdAt).toBe(document.createdAt);
+    expect(document.schemaVersion).toBe(payload.schemaVersion);
+    expect(auth.recordBackupAt).toHaveBeenCalledWith(document.createdAt);
+  });
+
+  it('falls back to 0.0.0 when the build has no version', async () => {
+    const { sync, rest } = load({ version: undefined });
+    await sync.backupNow(DB);
+    expect(writtenPayload(rest).appVersion).toBe('0.0.0');
+  });
+
+  it('writes a document that parses back into the same data', async () => {
+    const { sync, rest } = load();
+    await sync.backupNow(DB);
+
+    const parsed = parseBackup(writtenPayload(rest));
+    expect(parsed.ok).toBe(true);
+  });
+
+  it('returns a summary of what was backed up', async () => {
+    const { sync } = load();
+    const summary = await sync.backupNow(DB);
+
+    expect(summary).toMatchObject({ days: 2, lifts: 1, firstDate: '2026-08-09', lastDate: '2026-08-10' });
+  });
+
+  it('does not record a backup as taken when the upload failed', async () => {
+    // "Last backed up" is a claim about your data being safe. It must not be made on a failure.
+    const { sync, rest, auth } = load();
+    rest.writeBackupDocument.mockRejectedValue(new Error('offline'));
+
+    await expect(sync.backupNow(DB)).rejects.toThrow('offline');
+    expect(auth.recordBackupAt).not.toHaveBeenCalled();
+  });
+
+  it('refuses a backup that has outgrown one document, and uploads nothing', async () => {
+    const { sync, queries, rest, auth } = load();
+    queries.listAllLiftEntries.mockResolvedValue([lift({ exerciseName: 'x'.repeat(1_000_000) })]);
+
+    await expect(sync.backupNow(DB)).rejects.toThrow(/outgrown a single cloud backup/);
+    expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+    expect(auth.recordBackupAt).not.toHaveBeenCalled();
+  });
+
+  it('still backs up a database that is entirely empty', async () => {
+    const { sync, queries } = load();
+    queries.listDailyEntries.mockResolvedValue([]);
+    queries.listAllLiftEntries.mockResolvedValue([]);
+
+    expect(await sync.backupNow(DB)).toMatchObject({ days: 0, lifts: 0, firstDate: null, lastDate: null });
+  });
+});
+
+describe('loadRemoteBackup', () => {
+  async function storedBackup() {
+    const { sync, rest } = load();
+    await sync.backupNow(DB);
+    const [, , document] = rest.writeBackupDocument.mock.calls[0] as unknown as [unknown, unknown, { json: string }];
+    return document.json;
+  }
+
+  it('refuses on a build with no project', async () => {
+    const { sync, rest } = load({ extra: {} });
+    await expect(sync.loadRemoteBackup()).rejects.toThrow(/no Firebase project/);
+    expect(rest.fetchBackupDocument).not.toHaveBeenCalled();
+  });
+
+  it('is null when nothing has been backed up yet', async () => {
+    const { sync, rest } = load();
+    rest.fetchBackupDocument.mockResolvedValue(null);
+    expect(await sync.loadRemoteBackup()).toBeNull();
+  });
+
+  it('signs in when it has to, to fetch', async () => {
+    const { sync, auth } = load();
+    auth.currentSession.mockResolvedValue(null);
+    await sync.loadRemoteBackup();
+    expect(auth.signIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns what the confirmation will show, and the payload to restore', async () => {
+    const json = await storedBackup();
+    const { sync, rest } = load();
+    rest.fetchBackupDocument.mockResolvedValue({ json });
+
+    const remote = await sync.loadRemoteBackup();
+
+    expect(remote).not.toBeNull();
+    expect(remote!.summary).toEqual(summarizeBackup(remote!.payload));
+    expect(remote!.summary).toMatchObject({ days: 2, lifts: 1 });
+  });
+
+  it('never writes to the database, so previewing a restore cannot change anything', async () => {
+    const json = await storedBackup();
+    const { sync, rest, queries } = load();
+    rest.fetchBackupDocument.mockResolvedValue({ json });
+
+    await sync.loadRemoteBackup();
+
+    expect(queries.replaceAllData).not.toHaveBeenCalled();
+    expect(queries.serializeWrite).not.toHaveBeenCalled();
+  });
+
+  it('says nothing was changed when the stored text is not JSON', async () => {
+    const { sync, rest } = load();
+    rest.fetchBackupDocument.mockResolvedValue({ json: '{not json' });
+
+    await expect(sync.loadRemoteBackup()).rejects.toMatchObject({
+      name: 'CloudError',
+      message: expect.stringContaining('Nothing on this device was changed'),
+    });
+  });
+
+  it('rejects a document that is not a Regymin backup, with the reason', async () => {
+    const { sync, rest } = load();
+    rest.fetchBackupDocument.mockResolvedValue({ json: JSON.stringify({ hello: 'world' }) });
+
+    await expect(sync.loadRemoteBackup()).rejects.toMatchObject({
+      name: 'CloudError',
+      message: 'This backup uses a format Regymin does not recognize.',
+    });
+  });
+
+  it('rejects a backup that would lose data rather than restoring part of it', async () => {
+    const json = JSON.parse(await storedBackup());
+    json.dailyEntries[0].date = null;
+    const { sync, rest } = load();
+    rest.fetchBackupDocument.mockResolvedValue({ json: JSON.stringify(json) });
+
+    await expect(sync.loadRemoteBackup()).rejects.toMatchObject({ name: 'CloudError' });
+  });
+});
+
+describe('restoreBackup', () => {
+  it('replaces the device data with the payload it was handed', async () => {
+    const { sync, queries } = load();
+    const payload = { marker: 'payload' } as never;
+
+    await sync.restoreBackup(DB, payload);
+
+    expect(queries.replaceAllData).toHaveBeenCalledWith(DB, payload);
+  });
+
+  it('goes through the write queue, so it cannot interleave with a save', async () => {
+    const { sync, queries } = load();
+    const order: string[] = [];
+    queries.serializeWrite.mockImplementation(async (work: () => Promise<unknown>) => {
+      order.push('queued');
+      return work();
+    });
+    queries.replaceAllData.mockImplementation(async () => {
+      order.push('replaced');
+    });
+
+    await sync.restoreBackup(DB, {} as never);
+
+    expect(order).toEqual(['queued', 'replaced']);
+  });
+
+  it('passes a failure back to the caller', async () => {
+    const { sync, queries } = load();
+    queries.replaceAllData.mockRejectedValue(new Error('disk full'));
+
+    await expect(sync.restoreBackup(DB, {} as never)).rejects.toThrow('disk full');
+  });
+});
