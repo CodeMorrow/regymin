@@ -228,9 +228,15 @@ npm test          # once
 npm run test:watch
 ```
 
-Covers the domain rules in `src/lib/calculations.ts` and the SQLite migrations. Migration tests run the real `migrateDbIfNeeded` against an in-memory `node:sqlite` database (built into Node 22+, so no extra dependency), including upgrades from every prior schema version.
+CI (`.github/workflows/ci.yml`) runs `npx tsc --noEmit`, `npx expo lint` and `npx jest` on every push and pull request; run the same three before pushing.
+
+Covers the domain rules in `src/lib/`, the SQLite migrations, the rendered screens in `src/app/__tests__/`, and the native boundaries (`health-source`, `cloud-auth`, `cloud-sync`, `export-file`, `reminder-source`) against fakes. Fixtures that depend on the date are anchored to calendar weeks, not offsets from today, so the suite does not depend on the weekday it runs on. The migration tests are the part below. Migration tests run the real `migrateDbIfNeeded` against an in-memory `node:sqlite` database (built into Node 22+, so no extra dependency), including upgrades from every prior schema version.
 
 The `seedV1Schema`/`seedV2Schema` helpers in `src/db/__tests__/test-db.ts` are historical records of shipped schemas. Do not "tidy" them toward the current schema — that leaves the upgrade path untested while still passing.
+
+## Dependencies
+
+Expo SDK 57 pins `react`, `react-dom`, `react-native`, `react-native-reanimated`, `react-native-worklets` and `react-native-svg` to exact versions, so Dependabot ignores them (`.github/dependabot.yml`). Move them with `npx expo install --fix`, then confirm with `npx expo-doctor`. Majors move together at the next SDK upgrade. `npm audit` findings are build tooling (the Expo CLI and Metro), not code that ships in the app, and their only offered fixes are breaking downgrades.
 
 ## Installing on a device
 
