@@ -1,7 +1,7 @@
 {
   "name": "regymin",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "dependencies": {
     "@kingstinct/react-native-healthkit": "^14.0.2",
     "date-fns": "^4.4.0",
