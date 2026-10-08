@@ -1,0 +1,76 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "automated"
+    ignore:
+      # Majors move with the Expo SDK; upgrade them together by hand. Expo pins the exact
+      # versions of the React and React Native packages, so minors would break expo-doctor too.
+      - dependency-name: "expo*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "react-native*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Native HealthKit code; upgrade on purpose, with a device check.
+      - dependency-name: "@kingstinct/react-native-healthkit"
+        update-types: ["version-update:semver-major"]
+      # jest-expo targets Jest 29 and eslint-config-expo targets ESLint 9.
+      - dependency-name: "jest*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/jest"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint-config-expo"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+    groups:
+      expo-react-native:
+        patterns:
+          - "expo*"
+          - "react"
+          - "react-dom"
+          - "react-native*"
+          - "@react-native-*"
+          - "@kingstinct/*"
+      dev-tooling:
+        patterns:
+          - "jest*"
+          - "@types/*"
+          - "eslint*"
+          - "typescript"
+      misc-runtime:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "expo*"
+          - "react"
+          - "react-dom"
+          - "react-native*"
+          - "@react-native-*"
+          - "@kingstinct/*"
+          - "jest*"
+          - "@types/*"
+          - "eslint*"
+          - "typescript"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    labels:
+      - "dependencies"
+      - "automated"
