@@ -1,0 +1,373 @@
+import { buildAuthRequest } from '@/lib/health';
+
+/**
+ * The HealthKit boundary.
+ *
+ * `health.ts` has the arithmetic and its own tests. What this covers is the part those tests
+ * cannot: that the native module is never touched where it does not exist (Expo Go, Android,
+ * web -- where touching it is a render error, not a caught exception), and that what comes
+ * back from HealthKit is asked for and translated correctly before it reaches that arithmetic.
+ *
+ * `health-source` caches the module in a closure, so every test loads a fresh copy.
+ */
+
+type Sample = Record<string, unknown>;
+
+interface FakeHealthKit {
+  isHealthDataAvailable: jest.Mock;
+  requestAuthorization: jest.Mock;
+  queryQuantitySamples: jest.Mock;
+  queryCategorySamples: jest.Mock;
+}
+
+function fakeHealthKit(overrides: Partial<FakeHealthKit> = {}): FakeHealthKit {
+  return {
+    isHealthDataAvailable: jest.fn(() => true),
+    requestAuthorization: jest.fn(async () => true),
+    queryQuantitySamples: jest.fn(async () => []),
+    queryCategorySamples: jest.fn(async () => []),
+    ...overrides,
+  };
+}
+
+interface LoadOptions {
+  os?: string;
+  environment?: string;
+  /** What `require('@kingstinct/react-native-healthkit')` yields; a function to throw. */
+  healthKit?: FakeHealthKit | (() => never);
+}
+
+function load({ os = 'ios', environment = 'standalone', healthKit = fakeHealthKit() }: LoadOptions = {}) {
+  jest.resetModules();
+  const required = jest.fn();
+  const platform = { OS: os };
+
+  jest.doMock('expo-constants', () => ({
+    __esModule: true,
+    default: { executionEnvironment: environment },
+    ExecutionEnvironment: { StoreClient: 'storeClient', Standalone: 'standalone', Bare: 'bare' },
+  }));
+  jest.doMock('react-native', () => ({ Platform: platform }));
+  jest.doMock('@kingstinct/react-native-healthkit', () => {
+    required();
+    if (typeof healthKit === 'function') return healthKit();
+    return healthKit;
+  });
+
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const source = require('@/lib/health-source') as typeof import('@/lib/health-source');
+  return { source, required, healthKit, platform };
+}
+
+const quantity = (overrides: Sample = {}): Sample => ({
+  quantity: 1,
+  startDate: new Date('2026-03-10T08:00:00'),
+  endDate: new Date('2026-03-10T09:00:00'),
+  sourceRevision: { source: { bundleIdentifier: 'com.apple.health' }, productType: 'iPhone15,2' },
+  ...overrides,
+});
+
+const sleep = (value: number, start: string, end: string): Sample => ({
+  value,
+  startDate: new Date(start),
+  endDate: new Date(end),
+});
+
+/** Answers a quantity query by identifier, so one fake serves all five types. */
+function quantitiesBy(byIdentifier: Record<string, Sample[] | Error>) {
+  return jest.fn(async (identifier: string) => {
+    const result = byIdentifier[identifier] ?? [];
+    if (result instanceof Error) throw result;
+    return result;
+  });
+}
+
+const BODY_MASS = 'HKQuantityTypeIdentifierBodyMass';
+const STEPS = 'HKQuantityTypeIdentifierStepCount';
+const ENERGY = 'HKQuantityTypeIdentifierDietaryEnergyConsumed';
+const PROTEIN = 'HKQuantityTypeIdentifierDietaryProtein';
+const WATER = 'HKQuantityTypeIdentifierDietaryWater';
+
+const NOTHING = { weightLb: null, steps: null, sleepHours: null, calories: null, proteinG: null, waterOz: null };
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+describe('isHealthAvailable', () => {
+  it('is true on an iOS build where Health reports available', () => {
+    expect(load().source.isHealthAvailable()).toBe(true);
+  });
+
+  it('is false on Android, without loading the module at all', () => {
+    const { source, required } = load({ os: 'android' });
+
+    expect(source.isHealthAvailable()).toBe(false);
+    expect(required).not.toHaveBeenCalled();
+  });
+
+  it('is false on web, without loading the module at all', () => {
+    const { source, required } = load({ os: 'web' });
+
+    expect(source.isHealthAvailable()).toBe(false);
+    expect(required).not.toHaveBeenCalled();
+  });
+
+  it('is false in Expo Go, without loading the module at all', () => {
+    // The module resolves there and then throws from a getter, which no try/catch around the
+    // require can catch. The environment has to be ruled out before the require happens.
+    const { source, required } = load({ environment: 'storeClient' });
+
+    expect(source.isHealthAvailable()).toBe(false);
+    expect(required).not.toHaveBeenCalled();
+  });
+
+  it('is false when the build has no native module compiled in', () => {
+    const { source } = load({
+      healthKit: () => {
+        throw new Error('Cannot find native module');
+      },
+    });
+
+    expect(source.isHealthAvailable()).toBe(false);
+  });
+
+  it('is false when Health says this device cannot serve data', () => {
+    const { source } = load({ healthKit: fakeHealthKit({ isHealthDataAvailable: jest.fn(() => false) }) });
+
+    expect(source.isHealthAvailable()).toBe(false);
+  });
+
+  it('is false, not a crash, when asking Health throws', () => {
+    const { source } = load({
+      healthKit: fakeHealthKit({
+        isHealthDataAvailable: jest.fn(() => {
+          throw new Error('native');
+        }),
+      }),
+    });
+
+    expect(source.isHealthAvailable()).toBe(false);
+  });
+
+  it('decides once whether the module is there, and keeps that answer', () => {
+    // Re-deciding on every call would re-run the environment check on each render.
+    const { source, platform } = load({ os: 'android' });
+
+    expect(source.isHealthAvailable()).toBe(false);
+    platform.OS = 'ios';
+    expect(source.isHealthAvailable()).toBe(false);
+  });
+});
+
+describe('requestHealthAccess', () => {
+  it('asks for exactly the read access the app declares', async () => {
+    const { source, healthKit } = load();
+
+    expect(await source.requestHealthAccess()).toBe(true);
+    expect((healthKit as FakeHealthKit).requestAuthorization).toHaveBeenCalledWith(buildAuthRequest());
+  });
+
+  it('does nothing where Health is not there', async () => {
+    const { source, required } = load({ os: 'android' });
+
+    expect(await source.requestHealthAccess()).toBe(false);
+    expect(required).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed prompt as false rather than throwing', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { source } = load({
+      healthKit: fakeHealthKit({ requestAuthorization: jest.fn().mockRejectedValue(new Error('denied')) }),
+    });
+
+    expect(await source.requestHealthAccess()).toBe(false);
+  });
+});
+
+describe('readHealthDay', () => {
+  it('returns a day of nulls, not zeros, where Health is not there', async () => {
+    const { source, required } = load({ os: 'android' });
+
+    expect(await source.readHealthDay('2026-03-10')).toEqual(NOTHING);
+    expect(required).not.toHaveBeenCalled();
+  });
+
+  it('returns a day of nulls when the device reports Health unavailable', async () => {
+    const healthKit = fakeHealthKit({ isHealthDataAvailable: jest.fn(() => false) });
+    const { source } = load({ healthKit });
+
+    expect(await source.readHealthDay('2026-03-10')).toEqual(NOTHING);
+    expect(healthKit.queryQuantitySamples).not.toHaveBeenCalled();
+  });
+
+  it('returns nulls, not zeros, for a day with no samples', async () => {
+    expect(await load().source.readHealthDay('2026-03-10')).toEqual(NOTHING);
+  });
+
+  it('asks for each type in the unit the app stores it in', async () => {
+    const healthKit = fakeHealthKit();
+    await load({ healthKit }).source.readHealthDay('2026-03-10');
+
+    const units = Object.fromEntries(
+      healthKit.queryQuantitySamples.mock.calls.map(([identifier, options]) => [identifier, options.unit])
+    );
+    expect(units).toEqual({
+      [BODY_MASS]: 'lb',
+      [STEPS]: 'count',
+      [ENERGY]: 'kcal',
+      [PROTEIN]: 'g',
+      [WATER]: 'fl_oz_us',
+    });
+  });
+
+  it('reads quantities across the local calendar day, with no sample limit', async () => {
+    const healthKit = fakeHealthKit();
+    await load({ healthKit }).source.readHealthDay('2026-03-10');
+
+    for (const [, options] of healthKit.queryQuantitySamples.mock.calls) {
+      expect(options.filter.date.startDate).toEqual(new Date('2026-03-10T00:00:00'));
+      expect(options.filter.date.endDate).toEqual(new Date('2026-03-11T00:00:00'));
+      // A non-positive limit means "all samples"; a positive one would silently truncate.
+      expect(options.limit).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it('reads sleep across the night before, noon to noon', async () => {
+    const healthKit = fakeHealthKit();
+    await load({ healthKit }).source.readHealthDay('2026-03-10');
+
+    const [identifier, options] = healthKit.queryCategorySamples.mock.calls[0];
+    expect(identifier).toBe('HKCategoryTypeIdentifierSleepAnalysis');
+    expect(options.filter.date.startDate).toEqual(new Date('2026-03-09T12:00:00'));
+    expect(options.filter.date.endDate).toEqual(new Date('2026-03-10T12:00:00'));
+    expect(options.limit).toBeLessThanOrEqual(0);
+  });
+
+  it('takes the most recent weight, not a sum or an average', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [BODY_MASS]: [
+          quantity({ quantity: 201.4, endDate: new Date('2026-03-10T07:00:00') }),
+          quantity({ quantity: 200.2, endDate: new Date('2026-03-10T21:00:00') }),
+          quantity({ quantity: 202.0, endDate: new Date('2026-03-10T12:00:00') }),
+        ],
+      }),
+    });
+
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).weightLb).toBe(200.2);
+  });
+
+  it('adds up steps taken in separate hours', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [STEPS]: [
+          quantity({ quantity: 1200, startDate: new Date('2026-03-10T08:00:00'), endDate: new Date('2026-03-10T09:00:00') }),
+          quantity({ quantity: 800, startDate: new Date('2026-03-10T09:00:00'), endDate: new Date('2026-03-10T10:00:00') }),
+        ],
+      }),
+    });
+
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBe(2000);
+  });
+
+  it('counts a walk once when a Watch and a phone both recorded it', async () => {
+    // The bug this guards: 15,405 steps reported for a day Health showed as 8,206. It only
+    // works if the window, the source and the Watch flag all survive the translation.
+    const window = {
+      startDate: new Date('2026-03-10T08:00:00'),
+      endDate: new Date('2026-03-10T09:00:00'),
+    };
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [STEPS]: [
+          quantity({
+            ...window,
+            quantity: 900,
+            sourceRevision: { source: { bundleIdentifier: 'com.apple.health.phone' }, productType: 'iPhone15,2' },
+          }),
+          quantity({
+            ...window,
+            quantity: 1000,
+            sourceRevision: { source: { bundleIdentifier: 'com.apple.health.watch' }, productType: 'Watch6,1' },
+          }),
+        ],
+      }),
+    });
+
+    // The Watch wins the contested hour, because it is the one on the wrist.
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBe(1000);
+  });
+
+  it('still counts a sample that arrives with no source information', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({ [STEPS]: [quantity({ quantity: 640, sourceRevision: undefined })] }),
+    });
+
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBe(640);
+  });
+
+  it('sums calories, protein and water, each into its own field', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [ENERGY]: [
+          quantity({ quantity: 500, startDate: new Date('2026-03-10T08:00:00'), endDate: new Date('2026-03-10T08:30:00') }),
+          quantity({ quantity: 700, startDate: new Date('2026-03-10T12:00:00'), endDate: new Date('2026-03-10T12:30:00') }),
+        ],
+        [PROTEIN]: [quantity({ quantity: 42 })],
+        [WATER]: [quantity({ quantity: 64 })],
+      }),
+    });
+
+    const day = await load({ healthKit }).source.readHealthDay('2026-03-10');
+
+    expect(day).toMatchObject({ calories: 1200, proteinG: 42, waterOz: 64 });
+  });
+
+  it('counts the asleep stages and nothing else', async () => {
+    // Stages arrive as integers. Compared against names they all read as "not asleep", and
+    // sleep was null for every night. 0 is in bed and 2 is awake; neither is sleep.
+    const healthKit = fakeHealthKit({
+      queryCategorySamples: jest.fn(async () => [
+        sleep(0, '2026-03-09T22:00:00', '2026-03-10T07:00:00'),
+        sleep(3, '2026-03-09T23:00:00', '2026-03-10T03:00:00'),
+        sleep(2, '2026-03-10T03:00:00', '2026-03-10T04:00:00'),
+        sleep(5, '2026-03-10T04:00:00', '2026-03-10T06:00:00'),
+        sleep(4, '2026-03-10T06:00:00', '2026-03-10T07:00:00'),
+      ]),
+    });
+
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).sleepHours).toBe(7);
+  });
+
+  it('counts unspecified sleep as sleep', async () => {
+    const healthKit = fakeHealthKit({
+      queryCategorySamples: jest.fn(async () => [sleep(1, '2026-03-09T23:00:00', '2026-03-10T06:00:00')]),
+    });
+
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).sleepHours).toBe(7);
+  });
+
+  it('reports a night spent only in bed as no sleep, not as zero', async () => {
+    const healthKit = fakeHealthKit({
+      queryCategorySamples: jest.fn(async () => [sleep(0, '2026-03-09T22:00:00', '2026-03-10T07:00:00')]),
+    });
+
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).sleepHours).toBeNull();
+  });
+
+  it('loses only the type that failed, never the rest of the day', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [BODY_MASS]: new Error('not authorized'),
+        [STEPS]: [quantity({ quantity: 4000 })],
+        [WATER]: new Error('not authorized'),
+      }),
+      queryCategorySamples: jest.fn().mockRejectedValue(new Error('not authorized')),
+    });
+
+    const day = await load({ healthKit }).source.readHealthDay('2026-03-10');
+
+    expect(day).toEqual({ ...NOTHING, steps: 4000 });
+  });
+});
