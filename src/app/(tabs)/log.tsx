@@ -24,6 +24,7 @@ import {
   upsertDailyEntry,
 } from '@/db/queries';
 import { FinisherWheel } from '@/components/finisher-wheel';
+import { LoadFailure } from '@/components/load-failure';
 import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
 import { hasLoggedRun } from '@/lib/session';
 import { useAsyncAction } from '@/hooks/use-async-action';
@@ -109,7 +110,12 @@ export default function LogScreen() {
   // Tracks whether values/workoutType/notes have caught up to the current `date`.
   // Save must wait for this -- otherwise switching dates and saving before the reload
   // resolves writes the *previous* date's field values under the *new* date's key.
-  const [isLoading, setIsLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false);
+  /** The last load failed, so what is on screen is not what is stored. Treated as still
+   *  loading for every control -- a save from here would write the blank (or the previous
+   *  day's) form over a real day -- but not for the date stepper, which is the way out. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  const isLoading = isFetching || loadFailed;
   /** Whether this day exists in the database, so "clear" is only offered for a real row. */
   const [hasEntry, setHasEntry] = useState(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -142,19 +148,13 @@ export default function LogScreen() {
     [workoutType]
   );
 
-  // On focus, not just on mount. The wheel writes a finisher from the Lifting screen, and
-  // this screen used to hold whatever it read when it was first opened -- so coming back
-  // showed a day that was already out of date. Skipped while anything here is half-typed:
-  // freshness is not worth overwriting what you were in the middle of entering.
-  useFocusEffect(
-    useCallback(() => {
-    let cancelled = false;
-    if (dirtyRef.current) return;
-    (async () => {
-      setIsLoading(true);
+  const load = useCallback(
+    async (signal: { cancelled: boolean }) => {
+      setIsFetching(true);
+      setLoadFailed(false);
       try {
         const [existing, settings] = await Promise.all([getDailyEntry(db, date), getSettings(db)]);
-        if (cancelled) return;
+        if (signal.cancelled) return;
         setHasEntry(existing != null);
 
         const stored: DailyEntry = existing ?? {
@@ -181,7 +181,7 @@ export default function LogScreen() {
         const filled = new Set<FieldKey>();
         if (settings.healthSyncEnabled) {
           const health = await readHealthDay(date);
-          if (cancelled) return;
+          if (signal.cancelled) return;
           entry = mergeHealthIntoEntry(stored, health);
           for (const key of FIELD_KEYS) {
             if (stored[STORED_KEY[key]] == null && entry[STORED_KEY[key]] != null) filled.add(key);
@@ -210,14 +210,27 @@ export default function LogScreen() {
         setSaved(false);
       } catch (error) {
         console.error('Failed to load daily entry:', error);
+        if (!signal.cancelled) setLoadFailed(true);
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!signal.cancelled) setIsFetching(false);
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    }, [date, db])
+    },
+    [date, db]
+  );
+
+  // On focus, not just on mount. The wheel writes a finisher from the Lifting screen, and
+  // this screen used to hold whatever it read when it was first opened -- so coming back
+  // showed a day that was already out of date. Skipped while anything here is half-typed:
+  // freshness is not worth overwriting what you were in the middle of entering.
+  useFocusEffect(
+    useCallback(() => {
+      if (dirtyRef.current) return;
+      const signal = { cancelled: false };
+      load(signal);
+      return () => {
+        signal.cancelled = true;
+      };
+    }, [load])
   );
 
   useEffect(() => {
@@ -233,9 +246,10 @@ export default function LogScreen() {
     // the same name back rather than a stale null.
     setFinisher(circuit.name);
     setWheel(null);
-    serializeWrite(() => saveFinisher(db, date, circuit.name)).catch((error) =>
-      console.error('Failed to record finisher:', error)
-    );
+    serializeWrite(() => saveFinisher(db, date, circuit.name)).catch((error) => {
+      console.error('Failed to record finisher:', error);
+      Alert.alert('Finisher not saved', `${circuit.name} could not be saved to this day. Spin again to record it.`);
+    });
     router.push({ pathname: '/finisher', params: { name: circuit.name } });
   };
 
@@ -306,7 +320,7 @@ export default function LogScreen() {
   return (
     <Screen
       avoidKeyboard
-      header={<DateStepper date={date} onChange={setDate} disabled={isSaving || isLoading} />}
+      header={<DateStepper date={date} onChange={setDate} disabled={isSaving || isFetching} />}
       footer={
         <Button
           label={isSaving ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
@@ -314,6 +328,8 @@ export default function LogScreen() {
           disabled={isSaving || isLoading}
         />
       }>
+      {loadFailed ? <LoadFailure what="this day" onRetry={() => load({ cancelled: false })} /> : null}
+
       <Card style={styles.groupCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           WORKOUT

@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
 
 import { Button } from '@/components/button';
+import { LoadFailure } from '@/components/load-failure';
 import { Card } from '@/components/card';
 import { CloudBackupCard } from '@/components/cloud-backup-card';
 import { Field } from '@/components/field';
@@ -124,7 +125,11 @@ export default function SettingsScreen() {
   // this, Save is pressable the instant the screen mounts/focuses, while `values` still
   // holds its empty-string initial state, and would write nulls over every real setting.
   // Starts true: the first useFocusEffect fire below always kicks off a load immediately.
-  const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(true);
+  /** The last load failed. Everything stays locked, not unlocked as it would be after a
+   *  successful one: the form is still blank, so Save would write nulls over every setting. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  const isLoading = isFetching || loadFailed;
 
   /** Extracted from the focus effect so a cloud restore can call it directly: a restore
    *  rewrites the settings row while this screen is already focused, so waiting for the
@@ -132,7 +137,8 @@ export default function SettingsScreen() {
   const load = useCallback(
     async (signal: { cancelled: boolean }) => {
       const cancelled = () => signal.cancelled;
-      setIsLoading(true);
+      setIsFetching(true);
+      setLoadFailed(false);
       try {
         const [s, all, first] = await Promise.all([getSettings(db), listDailyEntries(db), getFirstEntryDate(db)]);
         if (cancelled()) return;
@@ -158,8 +164,9 @@ export default function SettingsScreen() {
         setSaved(false);
       } catch (error) {
         console.error('Failed to load settings:', error);
+        if (!cancelled()) setLoadFailed(true);
       } finally {
-        if (!cancelled()) setIsLoading(false);
+        if (!cancelled()) setIsFetching(false);
       }
     },
     [db]
@@ -338,6 +345,8 @@ export default function SettingsScreen() {
   return (
     <Screen avoidKeyboard>
       <ThemedText type="title">Settings</ThemedText>
+
+      {loadFailed ? <LoadFailure what="your settings" onRetry={() => load({ cancelled: false })} /> : null}
 
       <Card style={styles.targetsCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">

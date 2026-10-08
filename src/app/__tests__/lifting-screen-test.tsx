@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
 import LiftingScreen from '@/app/(tabs)/lifting';
@@ -44,18 +44,23 @@ jest.mock('expo-sqlite', () => ({
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => ({}),
-  // Focus effects fire once on mount here: there is no navigator to focus and unfocus, and
-  // what these tests are about is what happens after the screen has loaded.
+  // There is no navigator to focus and unfocus, so this runs on mount and whenever the
+  // callback changes -- as the real one does, which is how Try again reloads settings.
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(callback, []);
+    useEffect(callback, [callback]);
   },
 }));
 
 // The wheel pulls in reanimated, whose native side does not exist under jest, and none of
 // these tests are about the wheel.
-jest.mock('@/components/finisher-wheel', () => ({ FinisherWheel: () => null }));
+let mockOnLand: ((circuit: { name: string }) => void) | null = null;
+jest.mock('@/components/finisher-wheel', () => ({
+  FinisherWheel: (props: { onLand: (circuit: { name: string }) => void }) => {
+    mockOnLand = props.onLand;
+    return null;
+  },
+}));
 
 jest.mock('@/db/queries', () => ({
   getSettings: jest.fn(),
@@ -280,5 +285,115 @@ describe('the Lifting screen', () => {
         expect.objectContaining({ exerciseName: scheduled, weight: 60, reps: '8,8,7', dayType: 'Full Body' })
       )
     );
+  });
+});
+
+describe('when the session cannot be loaded', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  const FAILED = /Couldn.t load this session/;
+
+  it('says so, instead of presenting an empty session as the stored one', async () => {
+    mocked.listLiftEntriesForDate.mockRejectedValue(new Error('database is locked'));
+    await render(<LiftingScreen />);
+
+    expect(await screen.findByText(FAILED)).toBeTruthy();
+  });
+
+  it('will not save the empty form over a stored session', async () => {
+    mocked.listLiftEntriesForDate.mockRejectedValue(new Error('database is locked'));
+    await render(<LiftingScreen />);
+    await screen.findByText(FAILED);
+
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByLabelText('Save'));
+    expect(mocked.upsertLiftEntry).not.toHaveBeenCalled();
+  });
+
+  it('also reports a failure to read settings, since they decide which exercises appear', async () => {
+    mocked.getSettings.mockRejectedValue(new Error('database is locked'));
+    await render(<LiftingScreen />);
+
+    expect(await screen.findByText(FAILED)).toBeTruthy();
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
+  });
+
+  it('loads the session after Try again, once the read works', async () => {
+    mocked.listLiftEntriesForDate.mockRejectedValueOnce(new Error('database is locked'));
+    await render(<LiftingScreen />);
+
+    await fireEvent.press(await screen.findByLabelText('Try again'));
+
+    await waitFor(() => expect(screen.queryByText(FAILED)).toBeNull());
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('retries the settings read as well, not only the sets', async () => {
+    mocked.getSettings.mockRejectedValueOnce(new Error('database is locked'));
+    await render(<LiftingScreen />);
+    await screen.findByText(FAILED);
+
+    await fireEvent.press(screen.getByLabelText('Try again'));
+
+    await waitFor(() => expect(screen.queryByText(FAILED)).toBeNull());
+    expect(mocked.getSettings).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays paused when Try again fails too', async () => {
+    mocked.listLiftEntriesForDate.mockRejectedValue(new Error('database is locked'));
+    await render(<LiftingScreen />);
+
+    await fireEvent.press(await screen.findByLabelText('Try again'));
+
+    await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(FAILED)).toBeTruthy();
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
+  });
+
+  it('does not treat a missing "Last:" line as a failed load', async () => {
+    // The previous-session read is a cosmetic hint. Losing it must not lock the screen.
+    mocked.getPreviousLiftEntry.mockRejectedValue(new Error('database is locked'));
+    await renderLifting();
+
+    expect(screen.queryByText(FAILED)).toBeNull();
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
+  });
+});
+
+describe('when a finisher cannot be recorded', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  async function landOn(name: string) {
+    await renderLifting();
+    // The wheel is offered once every exercise has reps logged.
+    // Timed and distance movements are labelled by their metric, so match any of the three.
+    const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    for (const { name: exercise } of exercisesFor('Full Body', 'A')) {
+      const field = screen.getByLabelText(new RegExp(`^${escape(exercise)}, (reps|time|distance)$`));
+      await fireEvent.changeText(field, '8,8,8');
+    }
+    await fireEvent.press(await screen.findByLabelText('Spin for a finisher'));
+    await act(async () => mockOnLand!({ name }));
+  }
+
+  it('says so, rather than losing a spin you watched land', async () => {
+    mocked.setFinisher.mockRejectedValue(new Error('database is locked'));
+    await landOn('Core Ladder');
+
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith('Finisher not saved', expect.stringContaining('Core Ladder'))
+    );
+  });
+
+  it('stays quiet when it was recorded', async () => {
+    mocked.setFinisher.mockResolvedValue(undefined);
+    await landOn('Core Ladder');
+
+    await waitFor(() => expect(mocked.setFinisher).toHaveBeenCalled());
+    expect(Alert.alert).not.toHaveBeenCalled();
   });
 });

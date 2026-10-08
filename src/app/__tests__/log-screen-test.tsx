@@ -29,14 +29,21 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({}),
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(callback, []);
+    // Re-runs when the callback changes, as the real one does -- which is how a new `date`
+    // reloads the day. Run once only, this mock would hide every reload.
+    useEffect(callback, [callback]);
   },
 }));
 
 // Reanimated's native side does not exist under jest, and nothing here is about the wheel
 // itself -- only about what the screen does with the name it lands on.
-jest.mock('@/components/finisher-wheel', () => ({ FinisherWheel: () => null }));
+let mockOnLand: ((circuit: { name: string }) => void) | null = null;
+jest.mock('@/components/finisher-wheel', () => ({
+  FinisherWheel: (props: { onLand: (circuit: { name: string }) => void }) => {
+    mockOnLand = props.onLand;
+    return null;
+  },
+}));
 
 jest.mock('@/db/queries', () => ({
   getDailyEntry: jest.fn(),
@@ -346,5 +353,111 @@ describe('the Log screen', () => {
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
     expect(written()).toMatchObject({ lifeHappened: true });
     expect(screen.getByText(/does not excuse the day/)).toBeTruthy();
+  });
+});
+
+describe('when the day cannot be loaded', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it('says so, instead of showing an empty day as though it were the real one', async () => {
+    mocked.getDailyEntry.mockRejectedValue(new Error('database is locked'));
+    await renderLog();
+
+    expect(await screen.findByText(/Couldn.t load this day/)).toBeTruthy();
+  });
+
+  it('will not save from the empty form, which would write blanks over the stored day', async () => {
+    mocked.getDailyEntry.mockRejectedValue(new Error('database is locked'));
+    await renderLog();
+    await screen.findByText(/Couldn.t load this day/);
+
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByLabelText('Save'));
+    expect(mocked.upsertDailyEntry).not.toHaveBeenCalled();
+  });
+
+  it('locks the fields, so nothing can be typed that Save would then be unable to keep', async () => {
+    mocked.getDailyEntry.mockRejectedValue(new Error('database is locked'));
+    await renderLog();
+    await screen.findByText(/Couldn.t load this day/);
+
+    expect(screen.getByLabelText('Weight in lb').props.editable).toBe(false);
+  });
+
+  it('shows the day after Try again, once the read works', async () => {
+    mocked.getDailyEntry.mockRejectedValueOnce(new Error('database is locked'));
+    mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', weight: 229.4 }));
+    await renderLog();
+
+    await fireEvent.press(await screen.findByLabelText('Try again'));
+
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('229.4'));
+    expect(screen.queryByText(/Couldn.t load this day/)).toBeNull();
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('stays failed, and still paused, when Try again fails too', async () => {
+    mocked.getDailyEntry.mockRejectedValue(new Error('database is locked'));
+    await renderLog();
+
+    await fireEvent.press(await screen.findByLabelText('Try again'));
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(/Couldn.t load this day/)).toBeTruthy();
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
+  });
+
+  it('lets you step to another day, which is the other way out', async () => {
+    mocked.getDailyEntry.mockRejectedValueOnce(new Error('database is locked'));
+    await renderLog();
+    await screen.findByText(/Couldn.t load this day/);
+
+    expect(screen.getByLabelText('Previous day').props.accessibilityState?.disabled).toBeFalsy();
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    await waitFor(() => expect(screen.queryByText(/Couldn.t load this day/)).toBeNull());
+  });
+
+  it('does not report a failure when Health is the only thing that failed', async () => {
+    // Health is an optional extra; a day that loaded from the database is a real day.
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mockedHealth.readHealthDay.mockResolvedValue(NO_HEALTH);
+    await renderLog();
+
+    expect(screen.queryByText(/Couldn.t load this day/)).toBeNull();
+  });
+});
+
+describe('when a finisher cannot be recorded', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  async function landOn(name: string) {
+    await renderLog();
+    await fireEvent.press(screen.getByLabelText('Run'));
+    await fireEvent.changeText(screen.getByLabelText('Distance in mi'), '3');
+    await fireEvent.changeText(screen.getByLabelText('Time in mm:ss'), '27:00');
+    await fireEvent.press(await screen.findByLabelText('Spin for a finisher'));
+    await act(async () => mockOnLand!({ name }));
+  }
+
+  it('says so, rather than leaving a result you watched land unrecorded without a word', async () => {
+    mocked.setFinisher.mockRejectedValue(new Error('database is locked'));
+    await landOn('Core Ladder');
+
+    await waitFor(() =>
+      expect(Alert.alert).toHaveBeenCalledWith('Finisher not saved', expect.stringContaining('Core Ladder'))
+    );
+  });
+
+  it('stays quiet when it was recorded', async () => {
+    mocked.setFinisher.mockResolvedValue(undefined);
+    await landOn('Core Ladder');
+
+    await waitFor(() => expect(mocked.setFinisher).toHaveBeenCalled());
+    expect(Alert.alert).not.toHaveBeenCalled();
   });
 });

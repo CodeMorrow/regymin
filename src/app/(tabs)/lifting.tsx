@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
 
 import { Button } from '@/components/button';
+import { LoadFailure } from '@/components/load-failure';
 import { Card } from '@/components/card';
 import { PlanCard } from '@/components/plan-card';
 import { DateStepper } from '@/components/date-stepper';
@@ -99,7 +100,16 @@ export default function LiftingScreen() {
   // for this -- otherwise a day-type switch followed immediately by Save reads `inputs`
   // still keyed by the *previous* day's exercise names, and inputs[ex.name] is undefined
   // for the new day's exercises.
-  const [isLoading, setIsLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false);
+  /** The day's sets or the settings behind them failed to load, so what is on screen is not
+   *  what is stored. Held as still loading for every control: a save from here would write
+   *  the empty (or the previous session's) form over a real one. */
+  const [entriesFailed, setEntriesFailed] = useState(false);
+  const [settingsFailed, setSettingsFailed] = useState(false);
+  const loadFailed = entriesFailed || settingsFailed;
+  /** Bumped by Try again; both loads depend on it, so changing it re-runs them. */
+  const [loadKey, setLoadKey] = useState(0);
+  const isLoading = isFetching || loadFailed;
   /** The wheel is revealed on demand rather than always shown: a finisher is optional, and
    *  a wheel sitting at the bottom of every session reads as something you owe. */
   const [wheel, setWheel] = useState<Finisher[] | null>(null);
@@ -167,6 +177,8 @@ export default function LiftingScreen() {
   // something you typed on this screen.
   useFocusEffect(
     useCallback(() => {
+      // Try again re-runs this too, by changing the key rather than by calling the load.
+      void loadKey;
       let cancelled = false;
       (async () => {
         try {
@@ -174,14 +186,16 @@ export default function LiftingScreen() {
           if (cancelled) return;
           setEquipment(settings.equipment);
           setSavedVariations(settings.variations);
+          setSettingsFailed(false);
         } catch (error) {
           console.error('Failed to load settings:', error);
+          if (!cancelled) setSettingsFailed(true);
         }
       })();
       return () => {
         cancelled = true;
       };
-    }, [db])
+    }, [db, loadKey])
   );
 
   // The day's sets, deliberately on useEffect and NOT useFocusEffect: reloading these every
@@ -192,7 +206,8 @@ export default function LiftingScreen() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      setIsLoading(true);
+      setIsFetching(true);
+      setEntriesFailed(false);
       try {
         const [existing, allLiftDates] = await Promise.all([
           listLiftEntriesForDate(db, date, dayType),
@@ -217,14 +232,17 @@ export default function LiftingScreen() {
         setSaved(false);
       } catch (error) {
         console.error('Failed to load lifting entries:', error);
+        if (!cancelled) setEntriesFailed(true);
       } finally {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) setIsFetching(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [date, dayType, db, variation]);
+  }, [date, dayType, db, variation, loadKey]);
+
+  const retryLoad = () => setLoadKey((key) => key + 1);
 
   // The "Last:" line is read-only, so refreshing it on focus costs nothing and cannot
   // discard input. Fetched per exercise rather than in one query: each needs its own most
@@ -285,9 +303,10 @@ export default function LiftingScreen() {
   const handleLanded = (circuit: Finisher) => {
     // Written the moment it lands, not on a confirm: closing the app between the two would
     // otherwise lose the result of a spin you already saw.
-    serializeWrite(() => setFinisher(db, date, circuit.name)).catch((error) =>
-      console.error('Failed to record finisher:', error)
-    );
+    serializeWrite(() => setFinisher(db, date, circuit.name)).catch((error) => {
+      console.error('Failed to record finisher:', error);
+      Alert.alert('Finisher not saved', `${circuit.name} could not be saved to this day. Spin again to record it.`);
+    });
     setWheel(null);
     router.push({ pathname: '/finisher', params: { name: circuit.name } });
   };
@@ -391,6 +410,7 @@ export default function LiftingScreen() {
           disabled={isSaving || isLoading}
         />
       }>
+      {loadFailed ? <LoadFailure what="this session" onRetry={retryLoad} /> : null}
       {/* Above the exercises, because the numbers below it have already been adjusted and
           a note underneath them would explain the change after you had read it. */}
       {plan ? <PlanCard headline={plan.headline} rationale={plan.rationale} changes={plan.changes} /> : null}

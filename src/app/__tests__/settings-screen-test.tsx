@@ -25,8 +25,8 @@ jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-router', () => ({
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(callback, []);
+    // Re-runs when the callback changes, as the real one does.
+    useEffect(callback, [callback]);
   },
 }));
 
@@ -281,5 +281,71 @@ describe('the Settings screen', () => {
     await fireEvent.press(screen.getByLabelText('Back up database'));
 
     expect(await screen.findByText(/Keep it somewhere that is not this phone/)).toBeTruthy();
+  });
+});
+
+describe('when settings cannot be loaded', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  const FAILED = /Couldn.t load your settings/;
+
+  it('says so, instead of showing blank fields as though they were the real settings', async () => {
+    mocked.getSettings.mockRejectedValue(new Error('database is locked'));
+    await render(<SettingsScreen />);
+
+    expect(await screen.findByText(FAILED)).toBeTruthy();
+  });
+
+  it('will not save from the blank form, which would write nulls over every setting', async () => {
+    // The gate that exists to prevent exactly this was released by the failure itself: the
+    // load ended, so the screen decided it was no longer loading.
+    mocked.getSettings.mockRejectedValue(new Error('database is locked'));
+    await render(<SettingsScreen />);
+    await screen.findByText(FAILED);
+
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByLabelText('Save'));
+    expect(mocked.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('locks the fields too', async () => {
+    mocked.getSettings.mockRejectedValue(new Error('database is locked'));
+    await render(<SettingsScreen />);
+    await screen.findByText(FAILED);
+
+    expect(screen.getByLabelText('Starting weight (lb)').props.editable).toBe(false);
+  });
+
+  it('loads the settings after Try again, and then lets you save', async () => {
+    mocked.getSettings.mockRejectedValueOnce(new Error('database is locked'));
+    await render(<SettingsScreen />);
+
+    await fireEvent.press(await screen.findByLabelText('Try again'));
+
+    await waitFor(() => expect(screen.getByLabelText('Starting weight (lb)').props.value).toBe('230'));
+    expect(screen.queryByText(FAILED)).toBeNull();
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('stays locked when Try again fails too', async () => {
+    mocked.getSettings.mockRejectedValue(new Error('database is locked'));
+    await render(<SettingsScreen />);
+
+    await fireEvent.press(await screen.findByLabelText('Try again'));
+
+    await waitFor(() => expect(mocked.getSettings).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(FAILED)).toBeTruthy();
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
+  });
+
+  it('treats a failure of the entries list as a failed load too', async () => {
+    // The three reads share one load, and a form that is half populated is no safer to save.
+    mocked.listDailyEntries.mockRejectedValue(new Error('database is locked'));
+    await render(<SettingsScreen />);
+
+    expect(await screen.findByText(FAILED)).toBeTruthy();
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
   });
 });
