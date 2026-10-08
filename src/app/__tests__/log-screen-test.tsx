@@ -461,3 +461,49 @@ describe('when a finisher cannot be recorded', () => {
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 });
+
+describe('when a save fails', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  it('says so, and does not say Saved', async () => {
+    mocked.upsertDailyEntry.mockRejectedValue(new Error('database is locked'));
+    await renderLog();
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
+    expect(screen.queryByLabelText('Saved ✓')).toBeNull();
+  });
+
+  it('does not leave the screen, which would walk away from what you typed', async () => {
+    mocked.upsertDailyEntry.mockRejectedValue(new Error('database is locked'));
+    await renderLog();
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    // Past the delay a successful save waits before navigating home.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 500)));
+
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('keeps what you typed and lets you try again', async () => {
+    mocked.upsertDailyEntry.mockRejectedValueOnce(new Error('database is locked'));
+    await renderLog();
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+
+    expect(screen.getByLabelText('Weight in lb').props.value).toBe('228.4');
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalledTimes(2));
+    expect(await screen.findByLabelText('Saved ✓')).toBeTruthy();
+  });
+});

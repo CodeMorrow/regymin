@@ -338,3 +338,123 @@ describe('when the dashboard cannot be loaded', () => {
     expect(screen.queryByText(FAILED)).toBeNull();
   });
 });
+
+describe('the weekly review, as numbers', () => {
+  /**
+   * The week that finished most recently, Monday to Sunday, with the week before it behind
+   * it. Built from calendar weeks and not from offsets from today, because which week gets
+   * reviewed depends on the weekday the suite runs on.
+   */
+  const reviewedDay = (day: number, over: Partial<DailyEntry> = {}) =>
+    entry({ date: weekDay(1, day), weight: 224, ...over });
+  const priorDay = (day: number, over: Partial<DailyEntry> = {}) =>
+    entry({ date: weekDay(2, day), weight: 226, ...over });
+
+  const week = (build: (day: number) => DailyEntry) => [0, 1, 2, 3, 4, 5, 6].map(build);
+
+  async function renderReview({
+    reviewed = week((d) => reviewedDay(d)),
+    prior = week((d) => priorDay(d)),
+    lifts = [] as string[],
+    settings = SETTINGS,
+  } = {}) {
+    mocked.getSettings.mockResolvedValue(settings);
+    mocked.listDailyEntriesInRange.mockResolvedValue([...prior, ...reviewed]);
+    mocked.getFirstEntryDate.mockResolvedValue(weekDay(2, 0));
+    mocked.listLiftDatesInRange.mockResolvedValue(lifts);
+    await renderDashboard();
+    await screen.findByText(/WEEKLY REVIEW/);
+  }
+
+  it('says two of three when two of three sessions were done, not "complete"', async () => {
+    // The honest denominator: it is what you planned, not what you did.
+    await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2)] });
+
+    expect(screen.getByText('2/3')).toBeTruthy();
+    expect(screen.getByText(/✗\s+Training/)).toBeTruthy();
+    expect(screen.getByText('2 of 3 sessions')).toBeTruthy();
+  });
+
+  it('marks training met only when every planned session happened', async () => {
+    await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2), weekDay(1, 4)] });
+
+    expect(screen.getByText('3/3')).toBeTruthy();
+    expect(screen.getByText(/✓\s+Training/)).toBeTruthy();
+  });
+
+  it('marks protein met on a week that hit the target, and says how many days', async () => {
+    // Protein only, so the calories row reads differently and each line is unambiguous.
+    await renderReview({ reviewed: week((d) => reviewedDay(d, { protein: 999 })) });
+
+    expect(screen.getByText(/✓\s+Protein/)).toBeTruthy();
+    expect(screen.getByText('7 of 7 days')).toBeTruthy();
+    expect(screen.getByText(/✗\s+Calories/)).toBeTruthy();
+    expect(screen.getByText('0 of 7 days')).toBeTruthy();
+  });
+
+  it('marks protein missed on a week that did not log it, rather than leaving it out', async () => {
+    await renderReview();
+
+    expect(screen.getByText(/✗\s+Protein/)).toBeTruthy();
+    // Protein and calories both: nothing logged is nothing met, not a row that disappears.
+    expect(screen.getAllByText('0 of 7 days')).toHaveLength(2);
+  });
+
+  it('shows a dash, not a cross, when there is no target to score against', async () => {
+    // Unscoreable is not failed. A blank profile must not render as three broken promises.
+    await renderReview({ settings: { ...SETTINGS, heightInches: null as never, age: null as never } });
+
+    expect(screen.getByText(/—\s+Protein/)).toBeTruthy();
+    expect(screen.getByText(/—\s+Calories/)).toBeTruthy();
+    expect(screen.getAllByText('No target set')).toHaveLength(2);
+    expect(screen.queryByText(/✗\s+Protein/)).toBeNull();
+  });
+
+  it('shows the change from the week before, signed', async () => {
+    await renderReview();
+
+    expect(screen.getByText('weight -2 lb')).toBeTruthy();
+  });
+
+  it('shows a gain with a plus', async () => {
+    await renderReview({ reviewed: week((d) => reviewedDay(d, { weight: 227.5 })) });
+
+    expect(screen.getByText('weight +1.5 lb')).toBeTruthy();
+  });
+
+  it('shows the waist change to two decimals, since a tape moves in quarter inches', async () => {
+    await renderReview({
+      reviewed: week((d) => reviewedDay(d, { waistInches: 33.75 })),
+      prior: week((d) => priorDay(d, { waistInches: 34 })),
+    });
+
+    expect(screen.getByText('weight -2 lb · waist -0.25 in')).toBeTruthy();
+  });
+
+  it('shows dashes for an average it has nothing to average', async () => {
+    await renderReview();
+
+    // Sleep, quality and energy were never logged: blank, not 0.0.
+    expect(screen.queryByText('0.0h')).toBeNull();
+    expect(screen.queryByText('0.0/5')).toBeNull();
+  });
+
+  it('says how many days were marked "life happened", and that they count anyway', async () => {
+    await renderReview({ reviewed: week((d) => reviewedDay(d, { lifeHappened: d < 2 })) });
+
+    expect(screen.getByText(/2 days marked/)).toBeTruthy();
+    expect(screen.getByText(/context, not an excuse/)).toBeTruthy();
+  });
+
+  it('says "1 day" for a single day', async () => {
+    await renderReview({ reviewed: week((d) => reviewedDay(d, { lifeHappened: d === 3 })) });
+
+    expect(screen.getByText(/1 day marked/)).toBeTruthy();
+  });
+
+  it('says nothing about "life happened" when no day was marked', async () => {
+    await renderReview();
+
+    expect(screen.queryByText(/marked/)).toBeNull();
+  });
+});

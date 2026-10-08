@@ -397,3 +397,59 @@ describe('when a finisher cannot be recorded', () => {
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 });
+
+describe('when a save fails', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  async function typeASet() {
+    await renderLifting();
+    const scheduled = firstOf('A');
+    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, weight in pounds`), '60');
+    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, reps`), '8,8,7');
+    return scheduled;
+  }
+
+  it('says so, and does not say Saved', async () => {
+    mocked.upsertLiftEntry.mockRejectedValue(new Error('database is locked'));
+    await typeASet();
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
+    expect(screen.queryByLabelText('Saved ✓')).toBeNull();
+  });
+
+  it('keeps the sets you typed, so the retry is one press', async () => {
+    mocked.upsertLiftEntry.mockRejectedValueOnce(new Error('database is locked'));
+    const scheduled = await typeASet();
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+
+    expect(screen.getByLabelText(`${scheduled}, weight in pounds`).props.value).toBe('60');
+    expect(screen.getByLabelText(`${scheduled}, reps`).props.value).toBe('8,8,7');
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+    expect(await screen.findByLabelText('Saved ✓')).toBeTruthy();
+  });
+
+  it('still asks before discarding sets that never reached the database', async () => {
+    // A failed save leaves the session unsaved, and switching the cut afterwards would throw
+    // away the only copy of it.
+    mocked.upsertLiftEntry.mockRejectedValue(new Error('database is locked'));
+    await typeASet();
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
+    (Alert.alert as jest.Mock).mockClear();
+
+    await fireEvent.press(screen.getByLabelText('Variation B'));
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      expect.stringMatching(/discard/i),
+      expect.any(String),
+      expect.any(Array)
+    );
+  });
+});
