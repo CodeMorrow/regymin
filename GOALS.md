@@ -52,9 +52,8 @@ numbers into one weekly sentence you can act on.
    non-negotiables are the real signal. The calorie suggestion comes out of that, not out of
    a single bad morning.
 3. **Keep training happening.** Three lifting sessions a week by default (you choose one to
-   seven) plus runs, on a schedule that
-   recommends rather than dictates, with three variations of each program so month four
-   looks different from month one. This is the job that outlives the cut: in phase two it
+   seven) plus runs, on a schedule that recommends rather than dictates, with three
+   variations of each program so month four looks different from month one. This is the job that outlives the cut: in phase two it
    becomes the *only* job that shows progress, because the scale is meant to sit still.
 
 ## Principles
