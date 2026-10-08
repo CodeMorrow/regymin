@@ -402,6 +402,7 @@ export default function SettingsScreen() {
           <ThemedView style={styles.healthRow}>
             <ThemedText type="defaultBold">Apple Health</ThemedText>
             <Switch
+              accessibilityLabel="Sync from Apple Health"
               value={healthSyncEnabled}
               onValueChange={async (next) => {
                 // Reflects your intent immediately and persists itself. It used to wait for
@@ -631,8 +632,8 @@ export default function SettingsScreen() {
         />
         <ThemedText type="small" themeColor="textMuted">
           A complete copy — every table, openable by any SQLite tool. Save it to Files or iCloud
-          Drive. There is no in-app restore yet, so recovery today means putting the file back
-          by hand; automatic restore comes with the cloud backup.
+          Drive. Putting the file back is done by hand; to restore in the app, use the cloud
+          backup below.
         </ThemedText>
         <Button
           label={isExporting ? 'Exporting…' : 'Export daily log'}

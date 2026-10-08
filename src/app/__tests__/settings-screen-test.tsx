@@ -3,6 +3,8 @@ import { Alert } from 'react-native';
 
 import SettingsScreen from '@/app/(tabs)/settings';
 import * as queries from '@/db/queries';
+import * as exportFile from '@/lib/export-file';
+import * as healthSource from '@/lib/health-source';
 import * as reminderSource from '@/lib/reminder-source';
 
 /**
@@ -51,6 +53,14 @@ jest.mock('@/lib/reminder-source', () => ({
   clearReminders: jest.fn(),
 }));
 
+// HealthKit does not exist under jest. Unavailable by default, which is also how the screen
+// behaves in Expo Go and on Android, so existing cases are unaffected.
+jest.mock('@/lib/health-source', () => ({
+  isHealthAvailable: jest.fn(() => false),
+  readHealthDay: jest.fn(),
+  requestHealthAccess: jest.fn(),
+}));
+
 // Nothing here is about the share sheet, which does not exist under jest anyway.
 jest.mock('@/lib/export-file', () => ({
   exportCsv: jest.fn().mockResolvedValue({ status: 'shared' }),
@@ -63,6 +73,8 @@ jest.mock('@/lib/db-backup', () => ({
 
 const mocked = queries as jest.Mocked<typeof queries>;
 const reminders = reminderSource as jest.Mocked<typeof reminderSource>;
+const exporting = exportFile as jest.Mocked<typeof exportFile>;
+const health = healthSource as jest.Mocked<typeof healthSource>;
 
 const SETTINGS = {
   id: 1 as const,
@@ -94,6 +106,11 @@ beforeEach(() => {
   reminders.ensureReminderPermission.mockResolvedValue(true);
   reminders.syncReminders.mockResolvedValue(undefined);
   reminders.clearReminders.mockResolvedValue(undefined);
+  mocked.setHealthSyncEnabled.mockResolvedValue(undefined);
+  exporting.exportCsv.mockResolvedValue({ status: 'shared' });
+  exporting.exportDatabaseFile.mockResolvedValue({ status: 'shared' });
+  health.isHealthAvailable.mockReturnValue(false);
+  health.requestHealthAccess.mockResolvedValue(true);
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 
@@ -347,5 +364,273 @@ describe('when settings cannot be loaded', () => {
 
     expect(await screen.findByText(FAILED)).toBeTruthy();
     expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
+  });
+});
+
+describe('Apple Health', () => {
+  const availableAndLoaded = async () => {
+    health.isHealthAvailable.mockReturnValue(true);
+    await renderSettings();
+  };
+
+  it('is not offered where Health does not exist', async () => {
+    await renderSettings();
+
+    expect(screen.queryByLabelText('Check Health now')).toBeNull();
+    expect(screen.queryByText('Apple Health')).toBeNull();
+  });
+
+  it('saves the switch the moment it flips, and asks for access when turned on', async () => {
+    // It used to wait for Save, and this screen reloads on focus, so the switch silently
+    // reverted the moment you navigated away.
+    await availableAndLoaded();
+
+    await fireEvent(screen.getByLabelText('Sync from Apple Health'), 'valueChange', true);
+
+    await waitFor(() => expect(mocked.setHealthSyncEnabled).toHaveBeenCalledWith(mockDb, true));
+    expect(health.requestHealthAccess).toHaveBeenCalledTimes(1);
+  });
+
+  it('records the choice before asking, so the prompt cannot lose it', async () => {
+    const order: string[] = [];
+    mocked.setHealthSyncEnabled.mockImplementation(async () => void order.push('saved'));
+    health.requestHealthAccess.mockImplementation(async () => (order.push('asked'), true));
+    await availableAndLoaded();
+
+    await fireEvent(screen.getByLabelText('Sync from Apple Health'), 'valueChange', true);
+
+    await waitFor(() => expect(order).toEqual(['saved', 'asked']));
+  });
+
+  it('does not ask for access when turned off', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    await availableAndLoaded();
+
+    await fireEvent(screen.getByLabelText('Sync from Apple Health'), 'valueChange', false);
+
+    await waitFor(() => expect(mocked.setHealthSyncEnabled).toHaveBeenCalledWith(mockDb, false));
+    expect(health.requestHealthAccess).not.toHaveBeenCalled();
+  });
+
+  it('says what came back when you check Health now, and only what came back', async () => {
+    health.readHealthDay.mockResolvedValue({
+      weightLb: 227.6,
+      steps: 8410,
+      sleepHours: null,
+      calories: null,
+      proteinG: 140,
+      waterOz: null,
+    });
+    await availableAndLoaded();
+
+    await fireEvent.press(screen.getByLabelText('Check Health now'));
+
+    expect(await screen.findByText('Today: weight 227.6, steps 8410, protein 140')).toBeTruthy();
+  });
+
+  it('says Health returned nothing, which is how a refused permission looks', async () => {
+    // iOS never reveals a denied read, so empty is the only signal there is.
+    health.readHealthDay.mockResolvedValue({
+      weightLb: null,
+      steps: null,
+      sleepHours: null,
+      calories: null,
+      proteinG: null,
+      waterOz: null,
+    });
+    await availableAndLoaded();
+
+    await fireEvent.press(screen.getByLabelText('Check Health now'));
+
+    expect(await screen.findByText('Today: Health returned nothing')).toBeTruthy();
+  });
+
+  it('says a recorded zero is a value, not an absence', async () => {
+    health.readHealthDay.mockResolvedValue({
+      weightLb: null,
+      steps: 0,
+      sleepHours: null,
+      calories: null,
+      proteinG: null,
+      waterOz: null,
+    });
+    await availableAndLoaded();
+
+    await fireEvent.press(screen.getByLabelText('Check Health now'));
+
+    expect(await screen.findByText('Today: steps 0')).toBeTruthy();
+  });
+});
+
+describe('exporting', () => {
+  it('exports the daily log as a dated CSV and says so', async () => {
+    mocked.listDailyEntries.mockResolvedValue([]);
+    await renderSettings();
+
+    await fireEvent.press(screen.getByLabelText('Export daily log'));
+
+    await waitFor(() => expect(exporting.exportCsv).toHaveBeenCalled());
+    const [fileName, contents] = exporting.exportCsv.mock.calls[0];
+    expect(fileName).toMatch(/^regymin-daily-\d{4}-\d{2}-\d{2}\.csv$/);
+    // The BOM leads the file, or Excel mangles any accent in a note.
+    expect(contents.startsWith('\uFEFFDate,')).toBe(true);
+    expect(contents).toContain('Waist (in)');
+    expect(mocked.listDailyEntries).toHaveBeenCalled();
+    expect(await screen.findByText('Daily log exported.')).toBeTruthy();
+  });
+
+  it('exports the lifts as their own file', async () => {
+    mocked.listAllLiftEntries.mockResolvedValue([]);
+    await renderSettings();
+
+    await fireEvent.press(screen.getByLabelText('Export lifts'));
+
+    await waitFor(() => expect(exporting.exportCsv).toHaveBeenCalled());
+    expect(exporting.exportCsv.mock.calls[0][0]).toMatch(/^regymin-lifts-\d{4}-\d{2}-\d{2}\.csv$/);
+    // The lifts columns, not the daily ones: the two files have different headers.
+    expect(exporting.exportCsv.mock.calls[0][1]).toContain('Exercise');
+    expect(exporting.exportCsv.mock.calls[0][1]).not.toContain('Waist (in)');
+    expect(await screen.findByText('Lifts exported.')).toBeTruthy();
+  });
+
+  it('says where the file is when there is no share sheet, instead of claiming it was shared', async () => {
+    exporting.exportCsv.mockResolvedValue({ status: 'unavailable', uri: 'file:///cache/x.csv' });
+    await renderSettings();
+
+    await fireEvent.press(screen.getByLabelText('Export daily log'));
+
+    expect(await screen.findByText('Sharing is unavailable here. File written to file:///cache/x.csv')).toBeTruthy();
+    expect(screen.queryByText('Daily log exported.')).toBeNull();
+  });
+
+  it('alerts, and claims no export, when the export fails', async () => {
+    exporting.exportCsv.mockRejectedValue(new Error('disk full'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderSettings();
+
+    await fireEvent.press(screen.getByLabelText('Export daily log'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Export failed', expect.any(String)));
+    expect(screen.queryByText('Daily log exported.')).toBeNull();
+  });
+
+  it('backs up the database as a file named for the day', async () => {
+    await renderSettings();
+
+    await fireEvent.press(screen.getByLabelText('Back up database'));
+
+    await waitFor(() => expect(exporting.exportDatabaseFile).toHaveBeenCalledWith('regymin.db', expect.any(Uint8Array)));
+    expect(await screen.findByText(/Backup exported/)).toBeTruthy();
+  });
+
+  it('says where the database backup is when there is no share sheet', async () => {
+    exporting.exportDatabaseFile.mockResolvedValue({ status: 'unavailable', uri: 'file:///cache/regymin.db' });
+    await renderSettings();
+
+    await fireEvent.press(screen.getByLabelText('Back up database'));
+
+    expect(await screen.findByText('Sharing is unavailable here. File written to file:///cache/regymin.db')).toBeTruthy();
+    expect(screen.queryByText(/Backup exported/)).toBeNull();
+  });
+
+  it('alerts when the database backup fails', async () => {
+    exporting.exportDatabaseFile.mockRejectedValue(new Error('disk full'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderSettings();
+
+    await fireEvent.press(screen.getByLabelText('Back up database'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Backup failed', expect.any(String)));
+  });
+
+  it('points at the cloud backup for restoring in the app, and does not claim there is no restore', async () => {
+    // This used to say there was no in-app restore and that one was coming with the cloud
+    // backup. The cloud backup exists, so the sentence was a promise already kept.
+    await renderSettings();
+
+    expect(screen.getByText(/restore in the app, use the cloud backup below/)).toBeTruthy();
+    expect(screen.queryByText(/no in-app restore yet/)).toBeNull();
+  });
+});
+
+describe('resetting everything', () => {
+  const pressReset = async () => {
+    await fireEvent.press(screen.getByLabelText('Reset all data'));
+    const [title, , buttons] = (Alert.alert as jest.Mock).mock.calls[0] as [
+      string,
+      string,
+      { text: string; onPress?: () => void }[],
+    ];
+    return { title, buttons };
+  };
+
+  it('asks first, and says it cannot be undone', async () => {
+    await renderSettings();
+
+    const { title, buttons } = await pressReset();
+
+    expect(title).toBe('Reset all data?');
+    expect((Alert.alert as jest.Mock).mock.calls[0][1]).toContain('cannot be undone');
+    expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Reset']);
+    expect(mocked.resetAllData).not.toHaveBeenCalled();
+  });
+
+  it('wipes nothing when it is cancelled', async () => {
+    await renderSettings();
+
+    const { buttons } = await pressReset();
+    await act(async () => buttons.find((b) => b.text === 'Cancel')!.onPress?.());
+
+    expect(mocked.resetAllData).not.toHaveBeenCalled();
+    expect(reminders.clearReminders).not.toHaveBeenCalled();
+  });
+
+  it('wipes the data and the scheduled notifications, which the OS holds separately', async () => {
+    // Clearing the columns is only half of it. A wipe that skipped the schedule would leave
+    // the phone asking in the evening for numbers that no longer exist.
+    await renderSettings();
+
+    const { buttons } = await pressReset();
+    await act(async () => buttons.find((b) => b.text === 'Reset')!.onPress!());
+
+    await waitFor(() => expect(mocked.resetAllData).toHaveBeenCalledWith(mockDb));
+    expect(reminders.clearReminders).toHaveBeenCalledTimes(1);
+  });
+
+  it('empties the form, so the screen does not show what was just deleted', async () => {
+    await renderSettings();
+
+    const { buttons } = await pressReset();
+    await act(async () => buttons.find((b) => b.text === 'Reset')!.onPress!());
+
+    await waitFor(() => expect(screen.getByLabelText('Starting weight (lb)').props.value).toBe(''));
+  });
+
+  it('leaves the notifications alone when the wipe itself fails', async () => {
+    mocked.resetAllData.mockRejectedValue(new Error('database is locked'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderSettings();
+
+    const { buttons } = await pressReset();
+    await act(async () => buttons.find((b) => b.text === 'Reset')!.onPress!());
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Reset failed', expect.any(String)));
+    expect(reminders.clearReminders).not.toHaveBeenCalled();
+  });
+});
+
+describe('when a save fails', () => {
+  it('says so, rather than showing Saved', async () => {
+    mocked.updateSettings.mockRejectedValue(new Error('database is locked'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderSettings();
+
+    await fireEvent.changeText(screen.getByLabelText('Daily calorie deficit'), '250');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
+    expect(screen.queryByLabelText('Saved ✓')).toBeNull();
+    // And the screen is usable again, so you can try once more.
+    expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
   });
 });
