@@ -51,7 +51,8 @@ numbers into one weekly sentence you can act on.
    The weekly average, the trend against the prior week, and adherence against the three
    non-negotiables are the real signal. The calorie suggestion comes out of that, not out of
    a single bad morning.
-3. **Keep training happening.** Three lifting sessions a week plus runs, on a schedule that
+3. **Keep training happening.** Three lifting sessions a week by default (you choose one to
+   seven) plus runs, on a schedule that
    recommends rather than dictates, with three variations of each program so month four
    looks different from month one. This is the job that outlives the cut: in phase two it
    becomes the *only* job that shows progress, because the scale is meant to sit still.
@@ -68,6 +69,12 @@ which was right. If it can be computed on read, it is.
 **Null is not zero.** A day with no weight recorded is not a day you weighed nothing. Every
 measurement is nullable, and no average, chart or export may quietly turn an absence into a
 number. The exceptions are flags — an unmarked "life happened" is a real *no*, not unknown.
+
+**Unreadable is not empty.** A read that failed must never look like a day with nothing in
+it. An empty form with Save enabled invites you to log over a day that is really there, and
+"nothing logged yet" over rows the app could not see is a lie. A failed load says so, pauses
+saving, and offers a retry. It is the same rule as null-is-not-zero, one level up: an absence
+of data and a failure to read it are different facts, and the screen has to know which it has.
 
 **The schedule recommends; it never restricts.** A Monday session done on Tuesday counts
 exactly the same. Any program is loggable on any date. The picker decides what the app
@@ -101,7 +108,8 @@ second writer would create duplicates in the one place you cannot easily clean u
 
 **Tests before the app is trusted.** TDD throughout, and mutation testing on anything that
 computes a number you would act on. The point was always to find the bugs before the data
-mattered, not after five months of logging.
+mattered, not after five months of logging. CI runs the type check, lint and the full suite
+on every push, so the gate does not depend on remembering to run it.
 
 ## What each feature is for
 

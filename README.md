@@ -1,15 +1,17 @@
 # Regymin
 
-A personal, continuous health tracker: weight (with a 7-day rolling average, not daily noise), waist, BMI, calories, protein, water, sleep, energy, and a lifting split you schedule yourself. Single user, fully local — no backend, no login, no cloud sync.
+A personal health tracker for one person: weight (as a 7-day rolling average, not daily noise), waist, BMI, calories, protein, water, sleep, energy, runs, and a lifting plan you schedule yourself. [GOALS.md](GOALS.md) says what it is for and which principles it will not break; read it before adding a feature.
 
-Calorie and protein targets are **derived from your current weight**, not stored, so they recalculate on their own as the trend moves. A weekly review sits on the dashboard, reading the last completed week and suggesting calorie adjustments for you to approve — it never changes anything by itself. It appears only once a full Monday-Sunday week has finished, so a fresh install shows nothing.
+SQLite on the device is the source of truth. Nothing leaves the phone unless you press a button: a CSV or database export, or the optional cloud backup under your Apple ID.
+
+Calorie and protein targets are **derived from your current weight**, never stored, so they move as the trend moves. A weekly review on the dashboard reads the last finished Monday–Sunday week and may suggest a calorie change. It never applies one; a fresh install shows nothing until a week has finished.
 
 ## Stack
 
-- Expo + Expo Router (file-based routing under `src/app`, Native Tabs for iOS/Android)
-- TypeScript, React 19
-- `expo-sqlite` for local, on-device data (see `src/db/`)
-- `date-fns` for date math
+- Expo SDK 57, Expo Router (file-based, under `src/app`), React 19, TypeScript
+- `expo-sqlite` for data (`src/db/`), `date-fns` for dates
+- HealthKit (read only), local notifications, Sign in with Apple
+- Firestore over plain REST for the cloud backup. No Firebase SDK: the app makes three calls, and `src/lib/firebase-rest.ts` builds and reads them
 
 ## Getting started
 
@@ -18,225 +20,126 @@ npm install
 npx expo start
 ```
 
-Scan the QR code with Expo Go on your phone, or press `i` / `a` for the iOS/Android simulator.
+Scan the QR code with Expo Go, or press `i` / `a` for a simulator. Expo Go has no HealthKit and no Sign in with Apple, so those features report themselves unavailable there. Everything else works.
 
 ## Apple Health
 
-Optional and off by default. Turn it on in Settings; the permission prompt appears then,
-not on first launch. It **reads only** — weight, steps, sleep, dietary energy, protein and
-water — and fills *blank* fields on the Log screen. Anything you type always wins, and only
-`null` counts as blank, so a deliberate `0` is never overwritten.
+Optional, off by default. The permission prompt appears when you turn it on in Settings, not at launch. It **reads only** (weight, steps, sleep, dietary energy, protein, water) and fills *blank* fields on the Log screen. Anything you type wins, and only `null` counts as blank, so a deliberate `0` is never overwritten.
 
-Nutrition depends on MyFitnessPal exporting to Health (its Settings → Apps & Devices →
-Apple Health), and only appears once you've logged food that day.
+Nutrition appears only if MyFitnessPal exports to Health (its Settings → Apps & Devices → Apple Health), and only once you have logged food that day.
 
-Two things worth knowing when something looks wrong:
+- **iOS never says whether a *read* permission was denied.** A refused type returns no samples, identical to an empty day, so nothing in the UI claims to be "connected". Settings → **Check Health now** reads today and reports what came back, which is the only way to tell denied from empty.
+- **The native module is absent in Expo Go**, so `health-source.ts` checks the environment *before* requiring it. In Expo Go the module resolves, then throws from a property getter, which escapes a `try/catch` and crashes the render.
 
-- **iOS never tells an app whether a *read* permission was denied.** A refused type returns
-  no samples, identical to a day with no data. Nothing in the UI claims to be "connected"
-  because the app genuinely cannot know. Settings → **Check Health now** reads today and
-  reports what came back, which is the only way to tell denied from empty.
-- The native module is absent in Expo Go, so Health is feature-detected via
-  `expo-constants` *before* the module is required. Requiring it there resolves fine and
-  then throws from a property getter, which escapes a try/catch and crashes the render.
+## Training
 
-## Mobility and Core
+### The schedule recommends, never restricts
 
-Two extra programs, selectable on any day and **never scheduled for you**. They exist
-because "I want to stretch today" and "I want to do abs today" had no answer — mobility was
-one exercise buried at the end of Push/Pull, and core work was scattered across programs.
+You pick one to seven training weekdays. The app deals its three programs (Full Body, Posterior, Push/Pull) across them in week order and cycles when it runs out. **Every program stays selectable on every date.** Lifting on Tuesday because Monday fell through counts the same: `workoutCompletion` counts *sessions*, not scheduled sessions. The schedule only decides what is preselected and what "N of N" is measured against.
 
-Both are built from movements the workout catalog already names: the mobility session from
-its Flexibility/Mobility bank, the core session from the planks, holds and rotations its
-variations use. Nothing invented.
+Each program has three variations (A, B, C). You can run a different one for a single session without changing Settings. Switching with sets typed asks before discarding them.
 
-Two rules keep them honest, and both would be quietly wrong by default:
+### Mobility and Core
 
-- **They are not in `PROGRAMS`.** That list does double duty — what you can select, and what
-  gets dealt across your training days. Adding them to it would start landing a stretching
-  session on a Thursday as though it were a lifting day. `SELECTABLE_PROGRAMS` is the union;
-  only `PROGRAMS` cycles.
-- **They are not training sessions.** `isTrainingProgram` excludes them, so a Tuesday
-  mobility session cannot make the week read 4 of 3 and quietly hollow out the Training
-  non-negotiable.
+Two extra programs, selectable any day and **never scheduled for you**, built only from movements the catalog already names. Two rules keep them honest:
 
-Mobility is entirely equipment-free apart from the band dislocates, which is the point — it
-is the session you can do anywhere, including the day you have nothing with you.
+- They are not in `PROGRAMS`, which both defines what you can select and what gets dealt across training days. Adding them would land a stretching session on a Thursday as though it were lifting. `SELECTABLE_PROGRAMS` is the union; only `PROGRAMS` cycles.
+- They are not training sessions. `isTrainingProgram` excludes them, so a mobility day cannot make a week read 4 of 3.
 
-## Exercise detail screen
+### Deload
 
-Tap any exercise on the Lifting screen for how to perform it, what commonly goes wrong, and
-every set you have logged of it. Instructions live in `EXERCISE_LIBRARY`, keyed by name and
-kept separate from the programs — an exercise's description belongs to the movement, not to
-its appearance in one program, and once variations B and C land the same movement appears in
-several places.
+After four hard weeks (two or more lifting days each), the fifth is a deload: the same lifts and weights, two thirds of the sets, nothing to failure. It is **derived from the lifting dates you logged**, never stored, so there is no "I deloaded" flag to disagree with the sets. A week with fewer than two lifting days resets the cycle, so a week you mostly missed never earns a second week of being told to go easy. The dashboard gives a week of notice, and deload sessions are left out of the strength trend so the app does not warn about its own prescription.
 
-Every exercise also carries a `fullName` with no abbreviations, shown on the detail screen.
-That is what makes short names like `RDL (DB)` legible on the Lifting list rather than
-cryptic, so a test asserts any name containing an abbreviation has a fullName that expands it.
+### Effort and strength
 
-### Load is not always a number
+Each exercise records reps left in reserve. Unrated is `null`, never `0`, because zero claims the set went to failure and the estimate reads that as a maximal effort. The estimated max and its trend use the reps you did plus the reps you had left when rated.
 
-An exercise declares how its load is expressed: `lb`, `band`, or `none`. Bands come in
-colours and levels, so they are stored in `load_label` rather than forced into the numeric
-`weight` column where they would be averaged, formatted with a decimal, and compared against
-a dumbbell. Med balls are `lb`, because that is how they are sold.
+### Finishers
 
-Pull-ups are `none` with `canBeAssisted`, which shows an Assisted toggle. Eight assisted reps
-and eight unassisted are different sets; a history that conflates them is worse than one that
-shows nothing.
+An optional circuit offered at the end of a session, drawn from a wheel. It is never a training session: it does not count toward the weekly total, creates no lift entry, and writes only the circuit's name. The circuit screen is reachable again from history.
 
-A test asserts every scheduled exercise resolves to a library entry. The two tables are
-joined by name, so a typo in either produces an exercise with no instructions — silently, and
-only on the day you next train it.
+### Exercise detail
 
-## Navigation: why there is a `(tabs)` group
+Tap an exercise for how to do it, what commonly goes wrong, and every set you have logged of it. Instructions live in `EXERCISE_LIBRARY`, keyed by name and separate from the programs, because a description belongs to the movement. Every exercise has an abbreviation-free `fullName`, and a test fails if a short name like `RDL (DB)` lacks one.
 
-The root layout is a **Stack**; the tab bar is one screen inside it, grouped under `(tabs)`
-so the group name stays out of the URL. Detail screens sit alongside that group and push
-over the whole tab bar.
+The two tables are joined by name, so a typo in either gives an exercise with no instructions, silently, on the day you next train it. A test asserts every scheduled exercise resolves.
 
-This is not decoration. **A route file inside a native tab navigator with no matching
-`NativeTabs.Trigger` is silently unreachable** — `router.push` resolves and does nothing,
-which is how an earlier version of this app shipped a Weekly Review screen no button could
-open. `hidden` on a Trigger is not a workaround either: per the SDK 57 docs it means the tab
-"cannot be navigated to in any way".
+**Load is not always a number.** An exercise declares its load as `lb`, `band`, or `none`. Bands are colours and levels, stored in `load_label` rather than the numeric `weight` column, where they would be averaged and compared with a dumbbell. Pull-ups are `none` with `canBeAssisted`: eight assisted reps and eight unassisted are different sets, and the app shows the route off the assistance.
 
-Screens under a native header pass `topInset={false}` to `Screen`, because the header has
-already consumed the top safe-area inset and applying it twice leaves a visible dead band.
+## Weekly review
 
-## Training schedule
+Protein, calories and training are scored for the reviewed week as a pass/fail list, using the same 5-of-7 bar as the suggestion engine. Training is all-or-nothing against the sessions you scheduled. An item shows `—`, not a cross, when it cannot be scored (no height or age, so no targets): unscoreable is not failed.
 
-You pick which weekdays you intend to train, one to seven of them, and the app deals its
-three programs — Full Body, Posterior, Push/Pull — across them in week order, cycling once
-they run out. Above three days a week the programs simply repeat; nothing needs a fourth.
+Three signals can block a calorie *cut* on the same footing, and the rationale names only the one that fired:
 
-**Every program stays selectable on every date.** Monday falling through and lifting on
-Tuesday instead is a normal week, not an error, and it counts the same: `workoutCompletion`
-counts *sessions*, never scheduled sessions. The schedule only decides what the app
-preselects and what "N of N" is measured against.
+- **Energy:** three or more low-energy days.
+- **Sleep quality:** three or more nights rated below 3. Quality is a separate 1–5 rating from sleep *hours* because eight bad hours and six good ones are different nights; it cannot be backfilled and stays unrated rather than inferred.
+- **Waist:** a drop of at least 0.25 in. At high protein while lifting, a flat scale with a shrinking waist is recomposition, not a stall, and suggesting a cut then is the wrong answer at the moment things are working. This gate sits above the protein-adherence gate (the tape measures the outcome that adherence exists to produce) and below the low-energy gate. A `null` waist changes nothing.
 
-Two things this replaces:
+**"Life happened"** is a per-day flag for a day that went sideways. It is context only and absent from every adherence denominator, so a bad week still reads as one. It is the one column that is `NOT NULL DEFAULT 0`: an unmarked day is a real "no", where a missing weight is an absence of data.
 
-- The old 4-day upper/lower split. Its `day_type` values survive on the rows that were
-  logged under it — rewriting them would claim you ran a program that did not exist at the
-  time — and `isTrainingProgram` still recognises them so past weeks keep their completion.
-- `DB Romanian Deadlift`, renamed to `RDL (DB)` by the v8 migration. `exercise_name` is the
-  join key behind "last time", so a movement that continues under a new name has to bring
-  its sets with it. `DB Overhead Press` was *not* renamed: it does not record whether those
-  sets were seated or standing, and those are different lifts, so it retires rather than
-  being merged into a position the data never captured.
+## Reminders
 
-## Sleep quality
+Two local notifications, scheduled with `expo-notifications`: an evening "Log today" (default 20:00) and a Monday "Your week is ready" (default 09:00, when the review first exists). Both are optional, applied the moment you set them, with no badge and no sound. The copy names what is waiting, never what you missed, and a test fails if it drifts.
 
-A 1-5 rating, separate from sleep *hours* on purpose: eight bad hours and six good ones are
-different nights, and only the hours can come from a watch. It cannot be backfilled — an
-existing night has hours but no rating, and it stays unrated rather than being inferred.
+The OS holds its own copy of the schedule, so every change goes through `syncReminders`, which cancels both fixed ids and reschedules from scratch. Diffing could accumulate a duplicate on each save. Reset also clears them.
 
-Three or more nights rated below 3 blocks a calorie cut, on exactly the same terms as three
-low-energy days. The plan's remedy for a stall alongside either is "look at sleep and stress
-first", and a direct rating is better evidence of that than inferring it from energy. Both
-signals feed one gate, and the rationale names only the one that actually fired — being told
-to fix your sleep in a week you slept fine would read as noise.
+The app never registers for remote push, but `expo-notifications` adds the `aps-environment` entitlement on its own, which breaks builds against a profile without Push. `plugins/with-local-notifications-only.js` removes it.
 
-## The three non-negotiables
+## Backup, restore and export
 
-Protein, calories, training — scored for the reviewed week and shown as a pass/fail list.
-Protein and calories use the same 5-of-7 bar as the suggestion engine's adherence gate, so
-"solid adherence" means one thing everywhere. Training is all-or-nothing against the number of
-days you scheduled: there is no partial credit here, because the point of a non-negotiable is that
-it is binary.
+Three ways data leaves the phone, all explicit.
 
-An item shows `—` rather than a cross when it cannot be scored at all (no height or age, so
-no targets). Unscoreable is not the same as failed, and a blank profile should not render as
-three broken promises.
+**Database backup** (Settings → Export) is a complete SQLite copy, produced with `serializeAsync`, **not** by copying the file at `databasePath`. The database runs in WAL mode, so recent commits sit in the `-wal` sidecar until a checkpoint. Copying `regymin.db` alone gives a file that opens, passes an integrity check, and silently lacks your latest days. Measured with 4 KB of uncheckpointed WAL: live 9 rows, naive copy 7, serialized copy 9. Restoring it in the app is not supported; use the cloud backup, or put the file back by hand.
 
-## "Life happened"
+**CSVs** are two files, because daily entries and lifts have different columns: `regymin-daily-YYYY-MM-DD.csv` and `regymin-lifts-YYYY-MM-DD.csv`.
 
-A per-day flag for a day that went sideways for reasons outside the plan. It is **context
-only** — deliberately absent from every adherence denominator, so a bad week still reads as a
-bad week. Marking days cannot move a percentage, which is what keeps the percentages worth
-looking at.
+- RFC 4180 quoting throughout. Reps are stored comma-separated (`8,8,7,6`) and notes are free text, so unquoted, one column becomes four and everything after it shifts, which looks fine and is silently wrong.
+- A UTF-8 BOM leads every file, or Excel decodes it as a legacy encoding and mangles accents and emoji.
+- A day you did not log is a blank cell, never `0` or `null`.
+- Files are written to the cache directory, not documents. They are a hand-off to the share sheet, and exports left in documents would pile up copies of your health data forever.
 
-It is the one column that is `NOT NULL DEFAULT 0` rather than nullable. That is the right
-call and not an oversight: a missing weight is an absence of data, but an unmarked day is a
-real "no".
+**Cloud backup** (Settings → Cloud backup) keeps one copy under your Apple ID, so a lost phone is recoverable by signing in on the new one. Sign in with Apple is exchanged for a Firebase session. It is Apple rather than anonymous auth because an anonymous ID lives only on the phone and would be lost with it.
 
-## Waist
+- One Firestore document per account at `backups/{uid}`, replaced by each backup. The security rule is `request.auth.uid == uid`; the API key identifies the project and is not a secret. A backup larger than about 900 KB is refused with a pointer to the file export.
+- **Restore is a button, a fetch, and a confirmation.** The backup is fetched and validated first, then the dialog states what is in it (days, lifts, date range) and that everything on the phone will be replaced. Only then is the database replaced, through the write queue. It is a replace, never a merge. There is no background upload and no automatic restore, because either would need a merge strategy, and a wrong merge on a dataset with one copy cannot be undone.
+- A backup that would lose data on restore (an entry with no date, a newer schema) is rejected whole rather than partially restored.
+- A build with no Firebase config shows the card as unavailable, and the rest of the app is unaffected.
 
-Optional, and measured weekly rather than daily — most rows have none, and a blank must
-never collapse to `0`. It is the one metric neither MyFitnessPal nor Apple Fitness records,
-so unlike weight and nutrition it cannot arrive through Health; it exists only if you enter it.
+## When something cannot be read
 
-It earns its place by changing the advice. At a high protein intake while lifting, a flat
-scale with a shrinking waist is **recomposition, not a stall** — losing fat while holding
-muscle, which is the outcome the plan is built for. Without waist, the weekly review reads
-those two weeks as a plateau and suggests cutting calories, which is the wrong answer at
-exactly the moment things are working. So a waist drop of at least 0.25 in (about what a
-tape resolves on a soft edge) blocks the cut.
+A failed read must never look like an empty one. On Log, Lifting and Settings a failed load keeps every control locked, says so, and offers **Try again**, because a blank form with Save enabled would write over what is really stored. On the dashboard, history and exercise screens it says so instead of "nothing logged yet". A finisher that fails to record raises an alert. `ErrorBoundary` covers failures below the root (typically the database failing to open) and hides the splash screen so it cannot stay up over a dead app.
 
-That gate sits *above* the protein-adherence gate on purpose: adherence is a process metric,
-while the tape measures the outcome that process exists to produce. It sits *below* the
-low-energy gate, because both say "hold" and wrecked sleep is the more actionable
-explanation. Not measuring changes nothing — a null waist leaves the older rules intact.
+## Navigation
 
-## Backup and export
+The root layout is a **Stack**. The tab bar is one screen inside it, grouped under `(tabs)` so the group name stays out of the URL, and detail screens sit beside that group and push over the whole tab bar.
 
-Settings → **Export** offers three files. **Back up database** is the one that can restore
-you; the two CSVs are for reading.
+This is not decoration. **A route file inside a native tab navigator with no matching `NativeTabs.Trigger` is silently unreachable**: `router.push` resolves and does nothing, which is how an earlier version shipped a Weekly Review screen no button could open. `hidden` on a Trigger is no workaround either; the SDK 57 docs say it means the tab "cannot be navigated to in any way".
 
-### The backup
+Screens under a native header pass `topInset={false}` to `Screen`, because the header has already consumed the top inset.
 
-A complete copy of the database — every table, openable by any SQLite tool, restorable byte
-for byte.
-
-It is produced with `serializeAsync`, **not** by copying the file at `databasePath`, and the
-difference is not theoretical. The database runs in WAL mode, so recent commits sit in the
-`-wal` sidecar until a checkpoint folds them in. Copying `regymin.db` alone produces a file
-that opens fine, passes an integrity check, and is silently missing your most recent days.
-Measured on a database with 4 KB of uncheckpointed WAL: the live database had 9 rows, the
-naive file copy had 7, the serialized copy had 9.
-
-There is no in-app restore yet. Recovery today means putting the file back by hand;
-automatic restore is part of the cloud backup work.
-
-### The CSVs
-
-Settings → **Export** writes a CSV and opens the share sheet. Two files, because daily
-entries and lifts have different columns and the share sheet takes one file at a time:
-`regymin-daily-YYYY-MM-DD.csv` and `regymin-lifts-YYYY-MM-DD.csv`.
-
-This is the only way data leaves the phone. There is no backend and no cloud sync, so
-without it the SQLite file — and whatever an iPhone backup happens to contain — is the only
-copy that exists.
-
-Details that matter for a file you may open years from now:
-
-- **RFC 4180 throughout.** Reps are stored comma-separated (`8,8,7,6`) and notes are free
-  text, so quoting is not optional — unquoted, one column becomes four and every column
-  after it shifts, which looks fine and is silently wrong.
-- **A UTF-8 BOM leads every file.** Excel otherwise decodes a `.csv` as the system legacy
-  encoding and mangles any accent or emoji in a note.
-- **Empty means empty.** A day you did not log reads as a blank cell, never `0` or `null`.
-- Files are written to the cache directory, not documents: they are a hand-off to the share
-  sheet, and exports left in documents would pile up copies of your health data forever.
+Every screen sits on `components/screen.tsx`. Don't hand-roll a `SafeAreaView` + `ScrollView`: under a parent with `alignItems: 'center'` a child ScrollView sizes to its content, and `width: '100%'` then resolves against that and pushes the layout off the screen edge. `Screen` solves it once, with a stretching scroller and the max-width cap on an inner column.
 
 ## Tests
 
 ```bash
-npm test          # once
+npm test            # once
 npm run test:watch
+npx tsc --noEmit
+npx expo lint
 ```
 
-CI (`.github/workflows/ci.yml`) runs `npx tsc --noEmit`, `npx expo lint` and `npx jest` on every push and pull request; run the same three before pushing.
+CI (`.github/workflows/ci.yml`) runs `tsc`, lint and `jest` on every push and pull request. Run the same three before pushing.
 
-Covers the domain rules in `src/lib/`, the SQLite migrations, the rendered screens in `src/app/__tests__/`, and the native boundaries (`health-source`, `cloud-auth`, `cloud-sync`, `export-file`, `reminder-source`) against fakes. Fixtures that depend on the date are anchored to calendar weeks, not offsets from today, so the suite does not depend on the weekday it runs on. The migration tests are the part below. Migration tests run the real `migrateDbIfNeeded` against an in-memory `node:sqlite` database (built into Node 22+, so no extra dependency), including upgrades from every prior schema version.
+The suite covers the domain rules in `src/lib/`, the SQLite migrations, every screen rendered in `src/app/__tests__/`, and the native boundaries (`health-source`, `cloud-auth`, `cloud-sync`, `export-file`, `reminder-source`) against fakes. Anything that computes a number you would act on is mutation-tested: break the code on purpose and a test must fail.
 
-The `seedV1Schema`/`seedV2Schema` helpers in `src/db/__tests__/test-db.ts` are historical records of shipped schemas. Do not "tidy" them toward the current schema — that leaves the upgrade path untested while still passing.
+- Fixtures that depend on the date are anchored to calendar weeks, never offsets from today, so the suite does not depend on the weekday it runs on.
+- The mocked `useFocusEffect` in screen tests re-runs when its callback changes, as the real one does. Run once only, it hides every reload.
+- Migration tests run the real `migrateDbIfNeeded` against an in-memory `node:sqlite` database (Node 22+), including upgrades from every prior schema version. The `seedV1Schema` / `seedV2Schema` helpers in `src/db/__tests__/test-db.ts` are historical records of shipped schemas. Do not "tidy" them toward the current one, which would leave the upgrade path untested while still passing.
 
 ## Dependencies
 
-Expo SDK 57 pins `react`, `react-dom`, `react-native`, `react-native-reanimated`, `react-native-worklets` and `react-native-svg` to exact versions, so Dependabot ignores them (`.github/dependabot.yml`). Move them with `npx expo install --fix`, then confirm with `npx expo-doctor`. Majors move together at the next SDK upgrade. `npm audit` findings are build tooling (the Expo CLI and Metro), not code that ships in the app, and their only offered fixes are breaking downgrades.
+Expo SDK 57 pins `react`, `react-dom`, `react-native`, `react-native-reanimated`, `react-native-worklets` and `react-native-svg` to exact versions, so Dependabot ignores them (`.github/dependabot.yml`). Move them with `npx expo install --fix`, then confirm with `npx expo-doctor`. Majors move together at the next SDK upgrade. `npm audit` findings are build tooling (Expo CLI, Metro), not code that ships in the app, and the only fixes offered are breaking downgrades.
 
 ## Installing on a device
 
@@ -250,36 +153,29 @@ npx eas build -p ios --profile preview
 
 iOS ad hoc needs a paid Apple Developer account. The provisioning profile bakes in the device allow-list at build time, so a device registered afterwards cannot install that build.
 
+Distribution is direct to the device. There is no App Store listing; if that changes, accessibility and the privacy surface need a real pass first.
+
 ## Project structure
 
 ```text
 src/
-  app/            # Expo Router screens (file-based routing)
-  components/     # Shared UI (Screen, Card, Field, ThemedText, WeightChart, tab bar)
-  constants/      # Theme (colors/spacing) and fixed exercise reference lists
-  db/             # SQLite schema + queries
-  hooks/          # useTheme, useColorScheme
-  lib/            # Core calculations (rolling average, BMI, targets, weekly summaries)
+  app/            # Expo Router screens, and their render tests in __tests__/
+  components/     # Shared UI: Screen, Card, Field, LoadFailure, ErrorBoundary, CloudBackupCard, tab bar
+  constants/      # Theme, exercise library and programs, finishers
+  db/             # SQLite schema, migrations, queries
+  hooks/          # useTheme, useToday, useAsyncAction
+  lib/            # Pure rules (calculations, deload, strength, reminders, csv, cloud-backup),
+                  # and the thin native boundaries (*-source.ts, cloud-*.ts, export-file.ts)
 ```
 
-Every screen sits on `components/screen.tsx`. Use it rather than hand-rolling a
-`SafeAreaView` + `ScrollView`: a parent with `alignItems: 'center'` makes a child ScrollView
-size to its content instead of the viewport, and `width: '100%'` on the content container
-then resolves against that, silently pushing the layout off the screen edge. `Screen` solves
-that once — the scroller always stretches, and the max-width cap lives on an inner column.
+Logic that decides something lives in a pure module with its own tests. The file that touches a native module or the network is kept thin and apart (`health.ts` / `health-source.ts`, `reminders.ts` / `reminder-source.ts`), so the part worth testing is on the other side of that line.
 
 ## Data model
 
-- `daily_entries` — one row per date: weight, waist, calories, protein, water, sleep hours, sleep quality, steps, energy rating, workout type, notes
-- `lift_entries` — one row per date + exercise: weight, reps
-- `settings` — goal weight, optional starting weight, height, age, daily calorie deficit
+Three tables: `daily_entries` (one row per date), `lift_entries` (one row per date and exercise), and `settings` (one row). See `src/db/schema.ts` for the columns and the migration history; the schema version is `DATABASE_VERSION`.
 
-Calorie/protein targets are deliberately **not** stored. They are computed from current
-weight by `calculateTargets`; the deficit is the single user-controlled calorie lever.
+Every measurement is nullable, and no average, chart or export may turn an absence into a number. Calorie and protein targets are **not** stored: `calculateTargets` computes them from current weight, and the daily deficit is the single calorie lever, which also determines whether you are cutting, maintaining or gaining.
 
-## Notes
+The 7-day rolling average uses the trailing seven calendar days, averaging what was logged (missing days are skipped, not interpolated), and appears only once seven days have passed since your first entry.
 
-- The 7-day rolling average uses the trailing 7 calendar days, averaging whatever was actually logged in that window (missing days are skipped, not interpolated), and only appears once at least 7 days have passed since your first entry.
-- The training schedule is a suggestion, never a rule — see below.
-- No push notifications in v1 — see the project history for why (iOS Web/local push reliability without a backend).
-- Distribution is direct-to-device for now (Expo Go / `expo run:ios` / `expo run:android`), not an app store listing. EAS Build + Submit is the path if that changes later.
+Two renames are worth knowing about. The old 4-day upper/lower split's `day_type` values survive on rows logged under it, because rewriting them would claim you ran a program that did not exist then, and `isTrainingProgram` still recognises them. `DB Romanian Deadlift` became `RDL (DB)` in the v8 migration, because `exercise_name` is the join key behind "last time" and a movement that continues must bring its sets with it. `DB Overhead Press` was *not* merged into anything: it never recorded whether sets were seated or standing, which are different lifts, so it retires.
