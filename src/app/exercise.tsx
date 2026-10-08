@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { StyleSheet } from 'react-native';
 
 import { Card } from '@/components/card';
+import { LoadFailure } from '@/components/load-failure';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -34,26 +35,35 @@ export default function ExerciseScreen() {
   /** Every date with a lift on it, only to work out which weeks were deloads. */
   const [liftDates, setLiftDates] = useState<string[]>([]);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  const load = useCallback(
+    async (signal: { cancelled: boolean }) => {
+      try {
+        const [rows, dates] = await Promise.all([
+          listLiftEntriesForExercise(db, exerciseName),
+          listAllLiftDates(db),
+        ]);
+        if (signal.cancelled) return;
+        setHistory(rows);
+        setLiftDates(dates);
+        setLoadFailed(false);
+      } catch (error) {
+        console.error('Failed to load exercise history:', error);
+        if (!signal.cancelled) setLoadFailed(true);
+      }
+    },
+    [db, exerciseName]
+  );
+
   useFocusEffect(
     useCallback(() => {
-      let cancelled = false;
-      (async () => {
-        try {
-          const [rows, dates] = await Promise.all([
-            listLiftEntriesForExercise(db, exerciseName),
-            listAllLiftDates(db),
-          ]);
-          if (cancelled) return;
-          setHistory(rows);
-          setLiftDates(dates);
-        } catch (error) {
-          console.error('Failed to load exercise history:', error);
-        }
-      })();
+      const signal = { cancelled: false };
+      load(signal);
       return () => {
-        cancelled = true;
+        signal.cancelled = true;
       };
-    }, [db, exerciseName])
+    }, [load])
   );
 
   // Only ever one exercise here, so the grouping in strengthTrends collapses to one entry
@@ -158,14 +168,22 @@ export default function ExerciseScreen() {
         </Card>
       ) : null}
 
+      {loadFailed ? (
+        <LoadFailure what="your history" savingPaused={false} onRetry={() => load({ cancelled: false })} />
+      ) : null}
+
       <Card style={styles.card}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           YOUR HISTORY
         </ThemedText>
         {history.length === 0 ? (
-          <ThemedText themeColor="textSecondary">
-            Nothing logged yet. Your sets will build up here as you go.
-          </ThemedText>
+          // Not claimed when the read failed: "nothing logged" would be a statement about
+          // data this screen could not see.
+          loadFailed ? null : (
+            <ThemedText themeColor="textSecondary">
+              Nothing logged yet. Your sets will build up here as you go.
+            </ThemedText>
+          )
         ) : (
           history.map((entry) => (
             <ThemedView key={entry.id} style={styles.historyRow}>

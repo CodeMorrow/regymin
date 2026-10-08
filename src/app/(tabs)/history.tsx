@@ -4,6 +4,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { FlatList, Pressable, StyleSheet } from 'react-native';
 
 import { Card } from '@/components/card';
+import { LoadFailure } from '@/components/load-failure';
 import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
@@ -26,24 +27,43 @@ export default function HistoryScreen() {
    *  lifts it belongs to rather than only the numbers logged against it. */
   const [liftDays, setLiftDays] = useState<Record<string, string>>({});
 
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
-      (async () => {
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  const load = useCallback(
+    async (signal: { cancelled: boolean }) => {
+      try {
         // Unbounded on purpose: this screen's whole job is showing full history, and
         // allWeeklySummaries needs every entry to honor its "from the first logged
         // entry" contract. At realistic personal-app scale (one row/day, single user)
         // even a decade of daily use is a few thousand small rows -- cheap to load.
         const [all, sessions] = await Promise.all([listDailyEntries(db), listLiftDays(db)]);
-        if (cancelled) return;
+        if (signal.cancelled) return;
         setEntries(all);
         setLiftDays(Object.fromEntries(sessions.map((s) => [s.date, s.dayType])));
-      })();
-      return () => {
-        cancelled = true;
-      };
-    }, [db])
+        setLoadFailed(false);
+      } catch (error) {
+        console.error('Failed to load history:', error);
+        if (!signal.cancelled) setLoadFailed(true);
+      }
+    },
+    [db]
   );
+
+  useFocusEffect(
+    useCallback(() => {
+      const signal = { cancelled: false };
+      load(signal);
+      return () => {
+        signal.cancelled = true;
+      };
+    }, [load])
+  );
+
+  /** Shown above either list. Not "nothing logged yet": that would be a claim about rows
+   *  this screen could not read. */
+  const failure = loadFailed ? (
+    <LoadFailure what="your history" savingPaused={false} onRetry={() => load({ cancelled: false })} />
+  ) : null;
 
   const weeks: WeeklySummary[] = useMemo(
     () => (mode === 'Weekly' ? allWeeklySummaries(entries) : []),
@@ -58,7 +78,8 @@ export default function HistoryScreen() {
           keyExtractor={(item) => item.date}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-          ListEmptyComponent={<Empty message="Nothing logged yet. Your first entry starts the trend." />}
+          ListHeaderComponent={failure}
+          ListEmptyComponent={loadFailed ? null : <Empty message="Nothing logged yet. Your first entry starts the trend." />}
           renderItem={({ item }) => (
             <Pressable
               onPress={() => router.push({ pathname: '/log', params: { date: item.date } })}
@@ -111,7 +132,8 @@ export default function HistoryScreen() {
           keyExtractor={(item) => item.weekStart}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-          ListEmptyComponent={<Empty message="Nothing logged yet." />}
+          ListHeaderComponent={failure}
+          ListEmptyComponent={loadFailed ? null : <Empty message="Nothing logged yet." />}
           renderItem={({ item }) => (
             <Card style={styles.weekCard}>
               <ThemedView style={styles.weekHeading}>

@@ -21,8 +21,8 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(callback, []);
+    // Re-runs when the callback changes, as the real one does.
+    useEffect(callback, [callback]);
   },
 }));
 
@@ -176,5 +176,57 @@ describe('the History screen', () => {
     // A dash where the change would go, and no change of any size anywhere on the card.
     expect(screen.queryByText(/lb$/)).toBeNull();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+  });
+});
+
+describe('when history cannot be loaded', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  const FAILED = /Couldn.t load your history/;
+
+  it('says so, instead of telling you nothing has been logged', async () => {
+    // "Nothing logged yet" would be a claim about rows this screen could not read -- and the
+    // one thing that sentence is for is welcoming someone who really has none.
+    mocked.listDailyEntries.mockRejectedValue(new Error('database is locked'));
+    await renderHistory();
+
+    expect(await screen.findByText(FAILED)).toBeTruthy();
+    expect(screen.queryByText(/Nothing logged yet/)).toBeNull();
+  });
+
+  it('says so on the weekly view too', async () => {
+    mocked.listDailyEntries.mockRejectedValue(new Error('database is locked'));
+    await renderHistory();
+    await fireEvent.press(screen.getByText('Weekly'));
+
+    expect(await screen.findByText(FAILED)).toBeTruthy();
+    expect(screen.queryByText(/Nothing logged yet/)).toBeNull();
+  });
+
+  it('shows the days after Try again, once the read works', async () => {
+    mocked.listDailyEntries.mockRejectedValueOnce(new Error('database is locked'));
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', weight: 228.4 })]);
+    await renderHistory();
+
+    await fireEvent.press(await screen.findByLabelText('Try again'));
+
+    expect(await screen.findByText('Wed, Aug 12')).toBeTruthy();
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('reads a failure of the lifting-days query as a failed load too', async () => {
+    mocked.listLiftDays.mockRejectedValue(new Error('database is locked'));
+    await renderHistory();
+
+    expect(await screen.findByText(FAILED)).toBeTruthy();
+  });
+
+  it('still welcomes someone with nothing logged when the read worked', async () => {
+    await renderHistory();
+
+    expect(await screen.findByText(/Your first entry starts the trend/)).toBeTruthy();
+    expect(screen.queryByText(FAILED)).toBeNull();
   });
 });

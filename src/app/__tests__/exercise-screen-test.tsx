@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { subDays } from 'date-fns';
 
 import ExerciseScreen from '@/app/exercise';
@@ -27,8 +27,8 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(callback, []);
+    // Re-runs when the callback changes, as the real one does.
+    useEffect(callback, [callback]);
   },
 }));
 
@@ -200,5 +200,55 @@ describe('the exercise screen', () => {
     await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
     expect(screen.getByText(/205 lb/)).toBeTruthy();
     expect(screen.getByText(/195 lb/)).toBeTruthy();
+  });
+});
+
+describe('when the history cannot be loaded', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  const FAILED = /Couldn.t load your history/;
+
+  it('says so, and does not claim that nothing has been logged', async () => {
+    mocked.listLiftEntriesForExercise.mockRejectedValue(new Error('database is locked'));
+    await renderExercise();
+
+    expect(await screen.findByText(FAILED)).toBeTruthy();
+    expect(screen.queryByText(/Nothing logged yet/)).toBeNull();
+  });
+
+  it('keeps the instructions, which do not depend on the database', async () => {
+    mocked.listLiftEntriesForExercise.mockRejectedValue(new Error('database is locked'));
+    await renderExercise();
+
+    expect(await screen.findByText('HOW TO DO IT')).toBeTruthy();
+  });
+
+  it('does not talk about saving, since nothing here is written', async () => {
+    mocked.listLiftEntriesForExercise.mockRejectedValue(new Error('database is locked'));
+    await renderExercise();
+    await screen.findByText(FAILED);
+
+    expect(screen.getByText('Nothing was changed.')).toBeTruthy();
+    expect(screen.queryByText(/saving is paused/)).toBeNull();
+  });
+
+  it('shows the sets after Try again, once the read works', async () => {
+    mocked.listLiftEntriesForExercise.mockRejectedValueOnce(new Error('database is locked'));
+    mocked.listLiftEntriesForExercise.mockResolvedValue([entry({ date: ago(10), weight: 225, reps: '5,5,5' })]);
+    await renderExercise();
+
+    await fireEvent.press(await screen.findByLabelText('Try again'));
+
+    await waitFor(() => expect(screen.getByText(/225 lb/)).toBeTruthy());
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('says nothing is logged when the read worked and there was nothing', async () => {
+    await renderExercise();
+
+    expect(await screen.findByText(/Nothing logged yet/)).toBeTruthy();
+    expect(screen.queryByText(FAILED)).toBeNull();
   });
 });

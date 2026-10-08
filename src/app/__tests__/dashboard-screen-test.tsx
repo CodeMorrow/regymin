@@ -29,8 +29,8 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(callback, []);
+    // Re-runs when the callback changes, as the real one does.
+    useEffect(callback, [callback]);
   },
 }));
 
@@ -307,3 +307,34 @@ function liftSet(over: Partial<StrengthSet> & { date: string }): StrengthSet {
     ...over,
   };
 }
+
+describe('when the dashboard cannot be loaded', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  const FAILED = /Couldn.t load your numbers/;
+
+  it('says so, instead of presenting an empty dashboard as the real one', async () => {
+    mocked.listLiftSets.mockRejectedValue(new Error('database is locked'));
+    await renderDashboard();
+
+    expect(await screen.findByText(FAILED)).toBeTruthy();
+  });
+
+  it('shows your numbers after Try again, once the read works', async () => {
+    mocked.listLiftSets.mockRejectedValueOnce(new Error('database is locked'));
+    await renderDashboard();
+
+    await fireEvent.press(await screen.findByLabelText('Try again'));
+
+    await waitFor(() => expect(screen.queryByText(FAILED)).toBeNull());
+    expect(mocked.listLiftSets).toHaveBeenCalledTimes(2);
+  });
+
+  it('says nothing when every read worked', async () => {
+    await renderDashboard();
+
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+});

@@ -6,6 +6,7 @@ import { StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { LoadFailure } from '@/components/load-failure';
 import { PlanCard } from '@/components/plan-card';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
@@ -72,10 +73,11 @@ export default function DashboardScreen() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [liftDates, setLiftDates] = useState<string[]>([]);
 
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
-      (async () => {
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  const load = useCallback(
+    async (signal: { cancelled: boolean }) => {
+      try {
         const today = new Date();
         const rangeStart = toDateKey(subDays(today, FETCH_WINDOW_DAYS - 1));
         const [windowEntries, first, s, lifts, allLifts] = await Promise.all([
@@ -85,17 +87,29 @@ export default function DashboardScreen() {
           listLiftDatesInRange(db, rangeStart, toDateKey(today)),
           listLiftSets(db),
         ]);
-        if (cancelled) return;
+        if (signal.cancelled) return;
         setEntries(windowEntries);
         setFirstEntryDate(first);
         setSettings(s);
         setLiftDates(lifts);
         setLifts(allLifts);
-      })();
+        setLoadFailed(false);
+      } catch (error) {
+        console.error('Failed to load the dashboard:', error);
+        if (!signal.cancelled) setLoadFailed(true);
+      }
+    },
+    [db]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      const signal = { cancelled: false };
+      load(signal);
       return () => {
-        cancelled = true;
+        signal.cancelled = true;
       };
-    }, [db])
+    }, [load])
   );
 
   const today = useToday();
@@ -155,6 +169,9 @@ export default function DashboardScreen() {
 
   return (
     <Screen>
+      {loadFailed ? (
+        <LoadFailure what="your numbers" savingPaused={false} onRetry={() => load({ cancelled: false })} />
+      ) : null}
       <ThemedView style={styles.hero}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           7-DAY AVERAGE
