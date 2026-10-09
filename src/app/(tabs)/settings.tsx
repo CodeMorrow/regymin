@@ -7,6 +7,8 @@ import { Button } from '@/components/button';
 import { LoadFailure } from '@/components/load-failure';
 import { Card } from '@/components/card';
 import { CloudBackupCard } from '@/components/cloud-backup-card';
+import { isFaultMenuEnabled } from '@/dev/faults';
+import { FaultMenu } from '@/dev/fault-ui';
 import { Field } from '@/components/field';
 import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
@@ -670,6 +672,9 @@ export default function SettingsScreen() {
           Reset all data
         </ThemedText>
       </Pressable>
+
+      {/* Last, and only in a build made with it: development, or the `preview` profile. */}
+      {isFaultMenuEnabled() ? <FaultMenu /> : null}
     </Screen>
   );
 }

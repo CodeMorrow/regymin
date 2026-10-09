@@ -110,6 +110,14 @@ Three ways data leaves the phone, all explicit.
 
 A failed read must never look like an empty one. On Log, Lifting and Settings a failed load keeps every control locked, says so, and offers **Try again**, because a blank form with Save enabled would write over what is really stored. On the dashboard, history and exercise screens it says so instead of "nothing logged yet". A finisher that fails to record raises an alert. `ErrorBoundary` covers failures below the root (typically the database failing to open) and hides the splash screen so it cannot stay up over a dead app.
 
+## Testing the error states: the fault menu
+
+A failed read or a refused permission is hard to produce by hand, and an error state nobody has seen is one nobody knows works. Settings → **Developer · Fault injection** makes things fail on purpose: database reads and writes, the cloud backup (no connection, expired sign-in, service down, an unreadable backup), Health returning nothing, notifications refused, no share sheet, and a render crash. Each fault says what to do and what you should then see, and is Off, Once (the next attempt only) or On (until turned off). A red strip across the top names whatever is armed, and faults reset when the app restarts.
+
+It exists only in a build made with it: development, or a release built with `EXPO_PUBLIC_FAULT_MENU=1`, which `eas.json` sets for `preview` and **not** for `production` (a test reads the file to keep it that way). Everywhere else every function in `src/dev/faults.ts` is a no-op, the database is not patched, and nothing is rendered, so a production app cannot be told to fail.
+
+The database is failed by patching `SQLiteDatabase` once (`src/dev/db-faults.ts`) rather than editing queries. A fault throws *before* the real method runs, so a failed write never leaves a row half written, and statements that end a transaction are never failed, since a rollback that fails leaves the transaction open. A test runs every query in `queries.ts` through it and fails if a new one is not listed, so none can fall outside the menu's reach.
+
 ## Navigation
 
 The root layout is a **Stack**. The tab bar is one screen inside it, grouped under `(tabs)` so the group name stays out of the URL, and detail screens sit beside that group and push over the whole tab bar.
@@ -163,6 +171,7 @@ src/
   components/     # Shared UI: Screen, Card, Field, LoadFailure, ErrorBoundary, CloudBackupCard, tab bar
   constants/      # Theme, exercise library and programs, finishers
   db/             # SQLite schema, migrations, queries
+  dev/            # Fault injection for testing error states (no-op outside preview/dev builds)
   hooks/          # useTheme, useToday, useAsyncAction
   lib/            # Pure rules (calculations, deload, strength, reminders, csv, cloud-backup),
                   # and the thin native boundaries (*-source.ts, cloud-*.ts, export-file.ts)

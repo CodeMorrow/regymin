@@ -1,4 +1,5 @@
 import config from '../../../app.json';
+import eas from '../../../eas.json';
 
 /**
  * Guards on the native config that only fail at build time otherwise.
@@ -27,5 +28,31 @@ describe('iOS entitlements', () => {
     // Listing it adds nothing here -- it autolinks either way -- and would only make the
     // push entitlement look intentional.
     expect(names).not.toContain('expo-notifications');
+  });
+});
+
+describe('the developer fault menu', () => {
+  // The menu lets a build be told to fail. It belongs in the build you test on your own
+  // phone and nowhere near the one you would ship, and the only thing deciding that is this
+  // file -- so a test reads it.
+  const profiles = eas.build as Record<string, { env?: Record<string, string> }>;
+
+  it('is switched on for the preview build you install on your own phone', () => {
+    expect(profiles.preview.env?.EXPO_PUBLIC_FAULT_MENU).toBe('1');
+  });
+
+  it('is not switched on for production', () => {
+    expect(profiles.production.env?.EXPO_PUBLIC_FAULT_MENU).toBeUndefined();
+  });
+
+  it('is not switched on for every profile at once', () => {
+    // A top-level env would reach production too.
+    expect((eas as { build: { env?: unknown } }).build.env).toBeUndefined();
+  });
+
+  it('is not baked into the app config, where every build would inherit it', () => {
+    const extra = config.expo.extra as Record<string, unknown>;
+    expect(JSON.stringify(extra)).not.toContain('FAULT_MENU');
+    expect(JSON.stringify(config)).not.toContain('FAULT_MENU');
   });
 });

@@ -95,6 +95,8 @@ const SETTINGS = {
 };
 
 beforeEach(() => {
+  // The fault menu is its own concern, and its text would crowd the queries below.
+  (globalThis as { __DEV__?: boolean }).__DEV__ = false;
   jest.clearAllMocks();
   mocked.getSettings.mockResolvedValue(SETTINGS);
   mocked.getFirstEntryDate.mockResolvedValue(null);
@@ -632,5 +634,36 @@ describe('when a save fails', () => {
     expect(screen.queryByLabelText('Saved ✓')).toBeNull();
     // And the screen is usable again, so you can try once more.
     expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
+  });
+});
+
+describe('the developer fault menu', () => {
+  const MENU = 'DEVELOPER · FAULT INJECTION';
+
+  it('is not on the screen in a build made without it', async () => {
+    await renderSettings();
+
+    expect(screen.queryByText(MENU)).toBeNull();
+    expect(screen.queryByLabelText('Clear all faults')).toBeNull();
+  });
+
+  it('is at the bottom of the screen in a build made with it', async () => {
+    (globalThis as { __DEV__?: boolean }).__DEV__ = true;
+    await renderSettings();
+
+    expect(screen.getByText(MENU)).toBeTruthy();
+    expect(screen.getByLabelText('Reads fail: On')).toBeTruthy();
+  });
+
+  it('is on the screen in a release build made with the flag', async () => {
+    const original = process.env.EXPO_PUBLIC_FAULT_MENU;
+    process.env.EXPO_PUBLIC_FAULT_MENU = '1';
+    try {
+      await renderSettings();
+      expect(screen.getByText(MENU)).toBeTruthy();
+    } finally {
+      if (original === undefined) delete process.env.EXPO_PUBLIC_FAULT_MENU;
+      else process.env.EXPO_PUBLIC_FAULT_MENU = original;
+    }
   });
 });
