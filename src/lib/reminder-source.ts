@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 
+import { takeFault } from '@/dev/faults';
 import {
   DAILY_REMINDER_ID,
   WEEKLY_REMINDER_ID,
@@ -40,6 +41,8 @@ Notifications.setNotificationHandler({
  * same reasoning that keeps the Health prompt behind its own opt-in.
  */
 export async function ensureReminderPermission(): Promise<boolean> {
+  // The developer menu: as if iOS had refused, without touching the real permission.
+  if (takeFault('reminder-denied')) return false;
   try {
     const existing = await Notifications.getPermissionsAsync();
     if (existing.granted) return true;

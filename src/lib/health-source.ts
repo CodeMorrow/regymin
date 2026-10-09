@@ -1,6 +1,7 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
 
+import { takeFault } from '@/dev/faults';
 import {
   buildAuthRequest,
   latestQuantity,
@@ -113,7 +114,9 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
   };
 
   const hk = loadModule();
-  if (!hk || !isHealthAvailable()) return empty;
+  // The last test is the developer menu: Health that answers with nothing, which is how a
+  // refused permission looks. Last, so it is only used up on a device that could have answered.
+  if (!hk || !isHealthAvailable() || takeFault('health-empty')) return empty;
 
   const { from, to } = dayBounds(date);
   // The date range nests under `filter.date`, and `limit` is required -- a non-positive

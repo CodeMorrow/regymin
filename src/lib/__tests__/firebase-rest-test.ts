@@ -1,3 +1,4 @@
+import { clearFaults, setFault } from '@/dev/faults';
 import {
   CloudError,
   EXPIRY_SKEW_MS,
@@ -281,3 +282,110 @@ describe('fetchBackupDocument', () => {
     await expect(fetchBackupDocument(CONFIG, SESSION)).rejects.toThrow(CloudError);
   });
 });
+
+describe('injected faults', () => {
+  // The developer menu fails the REST client before it reaches the network, so the screens
+  // can be shown each error with a real phone and a working connection.
+  const SESSION = { uid: 'uid-1', idToken: 'id.jwt', refreshToken: 'r', expiresAt: Date.now() + 3_600_000 };
+  const BACKUP = {
+    json: '{"format":1}',
+    createdAt: '2026-08-12T18:00:00.000Z',
+    appVersion: '1.0.0',
+    schemaVersion: 9,
+  };
+
+  afterEach(() => clearFaults());
+
+  it('fails as a dropped connection, without making a request', async () => {
+    const { fetchMock } = stubFetch();
+    setFault('cloud-network', 'on');
+
+    await expect(fetchBackupDocument(CONFIG, SESSION)).rejects.toMatchObject({ name: 'CloudError', code: 'network' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fails as an expired sign-in, with the message a real 401 gives', async () => {
+    stubFetch();
+    setFault('cloud-unauthenticated', 'on');
+
+    await expect(fetchBackupDocument(CONFIG, SESSION)).rejects.toMatchObject({
+      code: 'unauthenticated',
+      message: 'Your sign-in has expired. Sign in again to back up.',
+    });
+  });
+
+  it('fails as a service outage, with the message a real 503 gives', async () => {
+    stubFetch();
+    setFault('cloud-unavailable', 'on');
+
+    await expect(fetchBackupDocument(CONFIG, SESSION)).rejects.toMatchObject({
+      code: 'unavailable',
+      message: 'The backup service is unavailable right now. Try again in a moment.',
+    });
+  });
+
+  it('reaches writes too, not only reads', async () => {
+    const { fetchMock } = stubFetch();
+    setFault('cloud-network', 'on');
+
+    await expect(writeBackupDocument(CONFIG, SESSION, BACKUP)).rejects.toMatchObject({ code: 'network' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reaches sign-in and refresh as well', async () => {
+    stubFetch();
+    setFault('cloud-unavailable', 'on');
+
+    await expect(refreshSessionVia()).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
+  it('fails only the next request when it is a one-shot', async () => {
+    stubFetch({ status: 404 });
+    setFault('cloud-network', 'once');
+
+    await expect(fetchBackupDocument(CONFIG, SESSION)).rejects.toMatchObject({ code: 'network' });
+    await expect(fetchBackupDocument(CONFIG, SESSION)).resolves.toBeNull();
+  });
+
+  it('uses up only one fault per request, when several are armed', async () => {
+    stubFetch({ status: 404 });
+    setFault('cloud-network', 'once');
+    setFault('cloud-unavailable', 'once');
+
+    await expect(fetchBackupDocument(CONFIG, SESSION)).rejects.toMatchObject({ code: 'network' });
+    await expect(fetchBackupDocument(CONFIG, SESSION)).rejects.toMatchObject({ code: 'unavailable' });
+  });
+
+  it('serves a backup that cannot be read, in place of the real one', async () => {
+    const stored = encodeBackupDocument(BACKUP);
+    stubFetch({ status: 200, body: stored });
+    setFault('cloud-bad-backup', 'on');
+
+    const result = await fetchBackupDocument(CONFIG, SESSION);
+
+    expect(result?.json).toBe('{not json');
+    expect(() => JSON.parse(result!.json)).toThrow();
+  });
+
+  it('serves the unreadable backup even when nothing is stored, so Restore can be tried on a fresh account', async () => {
+    stubFetch({ status: 404 });
+    setFault('cloud-bad-backup', 'on');
+
+    await expect(fetchBackupDocument(CONFIG, SESSION)).resolves.toMatchObject({ json: '{not json' });
+  });
+
+  it('leaves the real backup alone once the fault is off', async () => {
+    stubFetch({ status: 200, body: encodeBackupDocument(BACKUP) });
+    setFault('cloud-bad-backup', 'on');
+    setFault('cloud-bad-backup', 'off');
+
+    await expect(fetchBackupDocument(CONFIG, SESSION)).resolves.toEqual(BACKUP);
+  });
+});
+
+function refreshSessionVia() {
+  // Imported here so the sign-in and refresh calls are exercised through the same `send`.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { refreshSession } = require('@/lib/firebase-rest') as typeof import('@/lib/firebase-rest');
+  return refreshSession(CONFIG, 'refresh-token');
+}

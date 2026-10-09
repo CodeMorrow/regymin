@@ -371,3 +371,50 @@ describe('readHealthDay', () => {
     expect(day).toEqual({ ...NOTHING, steps: 4000 });
   });
 });
+
+describe('injected faults', () => {
+  // The developer menu can make Health come back empty, which is exactly how a refused
+  // permission looks, so the "nothing came back" paths can be seen on a real phone.
+  const arm = (mode: 'on' | 'once') =>
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('@/dev/faults') as typeof import('@/dev/faults')).setFault('health-empty', mode);
+
+  it('returns a day of nulls, without asking Health at all', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({ [STEPS]: [quantity({ quantity: 4000 })] }),
+    });
+    const { source } = load({ healthKit });
+    arm('on');
+
+    expect(await source.readHealthDay('2026-03-10')).toEqual(NOTHING);
+    expect(healthKit.queryQuantitySamples).not.toHaveBeenCalled();
+  });
+
+  it('returns the real day once a one-shot has been used', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({ [STEPS]: [quantity({ quantity: 4000 })] }),
+    });
+    const { source } = load({ healthKit });
+    arm('once');
+
+    expect(await source.readHealthDay('2026-03-10')).toEqual(NOTHING);
+    expect((await source.readHealthDay('2026-03-10')).steps).toBe(4000);
+  });
+
+  it('does not use up a fault on a device that has no Health, where it would change nothing', async () => {
+    const { source } = load({ os: 'android' });
+    arm('once');
+
+    await source.readHealthDay('2026-03-10');
+
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    expect((require('@/dev/faults') as typeof import('@/dev/faults')).getFault('health-empty')).toBe('once');
+  });
+
+  it('leaves availability alone, so the Health card is still there to press', async () => {
+    const { source } = load();
+    arm('on');
+
+    expect(source.isHealthAvailable()).toBe(true);
+  });
+});

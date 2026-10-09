@@ -1,3 +1,5 @@
+import { takeFault } from '@/dev/faults';
+
 /**
  * Firebase Auth and Firestore over their REST APIs.
  *
@@ -228,8 +230,18 @@ export async function fetchBackupDocument(
     // A missing document is the normal state of a fresh account, not a failure.
     { treat404AsMissing: true }
   );
-  if (document == null) return null;
-  return decodeBackupDocument(document);
+  const real = document == null ? null : decodeBackupDocument(document);
+  if (takeFault('cloud-bad-backup')) {
+    // The developer menu: serve a document that cannot be parsed, even on an account with
+    // no backup, so the Restore error path can be reached without damaging a real one.
+    return {
+      createdAt: real?.createdAt ?? new Date().toISOString(),
+      appVersion: real?.appVersion ?? '0.0.0',
+      schemaVersion: real?.schemaVersion ?? 0,
+      json: '{not json',
+    };
+  }
+  return real;
 }
 
 async function send(
@@ -237,12 +249,15 @@ async function send(
   init: RequestInit,
   options: { treat404AsMissing?: boolean } = {}
 ): Promise<unknown> {
+  const injected = injectedFailure();
+  if (injected) throw injected;
+
   let response: Response;
   try {
     response = await fetch(url, init);
   } catch {
     // fetch only rejects for transport failures; every HTTP status resolves.
-    throw new CloudError('network', 'Could not reach the backup service. Check your connection and try again.');
+    throw networkError();
   }
 
   if (response.status === 404 && options.treat404AsMissing) return null;
@@ -251,6 +266,22 @@ async function send(
     throw errorForStatus(response.status, await readMessage(response));
   }
   return response.json();
+}
+
+function networkError(): CloudError {
+  return new CloudError('network', 'Could not reach the backup service. Check your connection and try again.');
+}
+
+/**
+ * The developer menu's way of making a request fail before it is sent. It reuses the real
+ * constructors, so what appears on screen is word for word what a real failure shows. At
+ * most one fault fires per request, in this order.
+ */
+function injectedFailure(): CloudError | null {
+  if (takeFault('cloud-network')) return networkError();
+  if (takeFault('cloud-unauthenticated')) return errorForStatus(401, '');
+  if (takeFault('cloud-unavailable')) return errorForStatus(503, '');
+  return null;
 }
 
 async function readMessage(response: Response): Promise<string> {

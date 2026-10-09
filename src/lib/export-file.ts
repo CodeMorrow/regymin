@@ -1,6 +1,7 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
+import { takeFault } from '@/dev/faults';
 /**
  * Writes a file to disk and hands it to the system share sheet.
  *
@@ -31,7 +32,9 @@ interface ShareTypes {
  * accumulate copies of your health data that nothing ever deletes.
  */
 async function shareFile(file: File, types: ShareTypes): Promise<ExportResult> {
-  if (!(await Sharing.isAvailableAsync())) {
+  // The first test is the developer menu. The file has already been written by now, so only
+  // the hand-off is failed, which is what "no share sheet" really means.
+  if (takeFault('export-unavailable') || !(await Sharing.isAvailableAsync())) {
     return { status: 'unavailable', uri: file.uri };
   }
   await Sharing.shareAsync(file.uri, {

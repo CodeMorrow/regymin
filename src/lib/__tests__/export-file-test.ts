@@ -158,3 +158,35 @@ describe('exportDatabaseFile', () => {
     });
   });
 });
+
+describe('injected faults', () => {
+  const arm = (mode: 'on' | 'once') =>
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('@/dev/faults') as typeof import('@/dev/faults')).setFault('export-unavailable', mode);
+
+  it('reports the share sheet as unavailable, and says where the file went', async () => {
+    const { source, sharing, files } = load();
+    arm('on');
+
+    expect(await source.exportCsv('regymin.csv', 'x')).toEqual({ status: 'unavailable', uri: files[0].uri });
+    expect(sharing.shareAsync).not.toHaveBeenCalled();
+  });
+
+  it('still writes the file, since only the sharing is being failed', async () => {
+    const { source, files, calls } = load();
+    arm('on');
+
+    await source.exportDatabaseFile('regymin.db', new Uint8Array([1]));
+
+    expect(files[0].write).toHaveBeenCalled();
+    expect(calls).toEqual(['create', 'write']);
+  });
+
+  it('shares normally once a one-shot has been used', async () => {
+    const { source } = load();
+    arm('once');
+
+    expect((await source.exportCsv('a.csv', 'x')).status).toBe('unavailable');
+    expect((await source.exportCsv('b.csv', 'x')).status).toBe('shared');
+  });
+});

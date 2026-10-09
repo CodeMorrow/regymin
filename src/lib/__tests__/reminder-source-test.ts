@@ -183,3 +183,37 @@ describe('clearReminders', () => {
     expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 });
+
+describe('injected faults', () => {
+  const arm = (mode: 'on' | 'once') =>
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('@/dev/faults') as typeof import('@/dev/faults')).setFault('reminder-denied', mode);
+
+  it('refuses the permission, without asking the OS', async () => {
+    const { source, notifications } = load();
+    notifications.getPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
+    arm('on');
+
+    expect(await source.ensureReminderPermission()).toBe(false);
+    expect(notifications.getPermissionsAsync).not.toHaveBeenCalled();
+    expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('refuses only once when it is a one-shot, and then grants as the OS would', async () => {
+    const { source, notifications } = load();
+    notifications.getPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
+    arm('once');
+
+    expect(await source.ensureReminderPermission()).toBe(false);
+    expect(await source.ensureReminderPermission()).toBe(true);
+  });
+
+  it('does not stop reminders already scheduled from being changed', async () => {
+    const { source, notifications } = load();
+    arm('on');
+
+    await source.syncReminders({ dailyMin: DAILY, weeklyMin: null });
+
+    expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+  });
+});
