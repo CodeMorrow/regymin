@@ -33,6 +33,34 @@ jest.mock('@/db/queries', () => ({
 
 const mocked = queries as jest.Mocked<typeof queries>;
 
+// "Today" is read by the screens, so it is pinned; otherwise this suite rots as the calendar moves.
+// Only Date is faked -- fake timers would stall waitFor and the async renders.
+beforeAll(() => {
+  jest.useFakeTimers({
+    now: new Date(2026, 7, 14, 12),
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+});
+
+afterAll(() => {
+  jest.useRealTimers();
+});
+
 const BLANK: Omit<DailyEntry, 'date'> = {
   weight: null,
   waistInches: null,
