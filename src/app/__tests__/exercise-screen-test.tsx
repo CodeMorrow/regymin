@@ -39,35 +39,11 @@ jest.mock('@/db/queries', () => ({
 
 const mocked = queries as jest.Mocked<typeof queries>;
 
-const ago = (days: number) => toDateKey(subDays(new Date(), days));
-
-// "Today" is read by the screens, so it is pinned; otherwise this suite rots as the calendar moves.
-// Only Date is faked -- fake timers would stall waitFor and the async renders.
-beforeAll(() => {
-  jest.useFakeTimers({
-    now: new Date(2026, 7, 14, 12),
-    doNotFake: [
-      'hrtime',
-      'nextTick',
-      'performance',
-      'queueMicrotask',
-      'requestAnimationFrame',
-      'cancelAnimationFrame',
-      'requestIdleCallback',
-      'cancelIdleCallback',
-      'setImmediate',
-      'clearImmediate',
-      'setInterval',
-      'clearInterval',
-      'setTimeout',
-      'clearTimeout',
-    ],
-  });
-});
-
-afterAll(() => {
-  jest.useRealTimers();
-});
+// The screen is pure over the dates it is given, so the sessions are built from a fixed day rather
+// than the real one. A Sunday, because the deload test needs offsets 0-4 to land in one Monday-start
+// week; anchored to "now" it passed or failed depending on the weekday the suite ran.
+const TODAY = new Date(2026, 7, 16);
+const ago = (days: number) => toDateKey(subDays(TODAY, days));
 
 let nextId = 1;
 function entry(over: Partial<LiftEntry> & { date: string }): LiftEntry {

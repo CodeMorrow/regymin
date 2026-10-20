@@ -33,7 +33,9 @@ jest.mock('@/db/queries', () => ({
 
 const mocked = queries as jest.Mocked<typeof queries>;
 
-// "Today" is read by the screens, so it is pinned; otherwise this suite rots as the calendar moves.
+// The weekly list builds a row for every week from the first entry to today and virtualizes them, so
+// with the real clock the August fixtures eventually scroll out of view. Pinned to just after them;
+// it must stay on or after the earliest fixture date and within a few weeks of it.
 // Only Date is faked -- fake timers would stall waitFor and the async renders.
 beforeAll(() => {
   jest.useFakeTimers({
