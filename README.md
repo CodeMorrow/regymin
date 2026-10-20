@@ -24,7 +24,9 @@ Scan the QR code with Expo Go, or press `i` / `a` for a simulator. Expo Go has n
 
 ## Apple Health
 
-Optional, off by default. The permission prompt appears when you turn it on in Settings, not at launch. It **reads only** (weight, steps, sleep, dietary energy, protein, water) and fills *blank* fields on the Log screen. Anything you type wins, and only `null` counts as blank, so a deliberate `0` is never overwritten.
+Optional, off by default. The permission prompt appears when you turn it on in Settings, not at launch. It **reads only** (weight, steps, sleep, dietary energy, protein, water, and running workouts) and fills *blank* fields on the Log screen. Anything you type wins, and only `null` counts as blank, so a deliberate `0` is never overwritten.
+
+Runs come from running workouts, which an Apple Watch writes to Health on its own. Every run in the day is added up, a run recorded twice (the Watch and another app writing a copy back) is counted once with the Watch preferred, and distance and time are filled separately, so a treadmill run with no distance still fills the time. The Log screen opens its Run card when Health found a run, and labels the numbers *From Health*. The workout type of the day stays yours.
 
 Nutrition appears only if MyFitnessPal exports to Health (its Settings → Apps & Devices → Apple Health), and only once you have logged food that day.
 
