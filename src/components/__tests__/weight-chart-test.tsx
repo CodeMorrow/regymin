@@ -17,8 +17,9 @@ import { makeEntry } from '@/lib/__tests__/fixtures';
 const WINDOW_DAYS = 7;
 
 /** Instants chosen so the local date and the UTC date are different days: 8pm on the 14th in
- *  America/Los_Angeles, and 1am on the 15th in Asia/Tokyo. Each only bites in its own zone, and
- *  neither can in UTC, which is why CI also runs the suite in those two zones. */
+ *  America/Los_Angeles, and 1am on the 15th in Asia/Tokyo. Each bites in any zone whose offset at
+ *  that hour puts the two on different days, and in none whose offset is zero then -- UTC, and
+ *  London in summer, cannot catch this. That is why CI also runs the suite in Tokyo and Los Angeles. */
 const EVENINGS_BEHIND_UTC = '2026-08-15T03:00:00Z';
 const MORNINGS_AHEAD_OF_UTC = '2026-08-14T16:00:00Z';
 
