@@ -108,7 +108,7 @@ function dayBounds(date: string): { from: Date; to: Date } {
   return { from, to };
 }
 
-let accessChecked = false;
+let accessCheck: Promise<void> | null = null;
 
 /**
  * Asks for read access if iOS has a type it has not been asked about, once per run of the app.
@@ -119,17 +119,23 @@ let accessChecked = false;
  * nothing recorded looks like. iOS shows the sheet only for the types still undecided, and the
  * status check keeps this from asking at all when there is nothing new.
  *
- * A failure here is logged and nothing more: the read goes on and gets whatever it gets.
+ * One shared promise, not a flag: the sheet taking focus away and handing it back is when the
+ * Log screen reloads, and a second read that started before the answer was in would read empty
+ * and then replace the first. Every read waits for the same sheet.
+ *
+ * A failure is logged and nothing more: the read goes on and gets whatever it gets. It is not
+ * retried until the app restarts, so a broken check cannot log an error on every read.
  */
-async function ensureAccess(hk: HealthKitModule): Promise<void> {
-  if (accessChecked) return;
-  accessChecked = true;
-  try {
-    const status = await hk.getRequestStatusForAuthorization(buildAuthRequest());
-    if ((status as number) === SHOULD_REQUEST) await hk.requestAuthorization(buildAuthRequest());
-  } catch (error) {
-    console.error('HealthKit access check failed:', error);
-  }
+function ensureAccess(hk: HealthKitModule): Promise<void> {
+  accessCheck ??= (async () => {
+    try {
+      const status = await hk.getRequestStatusForAuthorization(buildAuthRequest());
+      if ((status as number) === SHOULD_REQUEST) await hk.requestAuthorization(buildAuthRequest());
+    } catch (error) {
+      console.error('HealthKit access check failed:', error);
+    }
+  })();
+  return accessCheck;
 }
 
 /**

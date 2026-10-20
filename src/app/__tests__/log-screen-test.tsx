@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import LogScreen from '@/app/(tabs)/log';
 import * as queries from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
+import { toDateKey, workoutTypeForDate } from '@/lib/calculations';
 import * as health from '@/lib/health-source';
 
 /**
@@ -403,6 +404,24 @@ describe('the Log screen', () => {
 
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
     expect(written()).toMatchObject({ workoutType: 'Rest/Walk', runDistanceMi: 3.1, runDurationSec: 1620 });
+  });
+
+  it('leaves a day that was never named to the schedule, not to the run Health found', async () => {
+    // Nothing stored names this day, so the schedule does -- and a Watch run does not rename it.
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', weight: 230 }));
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, runDistanceMi: 3.1, runDurationSec: 1620 });
+    await renderLog();
+
+    await waitFor(() => expect(screen.getByLabelText('Distance in mi').props.value).toBe('3.1'));
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    // The screen is on today, whatever the stored row's date says, so ask the schedule about today.
+    // No run days are set, so whichever day it is the schedule never names it a run.
+    const scheduled = workoutTypeForDate(toDateKey(new Date()), SETTINGS.trainingDays, SETTINGS.runDays);
+    expect(scheduled).not.toBe('Run');
+    expect(written().workoutType).toBe(scheduled);
   });
 
   it('shows no run card, and no note, when Health recorded no run', async () => {

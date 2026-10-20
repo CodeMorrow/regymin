@@ -452,6 +452,37 @@ describe('readHealthDay: asking for access', () => {
     expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBe(4000);
   });
 
+  it('makes a read that starts while the sheet is open wait for it, rather than read empty', async () => {
+    // The Log screen reloads on focus, and the sheet taking focus away and handing it back is
+    // exactly when a second read begins. Reading before the answer is in returns nothing.
+    let release!: () => void;
+    const sheet = new Promise<boolean>((resolve) => {
+      release = () => resolve(true);
+    });
+    const healthKit = fakeHealthKit({
+      getRequestStatusForAuthorization: jest.fn(async () => SHOULD_REQUEST),
+      requestAuthorization: jest.fn(() => sheet),
+    });
+    const { source } = load({ healthKit });
+
+    const first = source.readHealthDay('2026-03-10');
+    const second = source.readHealthDay('2026-03-10');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(healthKit.queryQuantitySamples).not.toHaveBeenCalled();
+
+    release();
+    await Promise.all([first, second]);
+    expect(healthKit.queryQuantitySamples).toHaveBeenCalled();
+    expect(healthKit.requestAuthorization).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask for access on a device that reports Health unavailable', async () => {
+    const healthKit = fakeHealthKit({ isHealthDataAvailable: jest.fn(() => false) });
+    await load({ healthKit }).source.readHealthDay('2026-03-10');
+
+    expect(healthKit.getRequestStatusForAuthorization).not.toHaveBeenCalled();
+  });
+
   it('never goes near the permission machinery where Health is not there', async () => {
     const { source, required } = load({ os: 'android' });
     await source.readHealthDay('2026-03-10');
@@ -620,6 +651,17 @@ describe('injected faults', () => {
 
     expect(await source.readHealthDay('2026-03-10')).toEqual(NOTHING);
     expect((await source.readHealthDay('2026-03-10')).steps).toBe(4000);
+  });
+
+  it('does not ask for access while Health is being made to answer with nothing', async () => {
+    const healthKit = fakeHealthKit({ getRequestStatusForAuthorization: jest.fn(async () => 1) });
+    const { source } = load({ healthKit });
+    arm('on');
+
+    await source.readHealthDay('2026-03-10');
+
+    expect(healthKit.getRequestStatusForAuthorization).not.toHaveBeenCalled();
+    expect(healthKit.requestAuthorization).not.toHaveBeenCalled();
   });
 
   it('does not use up a fault on a device that has no Health, where it would change nothing', async () => {
