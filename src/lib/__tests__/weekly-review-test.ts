@@ -40,6 +40,14 @@ describe('buildWeeklyReview', () => {
     expect(review.week.changeFromPriorWeek).toBe(-2);
   });
 
+  it('reviews relative to the day it is asked about, not the real clock', () => {
+    // Asked about a day far in the future, the week just before it is the one that finished.
+    const entries = [...fullWeek(WEEK_B, { weight: 230 }), ...fullWeek(WEEK_C, { weight: 228 })];
+    const review = buildWeeklyReview(entries, { asOfDate: '2099-01-07', firstEntryDate: WEEK_B, ...PROFILE })!;
+
+    expect(review.week.weekStart).toBe('2098-12-29');
+  });
+
   it('judges protein adherence against the target for that week, not today', () => {
     // The reviewed week averaged 240 lb -> 216g target, so 210g protein misses.
     // Against today's lighter weight the target would be lower and it would pass.

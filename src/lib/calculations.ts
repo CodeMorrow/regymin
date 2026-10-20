@@ -551,16 +551,23 @@ export function weeklySummaryForDate(entries: DailyEntry[], date: string): Weekl
   };
 }
 
-/** All ISO weeks (Mon-Sun) from the first logged entry through today, most recent first. */
-export function allWeeklySummaries(entries: DailyEntry[]): WeeklySummary[] {
+/**
+ * All ISO weeks (Mon-Sun) from the first logged entry through the week containing `asOfDate`
+ * (today when omitted), most recent first.
+ *
+ * Takes the day rather than reading the clock for the callers that already have one: the
+ * weekly review is asked about a specific day, and a list that quietly stopped at the real
+ * today would review the wrong week for any other.
+ */
+export function allWeeklySummaries(entries: DailyEntry[], asOfDate?: string): WeeklySummary[] {
   if (entries.length === 0) return [];
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
   const firstWeekStart = startOfWeek(parseISO(sorted[0].date), { weekStartsOn: 1 });
-  const today = new Date();
+  const asOf = asOfDate ? parseISO(asOfDate) : new Date();
 
   const summaries: WeeklySummary[] = [];
   let cursor = firstWeekStart;
-  while (cursor <= today) {
+  while (cursor <= asOf) {
     summaries.push(weeklySummaryForDate(entries, toDateKey(cursor)));
     cursor = addDays(cursor, 7);
   }
@@ -806,7 +813,7 @@ export interface WeeklyReview {
  * decisions worth pinning down independently of any UI.
  */
 export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInputs): WeeklyReview | null {
-  const weeks = completedWeeks(allWeeklySummaries(entries), inputs.asOfDate);
+  const weeks = completedWeeks(allWeeklySummaries(entries, inputs.asOfDate), inputs.asOfDate);
   if (weeks.length === 0) return null;
 
   const week = weeks[0];

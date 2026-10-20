@@ -285,4 +285,32 @@ describe('allWeeklySummaries', () => {
     // Two logged weeks two weeks apart -> the untouched week between them still appears.
     expect(allWeeklySummaries(spanningTwoWeeks).map((w) => w.weekStart)).toContain(WEEK_B);
   });
+
+  describe('as of a given day', () => {
+    it('runs from the first entry to the week containing that day, newest first', () => {
+      // Exact, so a reversed or truncated list cannot pass.
+      const weeks = allWeeklySummaries(spanningTwoWeeks, '2026-08-05');
+      expect(weeks.map((w) => w.weekStart)).toEqual([WEEK_C, WEEK_B, WEEK_A]);
+    });
+
+    it('stops at the first week when that is where the day falls', () => {
+      expect(allWeeklySummaries(spanningTwoWeeks, '2026-07-22').map((w) => w.weekStart)).toEqual([WEEK_A]);
+    });
+
+    it('is not bounded by the real clock, in either direction', () => {
+      // A day long after today must still produce the weeks up to it, not stop at now.
+      const weeks = allWeeklySummaries(spanningTwoWeeks, '2099-01-07');
+      expect(weeks[0].weekStart).toBe('2099-01-05');
+      expect(weeks[weeks.length - 1].weekStart).toBe(WEEK_A);
+    });
+
+    it('includes the week that begins on that very day', () => {
+      // A Monday is the first day of its own week, not the last of the one before.
+      expect(allWeeklySummaries(spanningTwoWeeks, WEEK_C)[0].weekStart).toBe(WEEK_C);
+    });
+
+    it('has no weeks before the first entry', () => {
+      expect(allWeeklySummaries(spanningTwoWeeks, '2026-07-01')).toEqual([]);
+    });
+  });
 });
