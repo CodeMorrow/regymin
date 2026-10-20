@@ -8,6 +8,7 @@ import {
   lowSleepQualityDayCount,
   proteinAdherencePct,
   suggestCalorieAdjustment,
+  toDateKey,
   weightForTargets,
 } from '@/lib/calculations';
 
@@ -414,7 +415,7 @@ describe('nonNegotiables', () => {
   const day = (offset: number, over: Parameters<typeof makeEntry>[1]) => {
     const d = new Date(`${WEEK_C}T00:00:00`);
     d.setDate(d.getDate() + offset);
-    return makeEntry(d.toISOString().slice(0, 10), over);
+    return makeEntry(toDateKey(d), over);
   };
   /** `n` days of the week hitting protein and staying under calories. */
   const compliantDays = (n: number) =>

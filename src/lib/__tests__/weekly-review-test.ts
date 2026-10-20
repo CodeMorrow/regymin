@@ -1,4 +1,4 @@
-import { buildWeeklyReview } from '@/lib/calculations';
+import { buildWeeklyReview, toDateKey } from '@/lib/calculations';
 
 import { makeEntry, WEEK_A, WEEK_B, WEEK_C } from './fixtures';
 
@@ -10,7 +10,8 @@ function fullWeek(weekStart: string, over: Parameters<typeof makeEntry>[1] = {})
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
-    return makeEntry(d.toISOString().slice(0, 10), over);
+    // Local, like the dates it is built from: toISOString() is UTC and slides a day back anywhere ahead of it.
+    return makeEntry(toDateKey(d), over);
   });
 }
 
