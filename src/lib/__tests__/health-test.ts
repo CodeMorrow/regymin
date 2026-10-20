@@ -1,13 +1,17 @@
 import {
   buildAuthRequest,
+  distanceInMiles,
+  durationInSeconds,
   HEALTH_READ_TYPES,
   latestQuantity,
   sleepWindowFor,
   mergeHealthIntoEntry,
+  runFromWorkouts,
   sumQuantity,
   totalSleepHours,
   type HealthDay,
   type QuantitySample,
+  type RunWorkout,
 } from '@/lib/health';
 
 import { makeEntry } from './fixtures';
@@ -19,6 +23,8 @@ const EMPTY_HEALTH: HealthDay = {
   calories: null,
   proteinG: null,
   waterOz: null,
+  runDistanceMi: null,
+  runDurationSec: null,
 };
 
 describe('buildAuthRequest', () => {
@@ -44,6 +50,8 @@ describe('buildAuthRequest', () => {
       'HKQuantityTypeIdentifierDietaryProtein',
       'HKQuantityTypeIdentifierDietaryWater',
       'HKCategoryTypeIdentifierSleepAnalysis',
+      'HKWorkoutTypeIdentifier',
+      'HKQuantityTypeIdentifierDistanceWalkingRunning',
     ]);
   });
 });
@@ -217,11 +225,36 @@ describe('mergeHealthIntoEntry', () => {
     calories: 2380,
     proteinG: 198,
     waterOz: 96,
+    runDistanceMi: 3.1,
+    runDurationSec: 1620,
   };
 
   it('fills fields you have not entered', () => {
     const merged = mergeHealthIntoEntry(makeEntry('2026-08-10'), health);
     expect(merged).toMatchObject({ weight: 228.6, steps: 9100, sleepHours: 7.2, calories: 2380, protein: 198, water: 96 });
+  });
+
+  it('fills the run you did not type in', () => {
+    const merged = mergeHealthIntoEntry(makeEntry('2026-08-10'), health);
+    expect(merged).toMatchObject({ runDistanceMi: 3.1, runDurationSec: 1620 });
+  });
+
+  it('never overwrites a run you typed, a field at a time', () => {
+    // You timed it on a different watch, or corrected the distance: what you typed stands, and
+    // the field you left blank still fills.
+    const merged = mergeHealthIntoEntry(makeEntry('2026-08-10', { runDistanceMi: 4 }), health);
+    expect(merged.runDistanceMi).toBe(4);
+    expect(merged.runDurationSec).toBe(1620);
+  });
+
+  it('never overwrites a time you typed either, and still fills the distance', () => {
+    const merged = mergeHealthIntoEntry(makeEntry('2026-08-10', { runDurationSec: 1500 }), health);
+    expect(merged.runDurationSec).toBe(1500);
+    expect(merged.runDistanceMi).toBe(3.1);
+  });
+
+  it('treats a typed zero-mile run as an entry, not a blank', () => {
+    expect(mergeHealthIntoEntry(makeEntry('2026-08-10', { runDistanceMi: 0 }), health).runDistanceMi).toBe(0);
   });
 
   it('never overwrites a value you entered', () => {
@@ -255,5 +288,134 @@ describe('mergeHealthIntoEntry', () => {
 
   it('keeps the date it was given', () => {
     expect(mergeHealthIntoEntry(makeEntry('2026-08-10'), health).date).toBe('2026-08-10');
+  });
+});
+
+/** A run from one source, in local-naive hours like `sample`. */
+function run(distanceMi: number | null, durationSec: number | null, fromHour: number, toHour: number, source = 'watch'): RunWorkout {
+  return {
+    distanceMi,
+    durationSec,
+    start: `2026-08-10T${String(fromHour).padStart(2, '0')}:00:00.000Z`,
+    end: `2026-08-10T${String(toHour).padStart(2, '0')}:00:00.000Z`,
+    source,
+    fromWatch: source === 'watch',
+  };
+}
+
+describe('runFromWorkouts', () => {
+  it('is null for both when there was no run, rather than zero', () => {
+    // A day with no run is a day with no run; a 0 would read as a run you logged.
+    expect(runFromWorkouts([])).toEqual({ distanceMi: null, durationSec: null });
+  });
+
+  it('reads one run as it is', () => {
+    expect(runFromWorkouts([run(3.1, 1620, 7, 8)])).toEqual({ distanceMi: 3.1, durationSec: 1620 });
+  });
+
+  it('adds every run in the day, which is the volume', () => {
+    expect(runFromWorkouts([run(3, 1500, 7, 8), run(2, 1000, 18, 19)])).toEqual({
+      distanceMi: 5,
+      durationSec: 2500,
+    });
+  });
+
+  it('counts consecutive runs as two, not as one overlapping pair', () => {
+    // 7-8 and 8-9 touch; only a genuine overlap is a duplicate.
+    expect(runFromWorkouts([run(3, 1500, 7, 8), run(2, 1000, 8, 9)])).toEqual({ distanceMi: 5, durationSec: 2500 });
+  });
+
+  it('counts a run once when the Watch and another app both recorded it, and the Watch wins', () => {
+    // Strava writing a copy of the same run back to Health. The numbers differ so the
+    // assertion says which one was kept.
+    const day = runFromWorkouts([run(3.2, 1650, 7, 8, 'strava'), run(3.1, 1620, 7, 8, 'watch')]);
+    expect(day).toEqual({ distanceMi: 3.1, durationSec: 1620 });
+  });
+
+  it('does not depend on the order the samples arrive in', () => {
+    const a = run(3, 1500, 7, 8);
+    const b = run(2, 1000, 18, 19);
+    const dupe = run(3.3, 1700, 7, 8, 'strava');
+    expect(runFromWorkouts([a, b, dupe])).toEqual(runFromWorkouts([dupe, b, a]));
+  });
+
+  it('leaves distance blank for a treadmill run that recorded none, and keeps the time', () => {
+    // Null is not zero: no distance was measured, which is not a zero-mile run.
+    expect(runFromWorkouts([run(null, 1800, 7, 8)])).toEqual({ distanceMi: null, durationSec: 1800 });
+  });
+
+  it('takes distance from the runs that have it and time from all of them', () => {
+    expect(runFromWorkouts([run(3, 1500, 7, 8), run(null, 1200, 18, 19)])).toEqual({
+      distanceMi: 3,
+      durationSec: 2700,
+    });
+  });
+
+  it('does not read an empty or broken measurement as a real value', () => {
+    // A workout stopped the moment it started records 0; NaN is a read that failed. Neither
+    // is a run you did, and neither may pull the other field down or become a typed zero.
+    expect(runFromWorkouts([run(0, 0, 7, 8)])).toEqual({ distanceMi: null, durationSec: null });
+    expect(runFromWorkouts([run(NaN, Infinity, 7, 8)])).toEqual({ distanceMi: null, durationSec: null });
+    expect(runFromWorkouts([run(-1, -5, 7, 8)])).toEqual({ distanceMi: null, durationSec: null });
+  });
+
+  it('rounds to what a person would type: hundredths of a mile, whole seconds', () => {
+    // HealthKit reports 3.1068... miles and 1620.4 seconds; the entry should not carry that.
+    expect(runFromWorkouts([run(3.106856, 1620.4, 7, 8)])).toEqual({ distanceMi: 3.11, durationSec: 1620 });
+  });
+
+  it('rounds the total, not each run, so a day of short runs is not skewed', () => {
+    // 0.004 + 0.004 rounds to 0.01 together but to 0 apart.
+    expect(runFromWorkouts([run(0.004, 60, 7, 8), run(0.004, 60, 18, 19)]).distanceMi).toBe(0.01);
+  });
+
+  it('does not let a duplicate with no distance hide the real one', () => {
+    // The Watch run is kept whole, so its distance is not lost to a second copy that had none.
+    expect(runFromWorkouts([run(null, 1650, 7, 8, 'strava'), run(3.1, 1620, 7, 8, 'watch')])).toEqual({
+      distanceMi: 3.1,
+      durationSec: 1620,
+    });
+  });
+});
+
+describe('distanceInMiles', () => {
+  it('converts the meters HealthKit reports a workout in', () => {
+    // 5 km, the common race, is 3.1069 miles.
+    expect(distanceInMiles({ unit: 'meters', quantity: 5000 })).toBeCloseTo(3.1069, 4);
+  });
+
+  it('takes miles as they are', () => {
+    expect(distanceInMiles({ unit: 'mi', quantity: 3.1 })).toBe(3.1);
+  });
+
+  it('does not guess at a unit it does not know', () => {
+    // A wrong unit would put a wrong distance in the entry with no way to tell. Blank is
+    // honest: you can type the number, and nothing was invented.
+    expect(distanceInMiles({ unit: 'furlongs', quantity: 5000 })).toBeNull();
+  });
+
+  it('is null when there is nothing there', () => {
+    expect(distanceInMiles(undefined)).toBeNull();
+    expect(distanceInMiles(null)).toBeNull();
+  });
+
+  it('is null for a measurement that is not a number', () => {
+    expect(distanceInMiles({ unit: 'meters', quantity: NaN })).toBeNull();
+  });
+});
+
+describe('durationInSeconds', () => {
+  it('takes the seconds HealthKit reports a workout in', () => {
+    expect(durationInSeconds({ unit: 's', quantity: 1620 })).toBe(1620);
+  });
+
+  it('converts minutes', () => {
+    expect(durationInSeconds({ unit: 'min', quantity: 27 })).toBe(1620);
+  });
+
+  it('does not guess at a unit it does not know, nor at nothing', () => {
+    expect(durationInSeconds({ unit: 'fortnights', quantity: 1 })).toBeNull();
+    expect(durationInSeconds(undefined)).toBeNull();
+    expect(durationInSeconds({ unit: 's', quantity: NaN })).toBeNull();
   });
 });

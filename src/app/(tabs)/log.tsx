@@ -59,6 +59,10 @@ const FIELDS: { key: FieldKey; label: string; unit: string; keyboard: 'decimal-p
 
 const FIELD_KEYS = ['weight', 'waistInches', 'calories', 'protein', 'water', 'sleepHours', 'steps'] as const;
 
+/** What can carry a "From Health" note: the seven value fields, and the two run fields, which
+ *  live on their own card. */
+type HealthKey = FieldKey | 'runDistance' | 'runDuration';
+
 /** FieldKey -> the DailyEntry property it maps to. Only `protein` and `water` differ in
  *  name, but going through a map keeps the provenance check honest if that changes. */
 const STORED_KEY: Record<FieldKey, keyof DailyEntry> = {
@@ -104,7 +108,7 @@ export default function LogScreen() {
   const [wheel, setWheel] = useState<Finisher[] | null>(null);
   const [notes, setNotes] = useState('');
   /** Fields filled from Health rather than typed, so the screen can say where they came from. */
-  const [fromHealth, setFromHealth] = useState<Set<FieldKey>>(new Set());
+  const [fromHealth, setFromHealth] = useState<Set<HealthKey>>(new Set());
   const [saved, setSaved] = useState(false);
   const { isBusy: isSaving, run } = useAsyncAction();
   // Tracks whether values/workoutType/notes have caught up to the current `date`.
@@ -126,6 +130,14 @@ export default function LogScreen() {
   const markDirty = () => {
     dirtyRef.current = true;
   };
+  /** Editing makes a value yours; drop its "from Health" note. */
+  const dropHealthNote = (key: HealthKey) =>
+    setFromHealth((prev) => {
+      if (!prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.delete(key);
+      return next;
+    });
 
   // If a saved value isn't one of the fixed options (e.g. from before this became a
   // controlled vocabulary), show it as an extra selectable chip instead of hiding it.
@@ -178,7 +190,7 @@ export default function LogScreen() {
 
         // Health only ever fills blanks, so a value you typed is never replaced.
         let entry = stored;
-        const filled = new Set<FieldKey>();
+        const filled = new Set<HealthKey>();
         if (settings.healthSyncEnabled) {
           const health = await readHealthDay(date);
           if (signal.cancelled) return;
@@ -186,6 +198,8 @@ export default function LogScreen() {
           for (const key of FIELD_KEYS) {
             if (stored[STORED_KEY[key]] == null && entry[STORED_KEY[key]] != null) filled.add(key);
           }
+          if (stored.runDistanceMi == null && entry.runDistanceMi != null) filled.add('runDistance');
+          if (stored.runDurationSec == null && entry.runDurationSec != null) filled.add('runDuration');
         }
 
         setValues({
@@ -360,8 +374,10 @@ export default function LogScreen() {
                 onChangeText={(text) => {
                   markDirty();
                   setRunDistance(text);
+                  dropHealthNote('runDistance');
                 }}
                 keyboardType="decimal-pad"
+                hint={fromHealth.has('runDistance') ? 'From Health' : undefined}
                 editable={!isLoading}
               />
             </ThemedView>
@@ -373,8 +389,10 @@ export default function LogScreen() {
                 onChangeText={(text) => {
                   markDirty();
                   setRunDuration(text);
+                  dropHealthNote('runDuration');
                 }}
                 keyboardType="numbers-and-punctuation"
+                hint={fromHealth.has('runDuration') ? 'From Health' : undefined}
                 editable={!isLoading}
               />
             </ThemedView>
@@ -439,13 +457,7 @@ export default function LogScreen() {
               onChangeText={(text) => {
                 markDirty();
                 setValues((prev) => ({ ...prev, [f.key]: text }));
-                // Editing makes the value yours; drop the "from Health" note.
-                setFromHealth((prev) => {
-                  if (!prev.has(f.key)) return prev;
-                  const next = new Set(prev);
-                  next.delete(f.key);
-                  return next;
-                });
+                dropHealthNote(f.key);
               }}
               keyboardType={f.keyboard}
               hint={fromHealth.has(f.key) ? 'From Health' : undefined}

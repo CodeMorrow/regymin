@@ -18,6 +18,7 @@ interface FakeHealthKit {
   requestAuthorization: jest.Mock;
   queryQuantitySamples: jest.Mock;
   queryCategorySamples: jest.Mock;
+  queryWorkoutSamples: jest.Mock;
 }
 
 function fakeHealthKit(overrides: Partial<FakeHealthKit> = {}): FakeHealthKit {
@@ -26,6 +27,7 @@ function fakeHealthKit(overrides: Partial<FakeHealthKit> = {}): FakeHealthKit {
     requestAuthorization: jest.fn(async () => true),
     queryQuantitySamples: jest.fn(async () => []),
     queryCategorySamples: jest.fn(async () => []),
+    queryWorkoutSamples: jest.fn(async () => []),
     ...overrides,
   };
 }
@@ -88,7 +90,32 @@ const ENERGY = 'HKQuantityTypeIdentifierDietaryEnergyConsumed';
 const PROTEIN = 'HKQuantityTypeIdentifierDietaryProtein';
 const WATER = 'HKQuantityTypeIdentifierDietaryWater';
 
-const NOTHING = { weightLb: null, steps: null, sleepHours: null, calories: null, proteinG: null, waterOz: null };
+const NOTHING = {
+  weightLb: null,
+  steps: null,
+  sleepHours: null,
+  calories: null,
+  proteinG: null,
+  waterOz: null,
+  runDistanceMi: null,
+  runDurationSec: null,
+};
+
+/** HKWorkoutActivityType.running. A number for the same reason sleep stages are. */
+const RUNNING = 37;
+
+/** An Apple Watch run: 5 km in 27 minutes, by default. HealthKit hands back its distance in
+ *  meters and its time in seconds, each labelled. */
+const workout = (overrides: Sample = {}): Sample => ({
+  workoutActivityType: RUNNING,
+  startDate: new Date('2026-03-10T07:00:00'),
+  endDate: new Date('2026-03-10T07:27:00'),
+  duration: { unit: 's', quantity: 1620 },
+  totalDistance: { unit: 'meters', quantity: 5000 },
+  sourceRevision: { source: { bundleIdentifier: 'com.apple.health' }, productType: 'Watch6,1' },
+  getStatistic: jest.fn(async () => undefined),
+  ...overrides,
+});
 
 afterEach(() => {
   jest.restoreAllMocks();
@@ -369,6 +396,103 @@ describe('readHealthDay', () => {
     const day = await load({ healthKit }).source.readHealthDay('2026-03-10');
 
     expect(day).toEqual({ ...NOTHING, steps: 4000 });
+  });
+});
+
+describe('readHealthDay: runs', () => {
+  const read = (healthKit: FakeHealthKit) => load({ healthKit }).source.readHealthDay('2026-03-10');
+
+  it('asks for running workouts only, across the local day, with no limit', async () => {
+    const healthKit = fakeHealthKit();
+    await read(healthKit);
+
+    expect(healthKit.queryWorkoutSamples).toHaveBeenCalledTimes(1);
+    const [options] = healthKit.queryWorkoutSamples.mock.calls[0];
+    // A walk or a lift is not a run, and the entry's run fields are for runs.
+    expect(options.filter.workoutActivityType).toBe(RUNNING);
+    expect(options.filter.date.startDate).toEqual(new Date('2026-03-10T00:00:00'));
+    expect(options.filter.date.endDate).toEqual(new Date('2026-03-11T00:00:00'));
+    expect(options.limit).toBeLessThanOrEqual(0);
+  });
+
+  it('reads a run as miles and seconds', async () => {
+    const healthKit = fakeHealthKit({ queryWorkoutSamples: jest.fn(async () => [workout()]) });
+
+    expect(await read(healthKit)).toEqual({ ...NOTHING, runDistanceMi: 3.11, runDurationSec: 1620 });
+  });
+
+  it('adds up two runs in a day', async () => {
+    const healthKit = fakeHealthKit({
+      queryWorkoutSamples: jest.fn(async () => [
+        workout(),
+        workout({
+          startDate: new Date('2026-03-10T18:00:00'),
+          endDate: new Date('2026-03-10T18:10:00'),
+          duration: { unit: 's', quantity: 600 },
+          totalDistance: { unit: 'meters', quantity: 1609.344 },
+        }),
+      ]),
+    });
+
+    expect(await read(healthKit)).toMatchObject({ runDistanceMi: 4.11, runDurationSec: 2220 });
+  });
+
+  it('counts a run once when another app wrote a copy, and keeps the Watch version', async () => {
+    const copy = workout({
+      totalDistance: { unit: 'meters', quantity: 5200 },
+      duration: { unit: 's', quantity: 1700 },
+      // Sorts before the Watch's id on purpose: were the Watch only winning by name, this would
+      // pass by accident, and the preference for the Watch would go untested.
+      sourceRevision: { source: { bundleIdentifier: 'com.aaa.copy' }, productType: 'iPhone15,2' },
+    });
+    const healthKit = fakeHealthKit({ queryWorkoutSamples: jest.fn(async () => [copy, workout()]) });
+
+    expect(await read(healthKit)).toMatchObject({ runDistanceMi: 3.11, runDurationSec: 1620 });
+  });
+
+  it('asks the workout for its distance when it carries none of its own', async () => {
+    // Newer iOS stops storing a total on the workout and derives it from the distance samples.
+    const getStatistic = jest.fn(async () => ({ sumQuantity: { unit: 'mi', quantity: 3.1 } }));
+    const healthKit = fakeHealthKit({
+      queryWorkoutSamples: jest.fn(async () => [workout({ totalDistance: undefined, getStatistic })]),
+    });
+
+    expect(await read(healthKit)).toMatchObject({ runDistanceMi: 3.1, runDurationSec: 1620 });
+    expect(getStatistic).toHaveBeenCalledWith('HKQuantityTypeIdentifierDistanceWalkingRunning', 'mi');
+  });
+
+  it('keeps the time of a run with no distance anywhere, and leaves distance blank', async () => {
+    const healthKit = fakeHealthKit({
+      queryWorkoutSamples: jest.fn(async () => [workout({ totalDistance: undefined })]),
+    });
+
+    expect(await read(healthKit)).toEqual({ ...NOTHING, runDurationSec: 1620 });
+  });
+
+  it('leaves a run alone whose distance is in a unit it does not know', async () => {
+    const healthKit = fakeHealthKit({
+      queryWorkoutSamples: jest.fn(async () => [workout({ totalDistance: { unit: 'furlongs', quantity: 25 } })]),
+    });
+
+    expect(await read(healthKit)).toEqual({ ...NOTHING, runDurationSec: 1620 });
+  });
+
+  it('survives a distance lookup that throws, keeping the run', async () => {
+    const getStatistic = jest.fn().mockRejectedValue(new Error('not authorized'));
+    const healthKit = fakeHealthKit({
+      queryWorkoutSamples: jest.fn(async () => [workout({ totalDistance: undefined, getStatistic })]),
+    });
+
+    expect(await read(healthKit)).toEqual({ ...NOTHING, runDurationSec: 1620 });
+  });
+
+  it('loses only the runs when the workout query fails, never the rest of the day', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({ [STEPS]: [quantity({ quantity: 4000 })] }),
+      queryWorkoutSamples: jest.fn().mockRejectedValue(new Error('not authorized')),
+    });
+
+    expect(await read(healthKit)).toEqual({ ...NOTHING, steps: 4000 });
   });
 });
 

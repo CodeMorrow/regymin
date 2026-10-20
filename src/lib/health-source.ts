@@ -4,12 +4,16 @@ import { Platform } from 'react-native';
 import { takeFault } from '@/dev/faults';
 import {
   buildAuthRequest,
+  distanceInMiles,
+  durationInSeconds,
   latestQuantity,
+  runFromWorkouts,
   sleepWindowFor,
   mergeHealthIntoEntry,
   sumQuantity,
   totalSleepHours,
   type HealthDay,
+  type RunWorkout,
   type SleepSample,
 } from '@/lib/health';
 
@@ -25,6 +29,10 @@ export type { HealthDay };
  * sleep always read as null. Excluded on purpose: 0 in bed and 2 awake.
  */
 const ASLEEP_VALUES = new Set([1, 3, 4, 5]);
+
+/** HKWorkoutActivityType.running -- a number, as the sleep stages are. Treadmill and outdoor
+ *  runs are both this type; walks, hikes and lifts are other values and are not runs. */
+const RUNNING_ACTIVITY = 37;
 
 /**
  * Loaded lazily and defensively.
@@ -111,6 +119,8 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     calories: null,
     proteinG: null,
     waterOz: null,
+    runDistanceMi: null,
+    runDurationSec: null,
   };
 
   const hk = loadModule();
@@ -143,7 +153,43 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     }
   };
 
-  const [weight, steps, energy, protein, water, sleep] = await Promise.all([
+  type WorkoutFilter = NonNullable<Parameters<HealthKitModule['queryWorkoutSamples']>[0]['filter']>;
+
+  const runs = async (): Promise<RunWorkout[]> => {
+    try {
+      const workouts = await hk.queryWorkoutSamples({
+        filter: { workoutActivityType: RUNNING_ACTIVITY, date: options.filter.date } as WorkoutFilter,
+        limit: -1,
+      });
+      return await Promise.all(
+        workouts.map(async (w) => {
+          // The workout's own total first. Newer iOS no longer stores one and derives it from the
+          // distance samples instead, so when it is missing or unreadable the workout is asked.
+          let distanceMi = distanceInMiles(w.totalDistance);
+          if (distanceMi === null) {
+            try {
+              const stat = await w.getStatistic('HKQuantityTypeIdentifierDistanceWalkingRunning', 'mi');
+              distanceMi = distanceInMiles(stat?.sumQuantity);
+            } catch {
+              // A run whose distance cannot be read still happened, and still has a time.
+            }
+          }
+          return {
+            distanceMi,
+            durationSec: durationInSeconds(w.duration),
+            start: new Date(w.startDate).toISOString(),
+            end: new Date(w.endDate).toISOString(),
+            source: w.sourceRevision?.source?.bundleIdentifier ?? 'unknown',
+            fromWatch: (w.sourceRevision?.productType ?? '').startsWith('Watch'),
+          };
+        })
+      );
+    } catch {
+      return [];
+    }
+  };
+
+  const [weight, steps, energy, protein, water, sleep, running] = await Promise.all([
     quantity('HKQuantityTypeIdentifierBodyMass', 'lb'),
     quantity('HKQuantityTypeIdentifierStepCount', 'count'),
     quantity('HKQuantityTypeIdentifierDietaryEnergyConsumed', 'kcal'),
@@ -165,7 +211,10 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
         return [];
       }
     })(),
+    runs(),
   ]);
+
+  const run = runFromWorkouts(running);
 
   return {
     weightLb: latestQuantity(weight),
@@ -174,5 +223,7 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     proteinG: sumQuantity(protein),
     waterOz: sumQuantity(water),
     sleepHours: totalSleepHours(sleep),
+    runDistanceMi: run.distanceMi,
+    runDurationSec: run.durationSec,
   };
 }

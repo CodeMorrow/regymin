@@ -447,6 +447,8 @@ export default function SettingsScreen() {
                 cal: day.calories,
                 protein: day.proteinG,
                 water: day.waterOz,
+                'run mi': day.runDistanceMi,
+                'run sec': day.runDurationSec,
               })
                 .filter(([, v]) => v != null)
                 .map(([k, v]) => `${k} ${v}`);

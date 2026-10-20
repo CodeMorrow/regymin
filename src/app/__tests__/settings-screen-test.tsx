@@ -422,12 +422,32 @@ describe('Apple Health', () => {
       calories: null,
       proteinG: 140,
       waterOz: null,
+      runDistanceMi: null,
+      runDurationSec: null,
     });
     await availableAndLoaded();
 
     await fireEvent.press(screen.getByLabelText('Check Health now'));
 
     expect(await screen.findByText('Today: weight 227.6, steps 8410, protein 140')).toBeTruthy();
+  });
+
+  it('says what it found of a run, so a Watch run can be checked on a phone', async () => {
+    health.readHealthDay.mockResolvedValue({
+      weightLb: null,
+      steps: null,
+      sleepHours: null,
+      calories: null,
+      proteinG: null,
+      waterOz: null,
+      runDistanceMi: 3.11,
+      runDurationSec: 1620,
+    });
+    await availableAndLoaded();
+
+    await fireEvent.press(screen.getByLabelText('Check Health now'));
+
+    expect(await screen.findByText('Today: run mi 3.11, run sec 1620')).toBeTruthy();
   });
 
   it('says Health returned nothing, which is how a refused permission looks', async () => {
@@ -439,6 +459,8 @@ describe('Apple Health', () => {
       calories: null,
       proteinG: null,
       waterOz: null,
+      runDistanceMi: null,
+      runDurationSec: null,
     });
     await availableAndLoaded();
 
@@ -455,6 +477,8 @@ describe('Apple Health', () => {
       calories: null,
       proteinG: null,
       waterOz: null,
+      runDistanceMi: null,
+      runDurationSec: null,
     });
     await availableAndLoaded();
 

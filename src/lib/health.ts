@@ -15,6 +15,9 @@ export interface HealthDay {
   calories: number | null;
   proteinG: number | null;
   waterOz: number | null;
+  /** The day's running, from workouts. See `runFromWorkouts`. */
+  runDistanceMi: number | null;
+  runDurationSec: number | null;
 }
 
 /** The types read. Read-only by design: MyFitnessPal, your scale and the Watch own this
@@ -26,6 +29,10 @@ export const HEALTH_READ_TYPES = [
   'HKQuantityTypeIdentifierDietaryProtein',
   'HKQuantityTypeIdentifierDietaryWater',
   'HKCategoryTypeIdentifierSleepAnalysis',
+  // Runs. The workout carries its own distance and time, and the distance type is asked for
+  // as well because newer iOS computes a workout's distance from it rather than storing it.
+  'HKWorkoutTypeIdentifier',
+  'HKQuantityTypeIdentifierDistanceWalkingRunning',
 ] as const;
 
 /**
@@ -94,7 +101,26 @@ export interface SleepSample {
  */
 export function sumQuantity(samples: readonly QuantitySample[]): number | null {
   if (samples.length === 0) return null;
+  return withoutOverlaps(samples).reduce((total, s) => total + s.quantity, 0);
+}
 
+/** What `withoutOverlaps` needs to know about a sample: where it sits in time and who made it. */
+interface Windowed {
+  start: string;
+  end: string;
+  source: string;
+  fromWatch: boolean;
+}
+
+/**
+ * The samples left once any that overlap a preferred one are dropped. See `sumQuantity` for
+ * why, and for which source is preferred.
+ *
+ * Its own function so that anything made of several numbers -- a run is a distance and a time
+ * -- can decide once which samples are real and then add each number up, instead of deciding
+ * separately per number and keeping a duplicate for one and dropping it for the other.
+ */
+function withoutOverlaps<T extends Windowed>(samples: readonly T[]): T[] {
   const ordered = [...samples].sort(
     (a, b) =>
       // Preferred sources first, so they are the ones already accepted when a duplicate
@@ -103,7 +129,7 @@ export function sumQuantity(samples: readonly QuantitySample[]): number | null {
   );
 
   const taken: { start: number; end: number }[] = [];
-  let total = 0;
+  const kept: T[] = [];
   for (const s of ordered) {
     const start = Date.parse(s.start);
     const end = Date.parse(s.end);
@@ -111,9 +137,86 @@ export function sumQuantity(samples: readonly QuantitySample[]): number | null {
     // Strict comparisons, so 8-9 and 9-10 are consecutive rather than overlapping.
     if (dated && taken.some((t) => start < t.end && end > t.start)) continue;
     if (dated) taken.push({ start, end });
-    total += s.quantity;
+    kept.push(s);
   }
-  return total;
+  return kept;
+}
+
+const METERS_PER_MILE = 1609.344;
+
+/**
+ * A distance HealthKit reported, in miles.
+ *
+ * HealthKit labels what it hands back, and a workout's distance arrives in meters. The unit is
+ * read rather than assumed, and one that is not recognised gives null: converting as though it
+ * were meters would put a plausible-looking wrong number in the entry.
+ */
+export function distanceInMiles(distance: { unit: string; quantity: number } | null | undefined): number | null {
+  if (!distance || !Number.isFinite(distance.quantity)) return null;
+  switch (distance.unit) {
+    case 'meters':
+    case 'm':
+      return distance.quantity / METERS_PER_MILE;
+    case 'mi':
+      return distance.quantity;
+    default:
+      return null;
+  }
+}
+
+/** A duration HealthKit reported, in seconds. Read by unit, like `distanceInMiles`: a workout's
+ *  time arrives labelled, and one that is not recognised is blank rather than a guess. */
+export function durationInSeconds(duration: { unit: string; quantity: number } | null | undefined): number | null {
+  if (!duration || !Number.isFinite(duration.quantity)) return null;
+  switch (duration.unit) {
+    case 's':
+      return duration.quantity;
+    case 'min':
+      return duration.quantity * 60;
+    default:
+      return null;
+  }
+}
+
+/** One running workout. Distance is null for a run that measured none, such as a treadmill
+ *  that was never calibrated. */
+export interface RunWorkout extends Windowed {
+  distanceMi: number | null;
+  durationSec: number | null;
+}
+
+/** Adds up whichever of `values` are real measurements, or null when none are. Zero and below
+ *  are not measurements: a workout stopped the moment it began records 0, and no run was run. */
+function sumMeasured(values: readonly (number | null)[]): number | null {
+  const real = values.filter((v): v is number => v != null && Number.isFinite(v) && v > 0);
+  return real.length === 0 ? null : real.reduce((total, v) => total + v, 0);
+}
+
+/**
+ * The day's running, from its running workouts.
+ *
+ * Every run counts, because the volume is the point -- one run per day is how the entry
+ * stores it, not how a day goes. A run recorded twice (the Watch, and another app writing a
+ * copy back to Health) is counted once, by the same rule as steps and with the Watch
+ * preferred.
+ *
+ * Distance and time are added up separately, so a run with no distance still contributes its
+ * time, and the distance stays blank rather than becoming a zero-mile run.
+ *
+ * Rounded once, at the end, to hundredths of a mile and whole seconds -- the precision a
+ * person would type -- so a day of short runs is not skewed by rounding each one.
+ */
+export function runFromWorkouts(workouts: readonly RunWorkout[]): {
+  distanceMi: number | null;
+  durationSec: number | null;
+} {
+  const kept = withoutOverlaps(workouts);
+  const distance = sumMeasured(kept.map((w) => w.distanceMi));
+  const duration = sumMeasured(kept.map((w) => w.durationSec));
+  return {
+    distanceMi: distance === null ? null : Math.round(distance * 100) / 100,
+    durationSec: duration === null ? null : Math.round(duration),
+  };
 }
 
 /** Most recent sample of a discrete type (body mass), rather than a sum or average.
@@ -178,8 +281,11 @@ export function mergeHealthIntoEntry(stored: DailyEntry, health: HealthDay): Dai
     water: fill(stored.water, health.waterOz),
     sleepHours: fill(stored.sleepHours, health.sleepHours),
     steps: fill(stored.steps, health.steps),
+    runDistanceMi: fill(stored.runDistanceMi, health.runDistanceMi),
+    runDurationSec: fill(stored.runDurationSec, health.runDurationSec),
     // energyRating, sleepQuality, waistInches, workoutType and notes are never sourced
     // from Health -- they only ever come from you. Sleep *hours* can arrive from a watch;
-    // how well you slept cannot.
+    // how well you slept cannot. Likewise a run's distance and time arrive, but what you
+    // called the day (workoutType) does not.
   };
 }

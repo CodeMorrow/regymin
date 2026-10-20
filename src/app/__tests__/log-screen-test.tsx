@@ -111,6 +111,8 @@ const NO_HEALTH = {
   calories: null,
   proteinG: null,
   waterOz: null,
+  runDistanceMi: null,
+  runDurationSec: null,
 };
 
 beforeEach(() => {
@@ -312,6 +314,65 @@ describe('the Log screen', () => {
     await waitFor(() => expect(screen.getAllByText('From Health')).toHaveLength(2));
     expect(screen.getByLabelText('Weight in lb').props.value).toBe('227.6');
     expect(screen.getByLabelText('Steps').props.value).toBe('8410');
+  });
+
+  it('fills a run Health recorded, on a day that was not planned as one, and says so', async () => {
+    // A run you did not plan is still a run, and your Watch recorded it whether or not the
+    // schedule expected it. The card appears because there is something to put in it.
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, runDistanceMi: 3.11, runDurationSec: 1620 });
+    await renderLog();
+
+    expect(await screen.findByLabelText('Distance in mi')).toBeTruthy();
+    expect(screen.getByLabelText('Distance in mi').props.value).toBe('3.11');
+    expect(screen.getByLabelText('Time in mm:ss').props.value).toBe('27:00');
+    // One note for each of the two fields it filled.
+    expect(screen.getAllByText('From Health')).toHaveLength(2);
+  });
+
+  it('stops calling a run number Health’s once you have edited it, and only that one', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, runDistanceMi: 3.11, runDurationSec: 1620 });
+    await renderLog();
+
+    await waitFor(() => expect(screen.getAllByText('From Health')).toHaveLength(2));
+    await fireEvent.changeText(screen.getByLabelText('Distance in mi'), '3.2');
+
+    await waitFor(() => expect(screen.getAllByText('From Health')).toHaveLength(1));
+    expect(screen.getByLabelText('Time in mm:ss').props.value).toBe('27:00');
+  });
+
+  it('stops calling the time Health’s once you have edited it, and leaves the distance’s note', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, runDistanceMi: 3.11, runDurationSec: 1620 });
+    await renderLog();
+
+    await waitFor(() => expect(screen.getAllByText('From Health')).toHaveLength(2));
+    await fireEvent.changeText(screen.getByLabelText('Time in mm:ss'), '28:00');
+
+    await waitFor(() => expect(screen.getAllByText('From Health')).toHaveLength(1));
+    expect(screen.getByLabelText('Distance in mi').props.value).toBe('3.11');
+  });
+
+  it('never overwrites a run you typed with the one Health recorded, a field at a time', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', runDistanceMi: 4 }));
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, runDistanceMi: 3.11, runDurationSec: 1620 });
+    await renderLog();
+
+    await waitFor(() => expect(screen.getByLabelText('Time in mm:ss').props.value).toBe('27:00'));
+    expect(screen.getByLabelText('Distance in mi').props.value).toBe('4');
+    // Only the time came from Health.
+    expect(screen.getAllByText('From Health')).toHaveLength(1);
+  });
+
+  it('shows no run card, and no note, when Health recorded no run', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    await renderLog();
+
+    await waitFor(() => expect(mockedHealth.readHealthDay).toHaveBeenCalled());
+    expect(screen.queryByLabelText('Distance in mi')).toBeNull();
+    expect(screen.queryByText('From Health')).toBeNull();
   });
 
   it('stops calling a value Health’s once you have edited it', async () => {
