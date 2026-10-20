@@ -689,7 +689,7 @@ function describeSchedule(trainingDays: number[]): string {
     .map((d) => {
       // Any date with the right weekday works -- Aug 2 2026 is a Sunday, so +d lands on it.
       const date = new Date(2026, 7, 2 + d);
-      const program = programForDate(date.toISOString().slice(0, 10), trainingDays);
+      const program = programForDate(toDateKey(date), trainingDays);
       return `${NAMES[d]} ${program}`;
     })
     .join(' · ');
