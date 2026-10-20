@@ -6,7 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { formatWeight } from '@/lib/calculations';
+import { formatWeight, toDateKey } from '@/lib/calculations';
 import { computeWeightChartData } from '@/lib/weight-chart';
 import type { DailyEntry } from '@/db/schema';
 
@@ -59,7 +59,7 @@ export function WeightChart({
 
   if (!hasData) return null;
 
-  const startLabel = new Date(`${asOfDate ?? new Date().toISOString().slice(0, 10)}T00:00:00`);
+  const startLabel = new Date(`${asOfDate ?? toDateKey(new Date())}T00:00:00`);
   startLabel.setDate(startLabel.getDate() - (windowDays - 1));
 
   return (
