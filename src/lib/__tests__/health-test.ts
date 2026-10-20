@@ -359,14 +359,58 @@ describe('runFromWorkouts', () => {
     expect(runFromWorkouts([run(-1, -5, 7, 8)])).toEqual({ distanceMi: null, durationSec: null });
   });
 
-  it('rounds to what a person would type: hundredths of a mile, whole seconds', () => {
-    // HealthKit reports 3.1068... miles and 1620.4 seconds; the entry should not carry that.
-    expect(runFromWorkouts([run(3.106856, 1620.4, 7, 8)])).toEqual({ distanceMi: 3.11, durationSec: 1620 });
+  it('rounds to what the rest of the app stores: tenths of a mile, whole seconds', () => {
+    // HealthKit reports 3.1068... miles and 1620.4 seconds. The entry keeps one decimal like every
+    // other measurement -- the Log screen rounds to it on save, so anything finer would show one
+    // number and save another.
+    expect(runFromWorkouts([run(3.106856, 1620.4, 7, 8)])).toEqual({ distanceMi: 3.1, durationSec: 1620 });
   });
 
   it('rounds the total, not each run, so a day of short runs is not skewed', () => {
-    // 0.004 + 0.004 rounds to 0.01 together but to 0 apart.
-    expect(runFromWorkouts([run(0.004, 60, 7, 8), run(0.004, 60, 18, 19)]).distanceMi).toBe(0.01);
+    // 0.04 + 0.04 rounds to 0.1 together but to 0 apart.
+    expect(runFromWorkouts([run(0.04, 60, 7, 8), run(0.04, 60, 18, 19)]).distanceMi).toBe(0.1);
+  });
+
+  it('rounds distance to the nearest tenth, not up and not down', () => {
+    expect(runFromWorkouts([run(3.14, 1500, 7, 8)]).distanceMi).toBe(3.1);
+    expect(runFromWorkouts([run(3.16, 1500, 7, 8)]).distanceMi).toBe(3.2);
+  });
+
+  it('rounds time to the nearest second, not up and not down', () => {
+    expect(runFromWorkouts([run(3, 1620.4, 7, 8)]).durationSec).toBe(1620);
+    expect(runFromWorkouts([run(3, 1620.6, 7, 8)]).durationSec).toBe(1621);
+  });
+
+  it('breaks a tie between equal sources by name, so the answer does not flicker between reads', () => {
+    // Neither is a Watch: the one whose source sorts first is kept, whichever arrives first.
+    const first = run(2, 1000, 7, 8, 'com.a.app');
+    const second = run(5, 2000, 7, 8, 'com.z.app');
+    expect(runFromWorkouts([second, first])).toEqual({ distanceMi: 2, durationSec: 1000 });
+    expect(runFromWorkouts([first, second])).toEqual({ distanceMi: 2, durationSec: 1000 });
+  });
+
+  it('breaks a tie within one source by the earlier start', () => {
+    // 7-9 and 8-10 overlap, both from the same source: the earlier one is the one kept.
+    const earlier = run(3, 1500, 7, 9, 'com.a.app');
+    const later = run(2, 1000, 8, 10, 'com.a.app');
+    expect(runFromWorkouts([later, earlier])).toEqual({ distanceMi: 3, durationSec: 1500 });
+  });
+
+  it('treats runs that overlap at all as one run, keeping the preferred even if only part overlaps', () => {
+    // The same rule steps use, and a deliberate trade: telling a copy from a second run by how
+    // much they overlap would be a guess, and one runner rarely has two runs overlapping. The
+    // cost is that a genuine run overlapping another by a few minutes is dropped.
+    expect(runFromWorkouts([run(3, 2400, 7, 9), run(2, 1800, 8, 10)])).toEqual({ distanceMi: 3, durationSec: 2400 });
+  });
+
+  it('keeps the preferred copy whole, even when another copy measured something it did not', () => {
+    // The Watch run has no distance and the other app's copy does. Mixing the Watch's time with
+    // the copy's distance would describe a run neither of them recorded, so the distance stays
+    // blank for you to fill.
+    expect(runFromWorkouts([run(null, 1620, 7, 8, 'watch'), run(3.1, 1650, 7, 8, 'strava')])).toEqual({
+      distanceMi: null,
+      durationSec: 1620,
+    });
   });
 
   it('does not let a duplicate with no distance hide the real one', () => {
@@ -382,6 +426,10 @@ describe('distanceInMiles', () => {
   it('converts the meters HealthKit reports a workout in', () => {
     // 5 km, the common race, is 3.1069 miles.
     expect(distanceInMiles({ unit: 'meters', quantity: 5000 })).toBeCloseTo(3.1069, 4);
+  });
+
+  it('accepts the short form of meters', () => {
+    expect(distanceInMiles({ unit: 'm', quantity: 1609.344 })).toBeCloseTo(1, 6);
   });
 
   it('takes miles as they are', () => {

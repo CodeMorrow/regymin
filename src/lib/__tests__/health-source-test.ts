@@ -19,6 +19,7 @@ interface FakeHealthKit {
   queryQuantitySamples: jest.Mock;
   queryCategorySamples: jest.Mock;
   queryWorkoutSamples: jest.Mock;
+  getRequestStatusForAuthorization: jest.Mock;
 }
 
 function fakeHealthKit(overrides: Partial<FakeHealthKit> = {}): FakeHealthKit {
@@ -28,6 +29,8 @@ function fakeHealthKit(overrides: Partial<FakeHealthKit> = {}): FakeHealthKit {
     queryQuantitySamples: jest.fn(async () => []),
     queryCategorySamples: jest.fn(async () => []),
     queryWorkoutSamples: jest.fn(async () => []),
+    // 2 is HKAuthorizationRequestStatus.unnecessary: already asked about every type.
+    getRequestStatusForAuthorization: jest.fn(async () => 2),
     ...overrides,
   };
 }
@@ -399,6 +402,64 @@ describe('readHealthDay', () => {
   });
 });
 
+describe('readHealthDay: asking for access', () => {
+  const SHOULD_REQUEST = 1;
+  const UNNECESSARY = 2;
+
+  it('asks when iOS says a type has not been asked about, before it reads anything', async () => {
+    // The case this exists for: sync was turned on before runs were read, so workouts were
+    // never requested and iOS returns none -- which looks exactly like a day with no run.
+    const healthKit = fakeHealthKit({ getRequestStatusForAuthorization: jest.fn(async () => SHOULD_REQUEST) });
+    await load({ healthKit }).source.readHealthDay('2026-03-10');
+
+    expect(healthKit.requestAuthorization).toHaveBeenCalledWith(buildAuthRequest());
+    const asked = healthKit.requestAuthorization.mock.invocationCallOrder[0];
+    expect(asked).toBeLessThan(healthKit.queryWorkoutSamples.mock.invocationCallOrder[0]);
+    expect(asked).toBeLessThan(healthKit.queryQuantitySamples.mock.invocationCallOrder[0]);
+  });
+
+  it('checks against the types it reads, and writes none', async () => {
+    const healthKit = fakeHealthKit();
+    await load({ healthKit }).source.readHealthDay('2026-03-10');
+
+    expect(healthKit.getRequestStatusForAuthorization).toHaveBeenCalledWith(buildAuthRequest());
+  });
+
+  it('does not prompt when there is nothing new to ask', async () => {
+    const healthKit = fakeHealthKit({ getRequestStatusForAuthorization: jest.fn(async () => UNNECESSARY) });
+    await load({ healthKit }).source.readHealthDay('2026-03-10');
+
+    expect(healthKit.requestAuthorization).not.toHaveBeenCalled();
+  });
+
+  it('checks once for the life of the app, however many days are read', async () => {
+    const healthKit = fakeHealthKit({ getRequestStatusForAuthorization: jest.fn(async () => SHOULD_REQUEST) });
+    const { source } = load({ healthKit });
+    await source.readHealthDay('2026-03-10');
+    await source.readHealthDay('2026-03-11');
+
+    expect(healthKit.getRequestStatusForAuthorization).toHaveBeenCalledTimes(1);
+    expect(healthKit.requestAuthorization).toHaveBeenCalledTimes(1);
+  });
+
+  it('still reads the day when the check itself fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const healthKit = fakeHealthKit({
+      getRequestStatusForAuthorization: jest.fn().mockRejectedValue(new Error('unavailable')),
+      queryQuantitySamples: quantitiesBy({ [STEPS]: [quantity({ quantity: 4000 })] }),
+    });
+
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBe(4000);
+  });
+
+  it('never goes near the permission machinery where Health is not there', async () => {
+    const { source, required } = load({ os: 'android' });
+    await source.readHealthDay('2026-03-10');
+
+    expect(required).not.toHaveBeenCalled();
+  });
+});
+
 describe('readHealthDay: runs', () => {
   const read = (healthKit: FakeHealthKit) => load({ healthKit }).source.readHealthDay('2026-03-10');
 
@@ -415,10 +476,20 @@ describe('readHealthDay: runs', () => {
     expect(options.limit).toBeLessThanOrEqual(0);
   });
 
+  it('attributes a run to the day it started, so one across midnight is not counted on both', async () => {
+    // Without a strict start HealthKit returns anything that overlaps the day, and a 23:40-00:20
+    // run would be added to yesterday and to today.
+    const healthKit = fakeHealthKit();
+    await read(healthKit);
+
+    const [options] = healthKit.queryWorkoutSamples.mock.calls[0];
+    expect(options.filter.date.strictStartDate).toBe(true);
+  });
+
   it('reads a run as miles and seconds', async () => {
     const healthKit = fakeHealthKit({ queryWorkoutSamples: jest.fn(async () => [workout()]) });
 
-    expect(await read(healthKit)).toEqual({ ...NOTHING, runDistanceMi: 3.11, runDurationSec: 1620 });
+    expect(await read(healthKit)).toEqual({ ...NOTHING, runDistanceMi: 3.1, runDurationSec: 1620 });
   });
 
   it('adds up two runs in a day', async () => {
@@ -434,7 +505,7 @@ describe('readHealthDay: runs', () => {
       ]),
     });
 
-    expect(await read(healthKit)).toMatchObject({ runDistanceMi: 4.11, runDurationSec: 2220 });
+    expect(await read(healthKit)).toMatchObject({ runDistanceMi: 4.1, runDurationSec: 2220 });
   });
 
   it('counts a run once when another app wrote a copy, and keeps the Watch version', async () => {
@@ -447,7 +518,7 @@ describe('readHealthDay: runs', () => {
     });
     const healthKit = fakeHealthKit({ queryWorkoutSamples: jest.fn(async () => [copy, workout()]) });
 
-    expect(await read(healthKit)).toMatchObject({ runDistanceMi: 3.11, runDurationSec: 1620 });
+    expect(await read(healthKit)).toMatchObject({ runDistanceMi: 3.1, runDurationSec: 1620 });
   });
 
   it('asks the workout for its distance when it carries none of its own', async () => {
@@ -475,6 +546,32 @@ describe('readHealthDay: runs', () => {
     });
 
     expect(await read(healthKit)).toEqual({ ...NOTHING, runDurationSec: 1620 });
+  });
+
+  it.each([
+    ['a total of zero', { unit: 'meters', quantity: 0 }],
+    ['a total that is null', null],
+    ['a total in a unit it does not know', { unit: 'furlongs', quantity: 25 }],
+    ['a total that is not a number', { unit: 'meters', quantity: NaN }],
+  ])('asks the workout for its distance when it has %s', async (_name, totalDistance) => {
+    // Any of these means the workout's own figure cannot be used, and the distance samples
+    // can still answer -- zero in particular is what a workout reports when it kept no total.
+    const getStatistic = jest.fn(async () => ({ sumQuantity: { unit: 'mi', quantity: 3.1 } }));
+    const healthKit = fakeHealthKit({
+      queryWorkoutSamples: jest.fn(async () => [workout({ totalDistance, getStatistic })]),
+    });
+
+    expect(await read(healthKit)).toMatchObject({ runDistanceMi: 3.1, runDurationSec: 1620 });
+  });
+
+  it('keeps the other runs when one workout is malformed', async () => {
+    // A workout that cannot be dated cannot be placed in the day, so it is left out; it does not
+    // take the rest of the day's runs with it.
+    const healthKit = fakeHealthKit({
+      queryWorkoutSamples: jest.fn(async () => [workout({ startDate: new Date('not a date') }), workout()]),
+    });
+
+    expect(await read(healthKit)).toEqual({ ...NOTHING, runDistanceMi: 3.1, runDurationSec: 1620 });
   });
 
   it('survives a distance lookup that throws, keeping the run', async () => {

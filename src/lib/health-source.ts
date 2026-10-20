@@ -30,6 +30,9 @@ export type { HealthDay };
  */
 const ASLEEP_VALUES = new Set([1, 3, 4, 5]);
 
+/** HKAuthorizationRequestStatus.shouldRequest: some type we read has not been asked about yet. */
+const SHOULD_REQUEST = 1;
+
 /** HKWorkoutActivityType.running -- a number, as the sleep stages are. Treadmill and outdoor
  *  runs are both this type; walks, hikes and lifts are other values and are not runs. */
 const RUNNING_ACTIVITY = 37;
@@ -105,6 +108,30 @@ function dayBounds(date: string): { from: Date; to: Date } {
   return { from, to };
 }
 
+let accessChecked = false;
+
+/**
+ * Asks for read access if iOS has a type it has not been asked about, once per run of the app.
+ *
+ * Needed because the prompt otherwise appears only when the Settings switch is turned on. Sync
+ * that was turned on before a type was added to what is read would never be asked for it, and
+ * iOS answers a type it was never allowed to read with no samples -- exactly what a day with
+ * nothing recorded looks like. iOS shows the sheet only for the types still undecided, and the
+ * status check keeps this from asking at all when there is nothing new.
+ *
+ * A failure here is logged and nothing more: the read goes on and gets whatever it gets.
+ */
+async function ensureAccess(hk: HealthKitModule): Promise<void> {
+  if (accessChecked) return;
+  accessChecked = true;
+  try {
+    const status = await hk.getRequestStatusForAuthorization(buildAuthRequest());
+    if ((status as number) === SHOULD_REQUEST) await hk.requestAuthorization(buildAuthRequest());
+  } catch (error) {
+    console.error('HealthKit access check failed:', error);
+  }
+}
+
 /**
  * Reads one day's values from Health.
  *
@@ -127,6 +154,8 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
   // The last test is the developer menu: Health that answers with nothing, which is how a
   // refused permission looks. Last, so it is only used up on a device that could have answered.
   if (!hk || !isHealthAvailable() || takeFault('health-empty')) return empty;
+
+  await ensureAccess(hk);
 
   const { from, to } = dayBounds(date);
   // The date range nests under `filter.date`, and `limit` is required -- a non-positive
@@ -153,37 +182,49 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     }
   };
 
-  type WorkoutFilter = NonNullable<Parameters<HealthKitModule['queryWorkoutSamples']>[0]['filter']>;
-
   const runs = async (): Promise<RunWorkout[]> => {
     try {
       const workouts = await hk.queryWorkoutSamples({
-        filter: { workoutActivityType: RUNNING_ACTIVITY, date: options.filter.date } as WorkoutFilter,
+        // Strict start, so a run is the day it began on. Without it HealthKit returns anything
+        // that overlaps the day, and a run across midnight would be added to both.
+        filter: {
+          workoutActivityType: RUNNING_ACTIVITY,
+          date: { ...options.filter.date, strictStartDate: true },
+        },
         limit: -1,
       });
-      return await Promise.all(
-        workouts.map(async (w) => {
-          // The workout's own total first. Newer iOS no longer stores one and derives it from the
-          // distance samples instead, so when it is missing or unreadable the workout is asked.
-          let distanceMi = distanceInMiles(w.totalDistance);
-          if (distanceMi === null) {
-            try {
-              const stat = await w.getStatistic('HKQuantityTypeIdentifierDistanceWalkingRunning', 'mi');
-              distanceMi = distanceInMiles(stat?.sumQuantity);
-            } catch {
-              // A run whose distance cannot be read still happened, and still has a time.
+      const found = await Promise.all(
+        workouts.map(async (w): Promise<RunWorkout | null> => {
+          try {
+            // The workout's own total first. Newer iOS no longer stores one and derives it from
+            // the distance samples instead, so when it is missing, unusable or zero the workout
+            // is asked -- zero being what a workout reports when it kept no total.
+            let distanceMi = distanceInMiles(w.totalDistance);
+            if (distanceMi === null || distanceMi <= 0) {
+              try {
+                const stat = await w.getStatistic('HKQuantityTypeIdentifierDistanceWalkingRunning', 'mi');
+                distanceMi = distanceInMiles(stat?.sumQuantity);
+              } catch {
+                // A run whose distance cannot be read still happened, and still has a time.
+                distanceMi = null;
+              }
             }
+            return {
+              distanceMi,
+              durationSec: durationInSeconds(w.duration),
+              start: new Date(w.startDate).toISOString(),
+              end: new Date(w.endDate).toISOString(),
+              source: w.sourceRevision?.source?.bundleIdentifier ?? 'unknown',
+              fromWatch: (w.sourceRevision?.productType ?? '').startsWith('Watch'),
+            };
+          } catch {
+            // One workout that cannot be read or dated is left out; it does not take the rest of
+            // the day's runs with it.
+            return null;
           }
-          return {
-            distanceMi,
-            durationSec: durationInSeconds(w.duration),
-            start: new Date(w.startDate).toISOString(),
-            end: new Date(w.endDate).toISOString(),
-            source: w.sourceRevision?.source?.bundleIdentifier ?? 'unknown',
-            fromWatch: (w.sourceRevision?.productType ?? '').startsWith('Watch'),
-          };
         })
       );
+      return found.filter((r): r is RunWorkout => r !== null);
     } catch {
       return [];
     }

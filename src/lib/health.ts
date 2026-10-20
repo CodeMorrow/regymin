@@ -1,4 +1,5 @@
 import type { DailyEntry } from '@/db/schema';
+import { roundMeasurement } from '@/lib/calculations';
 
 /**
  * A day's worth of values read from Apple Health, already aggregated.
@@ -203,8 +204,16 @@ function sumMeasured(values: readonly (number | null)[]): number | null {
  * Distance and time are added up separately, so a run with no distance still contributes its
  * time, and the distance stays blank rather than becoming a zero-mile run.
  *
- * Rounded once, at the end, to hundredths of a mile and whole seconds -- the precision a
- * person would type -- so a day of short runs is not skewed by rounding each one.
+ * A run overlapping another at all is treated as the same run, and only the preferred one is
+ * kept -- whole. Telling a copy from a second run by how much they overlap would be a guess,
+ * and one runner rarely has two runs overlapping; the cost is that a genuine run overlapping
+ * another by a few minutes is dropped. Whole, because mixing the Watch's time with another
+ * app's distance would describe a run neither recorded: if the preferred copy has no distance,
+ * the distance stays blank for you to fill.
+ *
+ * Rounded once, at the end, to what the rest of the app stores -- one decimal for distance,
+ * as `parseNumberInput` does on save, and whole seconds -- so a day of short runs is not
+ * skewed by rounding each one, and what the Log screen shows is what it saves.
  */
 export function runFromWorkouts(workouts: readonly RunWorkout[]): {
   distanceMi: number | null;
@@ -214,7 +223,7 @@ export function runFromWorkouts(workouts: readonly RunWorkout[]): {
   const distance = sumMeasured(kept.map((w) => w.distanceMi));
   const duration = sumMeasured(kept.map((w) => w.durationSec));
   return {
-    distanceMi: distance === null ? null : Math.round(distance * 100) / 100,
+    distanceMi: distance === null ? null : roundMeasurement(distance),
     durationSec: duration === null ? null : Math.round(duration),
   };
 }

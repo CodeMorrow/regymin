@@ -424,7 +424,7 @@ export default function SettingsScreen() {
             />
           </ThemedView>
           <ThemedText type="small" themeColor="textSecondary">
-            Fills blank fields on the Log screen from Health — weight, steps, sleep, and
+            Fills blank fields on the Log screen from Health — weight, steps, sleep, runs, and
             nutrition if MyFitnessPal writes it there. Anything you type yourself always wins.
           </ThemedText>
           <ThemedText type="small" themeColor="textMuted">

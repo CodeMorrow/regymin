@@ -8,6 +8,7 @@ import {
   parseIntInput,
   parseNumberInput,
   rolling7DayAvg,
+  roundMeasurement,
   toDateKey,
   toFiniteOrNull,
   weeklySummaryForDate,
@@ -265,6 +266,20 @@ describe('weeklySummaryForDate', () => {
     // Thursday and Sunday both resolve to the same Monday-start week.
     expect(weeklySummaryForDate(entries, '2026-08-06').weekStart).toBe(WEEK_C);
     expect(weeklySummaryForDate(entries, '2026-08-09').weekStart).toBe(WEEK_C);
+  });
+});
+
+describe('roundMeasurement', () => {
+  it('rounds to the one decimal every measurement is stored at', () => {
+    expect(roundMeasurement(3.14)).toBe(3.1);
+    expect(roundMeasurement(3.16)).toBe(3.2);
+    expect(roundMeasurement(229.20000000000002)).toBe(229.2);
+  });
+
+  it('agrees with what parsing typed input stores, so a figure shown can be the figure saved', () => {
+    for (const value of [0.04, 3.106856, 5.05, 12.25]) {
+      expect(roundMeasurement(value)).toBe(parseNumberInput(String(value)));
+    }
   });
 });
 

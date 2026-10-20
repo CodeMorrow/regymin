@@ -34,7 +34,13 @@ export function parseNumberInput(text: string): number | null {
   if (!text.trim()) return null;
   const parsed = toFiniteOrNull(parseFloat(text));
   if (parsed == null) return null;
-  return Math.round(parsed * MEASUREMENT_FACTOR) / MEASUREMENT_FACTOR;
+  return roundMeasurement(parsed);
+}
+
+/** Rounds to `MEASUREMENT_DECIMALS`. For anything that arrives from somewhere other than a text
+ *  box -- Health, say -- so the figure shown is the figure `parseNumberInput` will save. */
+export function roundMeasurement(value: number): number {
+  return Math.round(value * MEASUREMENT_FACTOR) / MEASUREMENT_FACTOR;
 }
 
 /**
