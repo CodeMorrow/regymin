@@ -41,11 +41,19 @@ describe('buildWeeklyReview', () => {
   });
 
   it('reviews relative to the day it is asked about, not the real clock', () => {
-    // Asked about a day far in the future, the week just before it is the one that finished.
-    const entries = [...fullWeek(WEEK_B, { weight: 230 }), ...fullWeek(WEEK_C, { weight: 228 })];
+    // Asked about a day far in the future, the week just before it is the one reviewed -- and it
+    // is that week's data that is read, not an empty week or the one before.
+    const entries = [
+      ...fullWeek(WEEK_B, { weight: 230 }),
+      ...fullWeek('2098-12-22', { weight: 227 }),
+      ...fullWeek('2098-12-29', { weight: 225 }),
+      makeEntry('2099-01-05', { weight: 999 }), // in-progress week, must be ignored
+    ];
     const review = buildWeeklyReview(entries, { asOfDate: '2099-01-07', firstEntryDate: WEEK_B, ...PROFILE })!;
 
     expect(review.week.weekStart).toBe('2098-12-29');
+    expect(review.week.avgWeight).toBe(225);
+    expect(review.week.changeFromPriorWeek).toBe(-2);
   });
 
   it('judges protein adherence against the target for that week, not today', () => {
