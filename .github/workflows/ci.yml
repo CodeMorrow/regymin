@@ -18,3 +18,7 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx expo lint
       - run: npx jest --ci
+      # The runner is UTC, where a local date and its UTC date are the same day, so code that mixes
+      # the two passes there and fails for anyone ahead of (Tokyo) or behind (Los Angeles) it.
+      - run: TZ=Asia/Tokyo npx jest --ci
+      - run: TZ=America/Los_Angeles npx jest --ci
