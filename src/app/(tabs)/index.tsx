@@ -278,7 +278,9 @@ export default function DashboardScreen() {
         </Card>
       ) : null}
 
-      <Button label="Log today" onPress={() => router.push('/log')} />
+      {/* Says which day. The Log tab stays mounted and an Edit from History leaves it on that day, so
+          a bare /log would land there, under a button that says today. */}
+      <Button label="Log today" onPress={() => router.push({ pathname: '/log', params: { date: today } })} />
 
       {/* The review lives here rather than on its own screen: it appears only once a full
           week has finished, so it costs nothing on a fresh install, and the dashboard is

@@ -254,10 +254,12 @@ describe('the dashboard', () => {
     expect(screen.queryByText(/drifting down|losing strength/i)).toBeNull();
   });
 
-  it('opens the log', async () => {
+  it('opens the log on today, not on whichever day the tab was last left on', async () => {
+    // The Log tab stays mounted, and an Edit from History leaves it on that day. "Log today" has
+    // to say which day it means, or it lands on the last one.
     await renderDashboard();
     await fireEvent.press(screen.getByLabelText('Log today'));
-    expect(mockPush).toHaveBeenCalledWith('/log');
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/log', params: { date: toDateKey(new Date()) } });
   });
 
   it('waits for a finished week before reviewing one', async () => {

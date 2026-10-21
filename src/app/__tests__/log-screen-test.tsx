@@ -301,7 +301,6 @@ describe('a link to another day', () => {
     ['a date with the wrong shape', '8/12/2026'],
     ['a date with no dashes', '20260812'],
     ['a date with a time on it', '2026-08-12T10:00:00'],
-    ['a day that has not happened yet', toDateKey(new Date(Date.now() + 3 * 24 * 3600 * 1000))],
   ])('ignores a link that is %s, when it arrives', async (_name, link) => {
     // Links come from outside the screen, and a day called "banana" would be saved as one.
     const view = await renderLog();
@@ -311,17 +310,132 @@ describe('a link to another day', () => {
 
     expect(mocked.getDailyEntry.mock.calls.length).toBe(calls);
     expect(screen.getByText('Today')).toBeTruthy();
+    // Used up all the same, or the next real link to the same day would look unchanged.
+    expect(mockSetParams).toHaveBeenCalledWith({ date: undefined });
   });
 
-  it.each([
-    ['not a date', 'banana'],
-    ['a day that has not happened yet', toDateKey(new Date(Date.now() + 3 * 24 * 3600 * 1000))],
-  ])('opens on today, not on a link that is %s', async (_name, link) => {
-    mockParams = { date: link };
+  it('opens on today, not on a link that is not a date', async () => {
+    mockParams = { date: 'banana' };
     await renderLog();
 
     expect(mocked.getDailyEntry).toHaveBeenCalledWith(mockDb, toDateKey(new Date()));
     expect(screen.getByText('Today')).toBeTruthy();
+  });
+
+  it('opens a stored day that is dated after today, from its own Edit link', async () => {
+    // A day logged in Tokyo and then viewed from Los Angeles is ahead of local today, and History
+    // lists it. Its Edit button has to open it: your data is not unreachable for being ahead.
+    const ahead = toDateKey(new Date(Date.now() + 2 * 24 * 3600 * 1000));
+    const view = await renderLog();
+
+    await arrive(view, ahead);
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, ahead));
+  });
+
+  it('does not fall over on a date that is not a single string', async () => {
+    // A repeated query parameter arrives as an array, and the type on the hook says string.
+    mockParams = { date: [LINKED] as unknown as string };
+    await renderLog();
+
+    expect(screen.getByText('Today')).toBeTruthy();
+    expect(mocked.getDailyEntry).toHaveBeenCalledWith(mockDb, toDateKey(new Date()));
+  });
+
+  it('follows a link to today from another day', async () => {
+    const view = await renderLog();
+    await arrive(view, LINKED);
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
+    await arrive(view, undefined);
+
+    await arrive(view, toDateKey(new Date()));
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, toDateKey(new Date())));
+    await waitFor(() => expect(screen.getByText('Today')).toBeTruthy());
+  });
+
+  it('uses up a link to the day already showing as well, so the next one is a change', async () => {
+    // Edit today's row while on today, step away, tap Edit on it again: the param is the same
+    // one as before, and unless the first was cleared nothing would happen.
+    const view = await renderLog();
+
+    await arrive(view, toDateKey(new Date()));
+
+    await waitFor(() => expect(mockSetParams).toHaveBeenCalledWith({ date: undefined }));
+  });
+
+  it('asks again about the same link, once it has come round again, after you kept editing', async () => {
+    const view = await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await arrive(view, LINKED);
+    await act(async () => buttons().find((b) => b.text === 'Keep editing')!.onPress?.());
+    (Alert.alert as jest.Mock).mockClear();
+    await arrive(view, undefined);
+
+    await arrive(view, LINKED);
+
+    expect(Alert.alert).toHaveBeenCalledWith('Discard what you typed?', expect.any(String), expect.any(Array));
+  });
+
+  it('does not act on a link a second time after you kept editing and saved, while it is still in the params', async () => {
+    // The link is cleared as it is used, but not in the same instant, and a save finishing re-runs
+    // the effect. The link has been dealt with -- you said to keep editing -- and it must stay so.
+    // A deferred save, so the saving state is really rendered and the effect really does run again.
+    let finish!: () => void;
+    mocked.upsertDailyEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    const view = await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await arrive(view, LINKED);
+    await act(async () => buttons().find((b) => b.text === 'Keep editing')!.onPress?.());
+    (Alert.alert as jest.Mock).mockClear();
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy());
+
+    await act(async () => finish());
+    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(mocked.getDailyEntry).toHaveBeenCalledTimes(1);
+    expect(written().date).toBe(toDateKey(new Date()));
+  });
+
+  it('waits for a save to finish before following a link, then follows it', async () => {
+    // The fields are locked and the stepper disabled while a write is in flight, so a link that
+    // landed on the new day in the middle of one would set "Saved" on the wrong day.
+    let finish!: () => void;
+    mocked.upsertDailyEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    const view = await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await arrive(view, LINKED);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mocked.getDailyEntry).toHaveBeenCalledTimes(1);
+    expect(mockSetParams).not.toHaveBeenCalled();
+
+    await act(async () => finish());
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
+  });
+
+  it('waits for the day to finish clearing before following a link, so the new day is not wiped', async () => {
+    let finish!: () => void;
+    mocked.getDailyEntry.mockResolvedValueOnce(day({ date: '2026-08-14', weight: 228 }));
+    mocked.deleteDailyEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    const view = await renderLog();
+    await fireEvent.press(await screen.findByLabelText('Clear this day'));
+    const clear = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => {
+      clear.find((b) => b.text === 'Clear')!.onPress!();
+    });
+    mocked.getDailyEntry.mockResolvedValue(day({ date: LINKED, weight: 229.5 }));
+
+    await arrive(view, LINKED);
+    await act(async () => finish());
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('229.5'));
   });
 });
 
