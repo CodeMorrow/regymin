@@ -15,13 +15,17 @@ interface DateStepperProps {
 export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
   // Not a bare `new Date()`: nothing re-renders at midnight, so a stepper left open
   // overnight went on calling yesterday "Today".
-  const isToday = date === useToday();
+  const today = useToday();
+  const isToday = date === today;
 
   const shift = (deltaDays: number) => {
     onChange(toDateKey(addDays(parseISO(date), deltaDays)));
   };
 
-  const nextDisabled = isToday || disabled;
+  // From today, or from a day already past it. A stored day can be dated ahead of local today -- logged
+  // in another timezone and opened from History -- and stepping on from there would lead into days
+  // that cannot have happened.
+  const nextDisabled = date >= today || disabled;
 
   return (
     <ThemedView style={styles.row}>
