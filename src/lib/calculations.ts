@@ -504,6 +504,11 @@ export interface WeeklySummary {
   avgSteps: number | null;
   avgEnergy: number | null;
   daysLogged: number;
+  /** Days this week with a weight -- what `avgWeight` stands on. Not `daysLogged`, which also
+   *  counts a day with only calories. Derived, never stored. */
+  weighIns: number;
+  /** The same count for the week before, which `changeFromPriorWeek` is measured against. */
+  priorWeighIns: number;
 }
 
 /**
@@ -554,6 +559,8 @@ export function weeklySummaryForDate(entries: DailyEntry[], date: string): Weekl
     avgSteps: avgOf(thisWeek.map((e) => e.steps)),
     avgEnergy: avgOf(thisWeek.map((e) => e.energyRating)),
     daysLogged: thisWeek.filter(isDayLogged).length,
+    weighIns: thisWeek.filter((e) => e.weight != null).length,
+    priorWeighIns: priorWeek.filter((e) => e.weight != null).length,
   };
 }
 
@@ -651,6 +658,16 @@ export function workoutCompletion(
 }
 
 /** A week's change counts as "flat" within this much noise, in lb. */
+/**
+ * The fewest weigh-ins a week may stand on before its average is compared with another's.
+ *
+ * Weight moves a pound or two overnight on water and salt alone, which is why the app reads the
+ * weekly average and never a single morning. A "week" averaged from one weigh-in is that single
+ * morning again, and a change between two such weeks can be nothing but noise -- enough to
+ * suggest a cut or an increase. Three of seven is the least that still smooths a bad morning.
+ */
+const MIN_WEIGH_INS_PER_WEEK = 3;
+
 const FLAT_WEEK_LB = 0.5;
 /** Losing faster than this per week risks muscle loss, per the tracking system's rules. */
 const FAST_LOSS_LB_PER_WEEK = 1.5;
@@ -934,6 +951,11 @@ function steadyStateSuggestion(phase: TrainingPhase, avgChange: number): Calorie
   };
 }
 
+/** "up 0.8 lb" / "down 0.7 lb", for a weekly change. */
+function signedLb(change: number): string {
+  return `${change < 0 ? 'down' : 'up'} ${Math.abs(change).toFixed(1)} lb`;
+}
+
 export interface AdjustmentContext {
   /** Protein adherence for the week under review, or null when no target is set. */
   adherencePct: number | null;
@@ -970,13 +992,25 @@ export function suggestCalorieAdjustment(
   weeks: WeeklySummary[],
   { adherencePct, lowEnergyDays, lowSleepQualityDays, phase = 'cut' }: AdjustmentContext
 ): CalorieSuggestion {
-  const recent = weeks.filter((w) => w.changeFromPriorWeek != null).slice(0, 2);
-  if (recent.length < 2) {
+  // The last two completed weeks, exactly. Not the last two that happen to have a weight: a
+  // suggestion is a statement about the weeks just ended, and reaching back past blank ones for
+  // an older trend would answer a question nobody asked about a month that is over.
+  const recent = weeks.slice(0, 2);
+  const wellSampled = (w: WeeklySummary) =>
+    w.changeFromPriorWeek != null &&
+    w.weighIns >= MIN_WEIGH_INS_PER_WEEK &&
+    w.priorWeighIns >= MIN_WEIGH_INS_PER_WEEK;
+  // Consecutive, whatever the caller passed: a list with the middle week filtered out would
+  // otherwise read as two adjacent ones.
+  const consecutive =
+    recent.length === 2 &&
+    differenceInCalendarDays(parseISO(recent[0].weekStart), parseISO(recent[1].weekStart)) === 7;
+  if (!consecutive || !recent.every(wellSampled)) {
     return {
       kind: 'insufficient-data',
       deltaRange: null,
       headline: 'Not enough history yet',
-      rationale: 'Two complete weeks of weigh-ins are needed before a trend means anything.',
+      rationale: `Two complete weeks in a row, each with at least ${MIN_WEIGH_INS_PER_WEEK} weigh-ins, are needed before a trend means anything.`,
     };
   }
 
@@ -1013,16 +1047,25 @@ export function suggestCalorieAdjustment(
   if (phase !== 'cut') return steadyStateSuggestion(phase, avgChange);
 
   const isFlat = changes.every((c) => Math.abs(c) <= FLAT_WEEK_LB);
-  if (isFlat) {
+  // Up by half a pound a week or more on average is not flat and not noise: the deficit is not
+  // showing on the scale. It goes through the same gates as a stall -- the tape, then adherence
+  // -- and gets its own words, because "flat" would be untrue and "on track" worse.
+  const isRising = !isFlat && avgChange >= FLAT_WEEK_LB;
+
+  if (isFlat || isRising) {
+    const weight = isFlat ? 'Weight is flat' : `Weight is up ${avgChange.toFixed(1)} lb/week`;
     // Read from the week under review, not an older one: a waist that shrank a fortnight
     // ago says nothing about the stall being examined now.
     const waistChange = recent[0].waistChangeFromPriorWeek;
     if (waistChange != null && waistChange <= -MEANINGFUL_WAIST_LOSS_IN) {
+      const waist = `your waist is down ${String(Number(Math.abs(waistChange).toFixed(2)))} in`;
       return {
         kind: 'hold',
         deltaRange: null,
         headline: 'Hold — the tape is moving',
-        rationale: `Weight is flat, but your waist is down ${String(Number(Math.abs(waistChange).toFixed(2)))} in. That is recomposition, not a stall: you are losing fat and holding muscle, which is the outcome this plan is built for. Cutting now would be treating a problem you do not have.`,
+        rationale: isFlat
+          ? `Weight is flat, but ${waist}. That is recomposition, not a stall: you are losing fat and holding muscle, which is the outcome this plan is built for. Cutting now would be treating a problem you do not have.`
+          : `${weight}, but ${waist}. The tape says fat is still coming off, so hold and see whether the scale follows next week before cutting into it.`,
       };
     }
 
@@ -1031,21 +1074,35 @@ export function suggestCalorieAdjustment(
         kind: 'hold',
         deltaRange: null,
         headline: 'Hold — tighten adherence first',
-        rationale: `Weight is flat, but you hit protein on fewer than ${SOLID_ADHERENCE_DAYS} of 7 days (${adherencePct}%). Hit the targets you already have for a week before cutting calories further.`,
+        rationale: `${weight}, but you hit protein on fewer than ${SOLID_ADHERENCE_DAYS} of 7 days (${adherencePct}%). Hit the targets you already have for a week before cutting calories further.`,
       };
     }
     return {
       kind: 'cut',
       deltaRange: [-150, -100],
       headline: 'Consider a small cut',
-      rationale: 'Flat for two straight weeks with solid adherence. A 100-150 cal/day reduction should restart the trend.',
+      rationale: isFlat
+        ? 'Flat for two straight weeks with solid adherence. A 100-150 cal/day reduction should restart the trend.'
+        : `Up ${avgChange.toFixed(1)} lb/week on average over two weeks with solid adherence, so the deficit is not showing on the scale. A 100-150 cal/day reduction should restart the trend.`,
     };
   }
 
+  // Losing at least the half pound that counts as moving: the one case where "on pace" is true.
+  if (avgChange <= -FLAT_WEEK_LB) {
+    return {
+      kind: 'hold',
+      deltaRange: null,
+      headline: 'Stay the course',
+      rationale: `Down ${Math.abs(avgChange).toFixed(1)} lb/week on average, which is right where it should be. No change needed.`,
+    };
+  }
+
+  // What is left: the weeks disagree and their average sits inside the band where week-to-week
+  // noise lives. Neither a stall nor progress can honestly be claimed, so the numbers are shown.
   return {
     kind: 'hold',
     deltaRange: null,
-    headline: 'Stay the course',
-    rationale: `Averaging ${Math.abs(avgChange).toFixed(1)} lb/week, which is right where it should be. No change needed.`,
+    headline: 'Hold — too close to call',
+    rationale: `${signedLb(changes[0])} last week and ${signedLb(changes[1])} the week before average ${signedLb(avgChange)} a week, inside the half pound where ordinary swings live. Give it another week before changing calories.`,
   };
 }

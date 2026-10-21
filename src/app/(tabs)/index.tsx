@@ -47,8 +47,8 @@ const CHART_WINDOW_DAYS = 30;
 // average is accurate even for the leftmost displayed/most-recent point. Derived from
 // the shared window constant so it can't silently drift out of sync with it.
 const CHART_LOOKBACK_PADDING_DAYS = ROLLING_AVG_WINDOW_DAYS - 1;
-// The review only needs the last two completed weeks, but it reads them from summaries
-// built over the fetched window. Eight weeks keeps the weeks it actually uses well clear
+// The review reads the last two completed weeks' changes, which stand on three weeks of
+// weigh-ins, from summaries built over the fetched window. Eight weeks keeps those well clear
 // of the window's ragged leading edge, where a partly-covered week would skew a change.
 const REVIEW_WINDOW_DAYS = 56;
 const FETCH_WINDOW_DAYS = Math.max(CHART_WINDOW_DAYS + CHART_LOOKBACK_PADDING_DAYS, REVIEW_WINDOW_DAYS);

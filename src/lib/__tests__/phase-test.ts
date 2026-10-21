@@ -12,7 +12,10 @@ import { makeEntry, makeWeek } from './fixtures';
 /** Two completed weeks with the given weekly change, newest first -- the shape the
  *  suggestion engine expects. */
 function weeks(...changes: number[]): WeeklySummary[] {
-  return changes.map((change, i) => makeWeek(`2026-08-${String(3 + i * 7).padStart(2, '0')}`, change));
+  // Mondays, each a week before the last, so the list really is newest first.
+  return changes.map((change, i) =>
+    makeWeek(new Date(Date.UTC(2026, 7, 10 - i * 7)).toISOString().slice(0, 10), change)
+  );
 }
 
 const CLEAN = { adherencePct: 90, lowEnergyDays: 0, lowSleepQualityDays: 0 };
@@ -125,6 +128,12 @@ describe('suggestCalorieAdjustment while gaining', () => {
 
   it('says to eat more when nothing is happening', () => {
     expect(suggestCalorieAdjustment(weeks(0, 0.05), { ...CLEAN, phase: 'surplus' }).kind).toBe('add');
+  });
+
+  it('calls exactly a fifth of a pound a week a climb, and a little less nothing', () => {
+    // 0.2 is where a surplus starts being one: below it the scale is not really moving.
+    expect(suggestCalorieAdjustment(weeks(0.2, 0.2), { ...CLEAN, phase: 'surplus' }).kind).toBe('hold');
+    expect(suggestCalorieAdjustment(weeks(0.19, 0.19), { ...CLEAN, phase: 'surplus' }).kind).toBe('add');
   });
 
   it('says to trim when it is climbing faster than muscle can be built', () => {

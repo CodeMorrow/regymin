@@ -35,7 +35,8 @@ export function makeEntry(date: string, over: Partial<DailyEntry> = {}): DailyEn
 export function makeWeek(
   weekStart: string,
   changeFromPriorWeek: number | null,
-  waistChangeFromPriorWeek: number | null = null
+  waistChangeFromPriorWeek: number | null = null,
+  weighIns = 7
 ): WeeklySummary {
   return {
     weekStart,
@@ -51,6 +52,9 @@ export function makeWeek(
     avgSteps: null,
     avgEnergy: null,
     daysLogged: 7,
+    // Both ends of the change, by default: a week and the one before it, equally well sampled.
+    weighIns,
+    priorWeighIns: weighIns,
   };
 }
 

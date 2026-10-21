@@ -252,6 +252,158 @@ describe('suggestCalorieAdjustment', () => {
     expect(s.deltaRange).toBeNull();
   });
 
+  describe('weight going the wrong way while cutting', () => {
+    // The scale is the outcome the cut exists to produce. A fortnight of weight going UP must
+    // never be described as the plan working, however the other gates then resolve.
+    const RISING = [makeWeek(WEEK_B, 1.0), makeWeek(WEEK_A, 1.0)];
+
+    it('does not call rising weight on track', () => {
+      const s = suggestCalorieAdjustment(RISING, ctx(95));
+      expect(s.headline).not.toBe('Stay the course');
+      expect(s.rationale).not.toMatch(/right where it should be/);
+    });
+
+    it('says the weight is up, by how much, and suggests the small cut with solid adherence', () => {
+      const s = suggestCalorieAdjustment(RISING, ctx(95));
+      expect(s.kind).toBe('cut');
+      expect(s.deltaRange).toEqual([-150, -100]);
+      expect(s.rationale).toMatch(/Up 1\.0 lb\/week/);
+    });
+
+    it('holds for adherence first, as a flat stall does, and still says up', () => {
+      const s = suggestCalorieAdjustment(RISING, ctx(57));
+      expect(s.kind).toBe('hold');
+      expect(s.headline).toMatch(/adherence/i);
+      expect(s.rationale).toMatch(/up 1\.0 lb\/week/i);
+      expect(s.rationale).not.toMatch(/flat/i);
+    });
+
+    it('holds while the tape is moving, and does not call that weight flat', () => {
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, 1.0, -0.5), makeWeek(WEEK_A, 1.0, -0.5)], ctx(95));
+      expect(s.kind).toBe('hold');
+      expect(s.rationale).toMatch(/waist/i);
+      expect(s.rationale).not.toMatch(/weight is flat/i);
+    });
+
+    it('still lets low energy block the cut, since rising weight does not change what low energy means', () => {
+      expect(suggestCalorieAdjustment(RISING, ctx(95, 3)).headline).toMatch(/sleep and stress/);
+    });
+
+    it('treats an average rise of exactly half a pound as a rise', () => {
+      // 0.7 and 0.3: not flat week by week, and averaging exactly the flat band.
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.7), makeWeek(WEEK_A, 0.3)], ctx(95)).kind).toBe('cut');
+    });
+
+    it('does not act on a rise smaller than that, when the weeks disagree', () => {
+      // 0.6 and 0.3 average 0.45: inside the band where week-to-week noise lives.
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, 0.6), makeWeek(WEEK_A, 0.3)], ctx(95));
+      expect(s.kind).toBe('hold');
+      expect(s.headline).toMatch(/too close to call/i);
+    });
+
+    it('holds with the numbers when the weeks disagree, claiming neither on track nor stalled', () => {
+      // Up 0.9, then down 0.5: not flat week by week, and averaging up 0.2.
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, 0.9), makeWeek(WEEK_A, -0.5)], ctx(95));
+      expect(s.kind).toBe('hold');
+      expect(s.deltaRange).toBeNull();
+      expect(s.rationale).not.toMatch(/right where it should be/);
+      // Which way each week went is the content of the message, so it is the thing pinned.
+      expect(s.rationale).toMatch(/up 0\.9 lb last week and down 0\.5 lb the week before/);
+      expect(s.rationale).toMatch(/average up 0\.2 lb a week/);
+    });
+
+    it('does not call a slow loss on pace, when the weeks disagree', () => {
+      // 0.6 down then 0.3 down averages 0.45 -- under the half pound that counts as moving.
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, -0.6), makeWeek(WEEK_A, -0.3)], ctx(95));
+      expect(s.headline).toMatch(/too close to call/i);
+    });
+
+    it('calls a loss of exactly half a pound a week on pace, and says it is down', () => {
+      // 0.7 and 0.3 down: not flat week by week, averaging exactly the flat band.
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, -0.7), makeWeek(WEEK_A, -0.3)], ctx(95));
+      expect(s.headline).toBe('Stay the course');
+      expect(s.rationale).toMatch(/Down 0\.5 lb\/week/);
+    });
+
+    it('says down for a healthy loss, not the unsigned average it used to', () => {
+      const s = suggestCalorieAdjustment(STEADY, ctx(95));
+      expect(s.rationale).toMatch(/Down 1\.1 lb\/week/);
+    });
+
+    it('treats a week at exactly half a pound as flat, in either direction', () => {
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.5), makeWeek(WEEK_A, -0.5)], ctx(95)).kind).toBe('cut');
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.51), makeWeek(WEEK_A, -0.5)], ctx(95)).kind).toBe('hold');
+    });
+  });
+
+  describe('which weeks it will read', () => {
+    // A suggestion is a statement about the last two weeks. It must not be assembled from older
+    // ones because the recent ones are blank, or from weeks too thinly weighed to average.
+    const WEEK_0 = '2026-08-10';
+    const WEEK_1 = '2026-08-03';
+    const WEEK_2 = '2026-07-27';
+    const WEEK_3 = '2026-07-20';
+
+    it('does not reach past two weigh-in-less weeks to a month-old trend', () => {
+      // The reviewed week and the one before it have no weights; the two before them were flat.
+      const s = suggestCalorieAdjustment(
+        [makeWeek(WEEK_0, null), makeWeek(WEEK_1, null), makeWeek(WEEK_2, -0.1), makeWeek(WEEK_3, 0.1)],
+        ctx(95)
+      );
+      expect(s.kind).toBe('insufficient-data');
+    });
+
+    it('does not skip a blank week in the middle either', () => {
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_0, -0.1), makeWeek(WEEK_1, null), makeWeek(WEEK_2, 0.1)], ctx(95));
+      expect(s.kind).toBe('insufficient-data');
+    });
+
+    it('refuses weeks that are not consecutive, whatever the caller passed', () => {
+      // A list with the middle week filtered out: two weeks, a fortnight apart.
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_0, -0.1), makeWeek(WEEK_2, 0.1)], ctx(95)).kind).toBe(
+        'insufficient-data'
+      );
+    });
+
+    it('accepts consecutive weeks', () => {
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_0, -0.1), makeWeek(WEEK_1, 0.1)], ctx(95)).kind).toBe('cut');
+    });
+
+    it('needs at least three weigh-ins in each week it compares, and accepts exactly three', () => {
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_0, -0.1, null, 3), makeWeek(WEEK_1, 0.1, null, 3)], ctx(95)).kind).toBe(
+        'cut'
+      );
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_0, -0.1, null, 2), makeWeek(WEEK_1, 0.1, null, 3)], ctx(95)).kind).toBe(
+        'insufficient-data'
+      );
+    });
+
+    it.each([
+      ['the week under review', { weighIns: 2 }, {}],
+      ['the week before it', { priorWeighIns: 2 }, {}],
+      ['the older week', {}, { weighIns: 2 }],
+      ['the week before the older one', {}, { priorWeighIns: 2 }],
+    ])('refuses a trend when %s was weighed too few times', (_name, first, second) => {
+      const s = suggestCalorieAdjustment(
+        [{ ...makeWeek(WEEK_0, -0.1), ...first }, { ...makeWeek(WEEK_1, 0.1), ...second }],
+        ctx(95)
+      );
+      expect(s.kind).toBe('insufficient-data');
+    });
+
+    it('says what it needs, including how many weigh-ins', () => {
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_0, -0.1, null, 1), makeWeek(WEEK_1, 0.1)], ctx(95));
+      expect(s.rationale).toMatch(/3 weigh-ins/);
+    });
+
+    it('still lets fast loss through only on well-sampled weeks', () => {
+      // The rule that protects muscle is no more entitled to act on one stray weigh-in than the cut.
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_0, -2.0, null, 1), makeWeek(WEEK_1, -1.8)], ctx(95)).kind).toBe(
+        'insufficient-data'
+      );
+    });
+  });
+
   describe('waist gate', () => {
     // The reason waist is tracked at all: at a high protein intake while lifting, a flat
     // scale with a shrinking waist is recomposition, not a stall. Without this the app

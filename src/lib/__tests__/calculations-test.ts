@@ -283,6 +283,32 @@ describe('roundMeasurement', () => {
   });
 });
 
+describe('weeklySummaryForDate weigh-in counts', () => {
+  // The suggestion engine will not read a week averaged from one stray weigh-in, so the summary
+  // says how many weigh-ins each average stands on -- and for the week before it as well.
+  const entries = [
+    makeEntry(WEEK_A, { weight: 230 }),
+    makeEntry('2026-07-21', { weight: 229 }),
+    makeEntry('2026-07-22', { calories: 2000 }),
+    makeEntry(WEEK_B, { weight: 228 }),
+  ];
+
+  it('counts days with a weight, not days logged', () => {
+    const week = weeklySummaryForDate(entries, WEEK_A);
+    expect(week.weighIns).toBe(2);
+    expect(week.daysLogged).toBe(3);
+  });
+
+  it('counts the week before as well', () => {
+    expect(weeklySummaryForDate(entries, WEEK_B).priorWeighIns).toBe(2);
+    expect(weeklySummaryForDate(entries, WEEK_B).weighIns).toBe(1);
+  });
+
+  it('is zero, not null, for a week with no weights', () => {
+    expect(weeklySummaryForDate(entries, WEEK_C)).toMatchObject({ weighIns: 0, priorWeighIns: 1 });
+  });
+});
+
 describe('allWeeklySummaries', () => {
   const spanningTwoWeeks = [makeEntry(WEEK_A, { weight: 230 }), makeEntry(WEEK_C, { weight: 226 })];
 

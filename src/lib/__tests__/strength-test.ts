@@ -209,6 +209,16 @@ describe('strengthTrends', () => {
     expect(trend.changePct).toBeLessThan(0);
   });
 
+  it('calls exactly the meaningful change a rise or a fall, and a hair less nothing', () => {
+    // Single reps, so the estimate is the weight itself and the percentages are exact. The
+    // threshold is where "noise" stops: at it the lift has moved, just under it has not.
+    const up = (to: number) => strengthTrends(sessions([100, 100, to], '1'))[0];
+    expect(up(100 + MEANINGFUL_STRENGTH_CHANGE_PCT).direction).toBe('up');
+    expect(up(100 + MEANINGFUL_STRENGTH_CHANGE_PCT - 0.1).direction).toBe('flat');
+    expect(up(100 - MEANINGFUL_STRENGTH_CHANGE_PCT).direction).toBe('down');
+    expect(up(100 - MEANINGFUL_STRENGTH_CHANGE_PCT + 0.1).direction).toBe('flat');
+  });
+
   it('reads a lift going nowhere as flat', () => {
     const [trend] = strengthTrends(sessions([200, 200, 200, 200]));
     expect(trend.direction).toBe('flat');

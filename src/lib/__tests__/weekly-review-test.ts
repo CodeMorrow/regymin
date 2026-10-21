@@ -57,6 +57,34 @@ describe('buildWeeklyReview', () => {
     expect(review.week.changeFromPriorWeek).toBe(-2);
   });
 
+  it('does not suggest a cut from a month-old trend when the last two weeks were not weighed', () => {
+    // Two flat weeks, then two with no weights. The review is of the week just ended, and it has
+    // nothing to say about the scale.
+    const entries = [
+      ...fullWeek('2026-07-13', { weight: 229.8 }),
+      ...fullWeek('2026-07-20', { weight: 230 }),
+      ...fullWeek('2026-07-27', { weight: 230.1 }),
+      ...fullWeek('2026-08-03', { protein: 200 }),
+      ...fullWeek('2026-08-10', { protein: 200 }),
+    ];
+    const review = buildWeeklyReview(entries, { asOfDate: '2026-08-19', firstEntryDate: '2026-07-13', ...PROFILE })!;
+
+    expect(review.week.weekStart).toBe('2026-08-10');
+    expect(review.suggestion.kind).toBe('insufficient-data');
+  });
+
+  it('does not tell someone whose weight is rising on a cut that they are on track', () => {
+    const entries = [
+      ...fullWeek('2026-07-20', { weight: 228 }),
+      ...fullWeek('2026-07-27', { weight: 229 }),
+      ...fullWeek('2026-08-03', { weight: 230 }),
+    ];
+    const review = buildWeeklyReview(entries, { asOfDate: '2026-08-12', firstEntryDate: '2026-07-20', ...PROFILE })!;
+
+    expect(review.suggestion.rationale).not.toMatch(/right where it should be/);
+    expect(review.suggestion.rationale).toMatch(/up 1\.0 lb\/week/i);
+  });
+
   it('judges protein adherence against the target for that week, not today', () => {
     // The reviewed week averaged 240 lb -> 216g target, so 210g protein misses.
     // Against today's lighter weight the target would be lower and it would pass.

@@ -73,6 +73,14 @@ describe('assistedProgression', () => {
     expect(step.headline).toMatch(/off the assistance/i);
   });
 
+  it('is off the assistance at five clean reps, and not at four', () => {
+    // Pinned to the number rather than the constant: five is the stated place the help stops,
+    // and it is the figure the screen shows. Moving it should be a decision, not a side effect.
+    expect(UNASSISTED_TARGET_REPS).toBe(5);
+    expect(assistedProgression(sessions(2, { reps: '5', assisted: false }), true)!.headline).toMatch(/off the assistance/i);
+    expect(assistedProgression(sessions(2, { reps: '4', assisted: false }), true)!.headline).toMatch(/start unassisted/i);
+  });
+
   it('reads recent sessions rather than your best day ever', () => {
     // A ladder that remembers a good day forever parks you on a rung you have fallen off.
     const old = sessions(1, { reps: '10,9', assisted: true });
