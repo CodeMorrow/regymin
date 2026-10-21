@@ -1,3 +1,4 @@
+import { isValid, parseISO } from 'date-fns';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -85,13 +86,30 @@ const emptyValues: Record<FieldKey, string> = {
   steps: '',
 };
 
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The day a link names, or null if it does not name one this screen can show.
+ *
+ * Links come from outside the screen, and a `date` that is not a real day would be saved as a day
+ * with that name. A day that has not happened yet is refused as well: the stepper cannot reach
+ * one either, and nothing can have been logged on it.
+ */
+function linkedDay(param: string | undefined, today: string): string | null {
+  if (!param || !DATE_KEY.test(param)) return null;
+  // `parseISO` refuses a day that does not exist (February 30th); the pattern above refuses the
+  // other forms it accepts, a time on the end or no dashes, which are not keys the database holds.
+  if (!isValid(parseISO(param))) return null;
+  return param > today ? null : param;
+}
+
 export default function LogScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
   const theme = useTheme();
   const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
   const today = useToday();
-  const [date, setDate] = useState(dateParam ?? today);
+  const [date, setDate] = useState(() => linkedDay(dateParam, today) ?? today);
   const [values, setValues] = useState<Record<FieldKey, string>>(emptyValues);
   const [workoutType, setWorkoutType] = useState(workoutTypeForDate(date, DEFAULT_TRAINING_DAYS));
   // Empty string means "not rated" -- no option is selected, and it saves as null.
@@ -277,7 +295,7 @@ export default function LogScreen() {
    * the only answer that cannot lose either day: stepping and saving here would navigate
    * away after the save, and silently discarding would lose what was typed.
    */
-  const changeDate = (next: string) => {
+  const changeDate = useCallback((next: string) => {
     if (!dirtyRef.current) {
       setDate(next);
       return;
@@ -294,7 +312,28 @@ export default function LogScreen() {
         },
       },
     ]);
-  };
+  }, []);
+
+  // A link to another day (History's Edit) arrives while this tab is already open -- it stays
+  // mounted, so the date cannot be read from the link only once, at mount. It goes through the
+  // same question as the stepper, since following it throws away anything half-typed.
+  //
+  // The link is cleared once it has been acted on: two taps on the same day's Edit are two
+  // identical sets of params, and a param that has not changed is not something a screen can see.
+  // `handledLink` is what stops a link that has been acted on but not yet cleared from being
+  // acted on twice.
+  const handledLink = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!dateParam) {
+      handledLink.current = undefined;
+      return;
+    }
+    if (dateParam === handledLink.current) return;
+    handledLink.current = dateParam;
+    router.setParams({ date: undefined });
+    const link = linkedDay(dateParam, today);
+    if (link && link !== date) changeDate(link);
+  }, [dateParam, today, date, router, changeDate]);
 
   const handleClear = () => {
     Alert.alert('Clear this day?', 'Everything logged for this date is removed. This cannot be undone.', [

@@ -21,14 +21,18 @@ import * as health from '@/lib/health-source';
  */
 
 const mockPush = jest.fn();
+const mockSetParams = jest.fn();
 const mockDb = {};
-const mockRouter = { push: mockPush };
+const mockRouter = { push: mockPush, setParams: mockSetParams };
+/** What `useLocalSearchParams` returns. Changed between renders to stand in for a link arriving
+ *  while the tab is already open. */
+let mockParams: { date?: string } = {};
 
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mockParams,
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
     // Re-runs when the callback changes, as the real one does -- which is how a new `date`
@@ -119,6 +123,7 @@ const NO_HEALTH = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockParams = {};
   mocked.getSettings.mockResolvedValue(SETTINGS);
   mocked.getDailyEntry.mockResolvedValue(null);
   mocked.upsertDailyEntry.mockResolvedValue(undefined);
@@ -137,6 +142,188 @@ async function renderLog() {
 
 /** The single entry the screen wrote. */
 const written = () => mocked.upsertDailyEntry.mock.calls[0][1];
+
+describe('a link to another day', () => {
+  // History's Edit pushes /log?date=... and the Log tab stays mounted, so the screen is already
+  // open when the link arrives. The date used to be read from the link once, at mount, so a Log tab
+  // opened earlier ignored it and went on showing the day it was on -- under a link that said another.
+  const LINKED = '2026-08-12';
+  const buttons = () => (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+  /** A link arriving at an open screen: the params change and the screen renders again. */
+  const arrive = async (view: Awaited<ReturnType<typeof renderLog>>, date: string | undefined) => {
+    mockParams = date ? { date } : {};
+    await view.rerender(<LogScreen />);
+  };
+
+  it('opens on the linked day when the link is there from the start', async () => {
+    mockParams = { date: LINKED };
+    await renderLog();
+
+    expect(mocked.getDailyEntry).toHaveBeenCalledWith(mockDb, LINKED);
+    expect(screen.queryByText('Today')).toBeNull();
+    // Not today first and then the linked day: a flash of the wrong day, and a read for nothing.
+    expect(mocked.getDailyEntry).not.toHaveBeenCalledWith(mockDb, toDateKey(new Date()));
+  });
+
+  it('follows a link that arrives while the screen is open, and reads that day', async () => {
+    mocked.getDailyEntry.mockResolvedValueOnce(null).mockResolvedValue(day({ date: LINKED, weight: 229.5 }));
+    const view = await renderLog();
+    expect(screen.getByText('Today')).toBeTruthy();
+
+    await arrive(view, LINKED);
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('229.5'));
+    expect(screen.queryByText('Today')).toBeNull();
+  });
+
+  it('saves to the linked day after following the link, not to the day it was on', async () => {
+    const view = await renderLog();
+    await arrive(view, LINKED);
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ date: LINKED, weight: 228 });
+  });
+
+  it('marks the link as used, so the same link can be followed again', async () => {
+    // Two taps on the same day's Edit are two identical sets of params, and an unchanged param is
+    // not a change a screen can see. Clearing it once it has been acted on makes the next one new.
+    const view = await renderLog();
+    await arrive(view, LINKED);
+
+    await waitFor(() => expect(mockSetParams).toHaveBeenCalledWith({ date: undefined }));
+  });
+
+  it('follows the same link again after you have stepped away from it', async () => {
+    const view = await renderLog();
+    await arrive(view, LINKED);
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
+    await arrive(view, undefined);
+    await fireEvent.press(screen.getByLabelText('Next day'));
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, '2026-08-13'));
+
+    await arrive(view, LINKED);
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
+  });
+
+  it('does not pull you back to the link once you have stepped away from it', async () => {
+    // The link is cleared after it is used, but not in the same instant. Until it is, the screen
+    // must not read it as a second request every time something else about it changes.
+    const view = await renderLog();
+    await arrive(view, LINKED);
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
+
+    await fireEvent.press(screen.getByLabelText('Next day'));
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, '2026-08-13'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, '2026-08-13');
+  });
+
+  it('does not ask about a link to the day you are already on, whatever you have typed', async () => {
+    const view = await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+
+    await arrive(view, toDateKey(new Date()));
+
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Weight in lb').props.value).toBe('231');
+  });
+
+  it('does nothing for a link to the day already showing', async () => {
+    const view = await renderLog();
+    const calls = mocked.getDailyEntry.mock.calls.length;
+
+    await arrive(view, toDateKey(new Date()));
+
+    expect(mocked.getDailyEntry.mock.calls.length).toBe(calls);
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('asks before following it when something is typed, and stays put until you say', async () => {
+    const view = await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+
+    await arrive(view, LINKED);
+
+    expect(Alert.alert).toHaveBeenCalledWith('Discard what you typed?', expect.any(String), expect.any(Array));
+    expect(screen.getByText('Today')).toBeTruthy();
+    expect(screen.getByLabelText('Weight in lb').props.value).toBe('231');
+    expect(mocked.getDailyEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows it once you agree to discard what you typed', async () => {
+    mocked.getDailyEntry.mockResolvedValueOnce(null).mockResolvedValue(day({ date: LINKED, weight: 229.5 }));
+    const view = await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await arrive(view, LINKED);
+
+    await act(async () => buttons().find((b) => b.text === 'Discard')!.onPress!());
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('229.5'));
+  });
+
+  it('keeps what you typed, and saves it to the day it is for, when you decline', async () => {
+    // The reason the guard exists: following the link without asking would put the typed text
+    // under another date and Save would write it there.
+    const view = await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await arrive(view, LINKED);
+    await act(async () => buttons().find((b) => b.text === 'Keep editing')!.onPress?.());
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ date: toDateKey(new Date()), weight: 231 });
+  });
+
+  it('does not ask when the only thing on screen came from Health', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, weightLb: 227.6 });
+    const view = await renderLog();
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('227.6'));
+
+    await arrive(view, LINKED);
+
+    expect(Alert.alert).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
+  });
+
+  it.each([
+    ['not a date', 'banana'],
+    ['a date that does not exist', '2026-02-30'],
+    ['a date with the wrong shape', '8/12/2026'],
+    ['a date with no dashes', '20260812'],
+    ['a date with a time on it', '2026-08-12T10:00:00'],
+    ['a day that has not happened yet', toDateKey(new Date(Date.now() + 3 * 24 * 3600 * 1000))],
+  ])('ignores a link that is %s, when it arrives', async (_name, link) => {
+    // Links come from outside the screen, and a day called "banana" would be saved as one.
+    const view = await renderLog();
+    const calls = mocked.getDailyEntry.mock.calls.length;
+
+    await arrive(view, link);
+
+    expect(mocked.getDailyEntry.mock.calls.length).toBe(calls);
+    expect(screen.getByText('Today')).toBeTruthy();
+  });
+
+  it.each([
+    ['not a date', 'banana'],
+    ['a day that has not happened yet', toDateKey(new Date(Date.now() + 3 * 24 * 3600 * 1000))],
+  ])('opens on today, not on a link that is %s', async (_name, link) => {
+    mockParams = { date: link };
+    await renderLog();
+
+    expect(mocked.getDailyEntry).toHaveBeenCalledWith(mockDb, toDateKey(new Date()));
+    expect(screen.getByText('Today')).toBeTruthy();
+  });
+});
 
 describe('stepping to another day', () => {
   // The bug: typing marks the screen as holding unsaved work, and the reload that follows a date
