@@ -267,6 +267,35 @@ export default function LogScreen() {
     router.push({ pathname: '/finisher', params: { name: circuit.name } });
   };
 
+  /**
+   * Moves to another day, asking first if what is on screen has not been saved.
+   *
+   * Typing marks the screen as holding unsaved work, and the reload a new date triggers is
+   * skipped while it does -- a reload would overwrite what you were in the middle of
+   * entering. So stepping with a half-typed day left that day's text on screen under the
+   * new date, and Save then wrote it there, over whatever that day really held. Asking is
+   * the only answer that cannot lose either day: stepping and saving here would navigate
+   * away after the save, and silently discarding would lose what was typed.
+   */
+  const changeDate = (next: string) => {
+    if (!dirtyRef.current) {
+      setDate(next);
+      return;
+    }
+    Alert.alert('Discard what you typed?', 'This day has changes that are not saved. Moving to another day discards them.', [
+      { text: 'Keep editing', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          // Cleared so the reload for the new date is not skipped as "half-typed".
+          dirtyRef.current = false;
+          setDate(next);
+        },
+      },
+    ]);
+  };
+
   const handleClear = () => {
     Alert.alert('Clear this day?', 'Everything logged for this date is removed. This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
@@ -334,7 +363,7 @@ export default function LogScreen() {
   return (
     <Screen
       avoidKeyboard
-      header={<DateStepper date={date} onChange={setDate} disabled={isSaving || isFetching} />}
+      header={<DateStepper date={date} onChange={changeDate} disabled={isSaving || isFetching} />}
       footer={
         <Button
           label={isSaving ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}

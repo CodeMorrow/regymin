@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { subDays } from 'date-fns';
 import { Alert } from 'react-native';
 
 import LogScreen from '@/app/(tabs)/log';
@@ -136,6 +137,113 @@ async function renderLog() {
 
 /** The single entry the screen wrote. */
 const written = () => mocked.upsertDailyEntry.mock.calls[0][1];
+
+describe('stepping to another day', () => {
+  // The bug: typing marks the screen as holding unsaved work, and the reload that follows a date
+  // change is skipped while it does, so the old day's text stayed on screen under the new date and
+  // Save wrote it there -- over whatever that day really held.
+  const yesterday = () => toDateKey(subDays(new Date(), 1));
+  const buttons = () => (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+
+  it('asks before leaving a day you have typed into, and stays put until you say', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    expect(Alert.alert).toHaveBeenCalledWith('Discard what you typed?', expect.any(String), expect.any(Array));
+    expect(screen.getByText('Today')).toBeTruthy();
+    expect(mocked.getDailyEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps editing the same day, and saves it as that day, when you decline', async () => {
+    // The exact path that lost data: step back, then save.
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    await act(async () => buttons().find((b) => b.text === 'Keep editing')!.onPress?.());
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ date: toDateKey(new Date()), weight: 231 });
+    expect(screen.getByLabelText('Weight in lb').props.value).toBe('231');
+  });
+
+  it('moves to the earlier day and reads it, when you agree to discard', async () => {
+    mocked.getDailyEntry.mockResolvedValueOnce(null).mockResolvedValue(day({ date: yesterday(), weight: 229.5 }));
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    await act(async () => buttons().find((b) => b.text === 'Discard')!.onPress!());
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, yesterday()));
+    // What is on screen is that day's, not the text typed on the other one.
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('229.5'));
+    expect(screen.queryByText('Today')).toBeNull();
+  });
+
+  it('writes to the day it is showing after you discard and type again', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await act(async () => buttons().find((b) => b.text === 'Discard')!.onPress!());
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, yesterday()));
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ date: yesterday(), weight: 228 });
+  });
+
+  it('does not ask when nothing has been typed', async () => {
+    await renderLog();
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    expect(Alert.alert).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, yesterday()));
+  });
+
+  it('does not count numbers Health filled in as something you typed', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, weightLb: 227.6, runDistanceMi: 3.1 });
+    await renderLog();
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('227.6'));
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('does not ask once what you typed has been saved', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('asks again for the next day, after discarding, if you type there too', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await act(async () => buttons().find((b) => b.text === 'Discard')!.onPress!());
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, yesterday()));
+    (Alert.alert as jest.Mock).mockClear();
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '230');
+    await fireEvent.press(screen.getByLabelText('Next day'));
+
+    expect(Alert.alert).toHaveBeenCalledWith('Discard what you typed?', expect.any(String), expect.any(Array));
+  });
+});
 
 describe('the Log screen', () => {
   it('writes what was typed', async () => {
