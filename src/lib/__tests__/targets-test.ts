@@ -283,6 +283,8 @@ describe('suggestCalorieAdjustment', () => {
       expect(s.kind).toBe('hold');
       expect(s.rationale).toMatch(/waist/i);
       expect(s.rationale).not.toMatch(/weight is flat/i);
+      // Says what was measured -- the waist is smaller -- and not what that proves.
+      expect(s.rationale).not.toMatch(/fat is still coming off/i);
     });
 
     it('still lets low energy block the cut, since rising weight does not change what low energy means', () => {
@@ -308,8 +310,46 @@ describe('suggestCalorieAdjustment', () => {
       expect(s.deltaRange).toBeNull();
       expect(s.rationale).not.toMatch(/right where it should be/);
       // Which way each week went is the content of the message, so it is the thing pinned.
-      expect(s.rationale).toMatch(/up 0\.9 lb last week and down 0\.5 lb the week before/);
-      expect(s.rationale).toMatch(/average up 0\.2 lb a week/);
+      expect(s.rationale).toMatch(
+        /^Up 0\.9 lb last week and down 0\.5 lb the week before: average up 0\.20 lb a week, inside the half pound/
+      );
+    });
+
+    it('shows the average to the hundredth, so a figure near the edge is not the edge', () => {
+      // 0.62 and 0.30 average 0.46. At one decimal that reads 0.5 -- the very number the sentence
+      // says it is inside.
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, 0.62), makeWeek(WEEK_A, 0.3)], ctx(95));
+      expect(s.headline).toMatch(/too close to call/i);
+      expect(s.rationale).toMatch(/average up 0\.46 lb a week/);
+    });
+
+    it('says no net change when the weeks cancel exactly, not up or down zero', () => {
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, 0.6), makeWeek(WEEK_A, -0.6)], ctx(95));
+      expect(s.rationale).toMatch(/no net change/);
+      expect(s.rationale).not.toMatch(/0\.00 lb/);
+    });
+
+    it('says no net change for a hair either side of cancelling, not a signed zero', () => {
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.6), makeWeek(WEEK_A, -0.59)], ctx(95)).rationale).toMatch(
+        /no net change/
+      );
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.59), makeWeek(WEEK_A, -0.6)], ctx(95)).rationale).toMatch(
+        /no net change/
+      );
+    });
+
+    it('says no change for a week that did not move, not up or down zero', () => {
+      // 0.7 up and then nothing at all: not flat week by week, averaging 0.35.
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.7), makeWeek(WEEK_A, 0)], ctx(95)).rationale).toMatch(
+        /^Up 0\.7 lb last week and no change the week before:/
+      );
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0), makeWeek(WEEK_A, -0.7)], ctx(95)).rationale).toMatch(
+        /^No change last week and down 0\.7 lb the week before:/
+      );
+      // And one that rounds to nothing at the precision it is shown at.
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.04), makeWeek(WEEK_A, 0.9)], ctx(95)).rationale).toMatch(
+        /^No change last week and up 0\.9 lb the week before:/
+      );
     });
 
     it('does not call a slow loss on pace, when the weeks disagree', () => {
@@ -391,13 +431,43 @@ describe('suggestCalorieAdjustment', () => {
       expect(s.kind).toBe('insufficient-data');
     });
 
-    it('says what it needs, including how many weigh-ins', () => {
-      const s = suggestCalorieAdjustment([makeWeek(WEEK_0, -0.1, null, 1), makeWeek(WEEK_1, 0.1)], ctx(95));
-      expect(s.rationale).toMatch(/3 weigh-ins/);
+    it('says it is the weigh-ins that are short, and how many each week had', () => {
+      // Not "history": the weeks are there, they are just too thinly weighed to average.
+      const s = suggestCalorieAdjustment(
+        [{ ...makeWeek(WEEK_0, -0.1), weighIns: 1 }, { ...makeWeek(WEEK_1, 0.1), weighIns: 2, priorWeighIns: 5 }],
+        ctx(95)
+      );
+      expect(s.kind).toBe('insufficient-data');
+      expect(s.headline).toBe('Not enough weigh-ins');
+      expect(s.rationale).toMatch(/at least 3 weigh-ins/);
+      expect(s.rationale).toMatch(/Last week had 1, the week before 2, and the week before that 5/);
     });
 
-    it('still lets fast loss through only on well-sampled weeks', () => {
-      // The rule that protects muscle is no more entitled to act on one stray weigh-in than the cut.
+    it('still says history, not weigh-ins, when the weeks are simply not there', () => {
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_0, -0.1)], ctx(95)).headline).toBe('Not enough history yet');
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_0, null), makeWeek(WEEK_1, 0.1)], ctx(95)).headline).toBe(
+        'Not enough history yet'
+      );
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_0, -0.1), makeWeek(WEEK_2, 0.1)], ctx(95)).headline).toBe(
+        'Not enough history yet'
+      );
+    });
+
+    it('does not read weeks passed oldest first, or the same week twice', () => {
+      // The caller contract is newest first. A list the other way round would review the older
+      // week as though it were the one just ended.
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_1, 0.1), makeWeek(WEEK_0, -0.1)], ctx(95)).kind).toBe(
+        'insufficient-data'
+      );
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_0, -0.1), makeWeek(WEEK_0, 0.1)], ctx(95)).kind).toBe(
+        'insufficient-data'
+      );
+    });
+
+    it('holds fast loss to the same sampling as everything else, and says so', () => {
+      // A deliberate trade: one weigh-in can show three pounds gone on water alone, and a rule
+      // that fires on it would be advising from noise. The cost is that someone who weighs in
+      // rarely and is losing too fast is told they need more weigh-ins, not to eat more.
       expect(suggestCalorieAdjustment([makeWeek(WEEK_0, -2.0, null, 1), makeWeek(WEEK_1, -1.8)], ctx(95)).kind).toBe(
         'insufficient-data'
       );

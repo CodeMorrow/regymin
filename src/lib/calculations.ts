@@ -657,7 +657,6 @@ export function workoutCompletion(
   return { logged, planned, pct };
 }
 
-/** A week's change counts as "flat" within this much noise, in lb. */
 /**
  * The fewest weigh-ins a week may stand on before its average is compared with another's.
  *
@@ -668,6 +667,10 @@ export function workoutCompletion(
  */
 const MIN_WEIGH_INS_PER_WEEK = 3;
 
+/** A week's change counts as "flat" within this much noise, in lb. A fortnight of weeks that
+ *  are each inside it is a stall in the cut phase, whichever way they lean -- so two weeks of
+ *  exactly -0.5 read as a stall to cut on, where weeks averaging that but not both inside it
+ *  read as losing at pace. The band's edge is a definition, and this is where it bites. */
 const FLAT_WEEK_LB = 0.5;
 /** Losing faster than this per week risks muscle loss, per the tracking system's rules. */
 const FAST_LOSS_LB_PER_WEEK = 1.5;
@@ -951,9 +954,26 @@ function steadyStateSuggestion(phase: TrainingPhase, avgChange: number): Calorie
   };
 }
 
-/** "up 0.8 lb" / "down 0.7 lb", for a weekly change. */
+/** "up 0.8 lb" / "down 0.7 lb" / "no change", for a weekly change. A week that rounds to zero at
+ *  the precision shown says so, rather than being "up 0.0 lb" -- a sign on nothing. */
 function signedLb(change: number): string {
+  if (Number(change.toFixed(1)) === 0) return 'no change';
   return `${change < 0 ? 'down' : 'up'} ${Math.abs(change).toFixed(1)} lb`;
+}
+
+function capitalize(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+}
+
+/**
+ * A two-week average for the "too close to call" hold, to the hundredth: this message sits
+ * inside the half-pound band, so at one decimal an average of 0.46 would print as the 0.5 it
+ * is said to be inside. One that rounds to zero at the precision the weeks are shown at is
+ * "no net change" rather than a signed zero.
+ */
+function averagePhrase(avg: number): string {
+  if (Number(avg.toFixed(1)) === 0) return 'no net change';
+  return `average ${avg < 0 ? 'down' : 'up'} ${Math.abs(avg).toFixed(2)} lb a week`;
 }
 
 export interface AdjustmentContext {
@@ -982,7 +1002,17 @@ export interface AdjustmentContext {
  *      too. It sits above the adherence gate deliberately: adherence is a process metric,
  *      while the tape is the outcome that process exists to produce, so evidence of the
  *      result outranks evidence of the effort.
- *   4. Only then does a genuine flat-two-weeks stall justify cutting.
+ *   4. Only then does a genuine stall justify cutting: two weeks each inside the flat band,
+ *      or the scale climbing by half a pound a week or more on average. Climbing runs through
+ *      the same tape and adherence gates and says "up", never "flat". Losing half a pound a
+ *      week or more on average is on pace; weeks that disagree with an average inside the
+ *      band are too close to call, and claim nothing either way.
+ *
+ * Which weeks it reads: exactly the last two, consecutive, each change standing on at least
+ * `MIN_WEIGH_INS_PER_WEEK` weigh-ins at both ends. That gate sits in front of every rule,
+ * the protective fast-loss one included -- one weigh-in can show pounds gone on water alone,
+ * and a rule that fired on it would be advising from noise. The cost is that someone who
+ * weighs in rarely is told they need more weigh-ins, whichever way the scale is moving.
  *
  * Note: the rules also list "strength declining across multiple sessions" as a trigger to eat
  * more. That needs lift-history analysis and is deliberately not implemented here rather than
@@ -1005,12 +1035,23 @@ export function suggestCalorieAdjustment(
   const consecutive =
     recent.length === 2 &&
     differenceInCalendarDays(parseISO(recent[0].weekStart), parseISO(recent[1].weekStart)) === 7;
-  if (!consecutive || !recent.every(wellSampled)) {
+  if (!consecutive || recent.some((w) => w.changeFromPriorWeek == null)) {
     return {
       kind: 'insufficient-data',
       deltaRange: null,
       headline: 'Not enough history yet',
-      rationale: `Two complete weeks in a row, each with at least ${MIN_WEIGH_INS_PER_WEEK} weigh-ins, are needed before a trend means anything.`,
+      rationale: 'Two complete weeks in a row, each with weigh-ins to compare against the week before it, are needed before a trend means anything.',
+    };
+  }
+  if (!recent.every(wellSampled)) {
+    // The weeks are there; they are just too thinly weighed to average. Said as that, with the
+    // counts, so it is clear what would fix it. The three counts are the three weeks the two
+    // changes stand on.
+    return {
+      kind: 'insufficient-data',
+      deltaRange: null,
+      headline: 'Not enough weigh-ins',
+      rationale: `Each of the last two weeks, and the one before them, needs at least ${MIN_WEIGH_INS_PER_WEEK} weigh-ins to average. Last week had ${recent[0].weighIns}, the week before ${recent[1].weighIns}, and the week before that ${recent[1].priorWeighIns}.`,
     };
   }
 
@@ -1065,7 +1106,7 @@ export function suggestCalorieAdjustment(
         headline: 'Hold — the tape is moving',
         rationale: isFlat
           ? `Weight is flat, but ${waist}. That is recomposition, not a stall: you are losing fat and holding muscle, which is the outcome this plan is built for. Cutting now would be treating a problem you do not have.`
-          : `${weight}, but ${waist}. The tape says fat is still coming off, so hold and see whether the scale follows next week before cutting into it.`,
+          : `${weight}, but ${waist}. Hold and see whether the scale follows next week before cutting into it.`,
       };
     }
 
@@ -1103,6 +1144,6 @@ export function suggestCalorieAdjustment(
     kind: 'hold',
     deltaRange: null,
     headline: 'Hold — too close to call',
-    rationale: `${signedLb(changes[0])} last week and ${signedLb(changes[1])} the week before average ${signedLb(avgChange)} a week, inside the half pound where ordinary swings live. Give it another week before changing calories.`,
+    rationale: `${capitalize(signedLb(changes[0]))} last week and ${signedLb(changes[1])} the week before: ${averagePhrase(avgChange)}, inside the half pound where ordinary swings live. Give it another week before changing calories.`,
   };
 }
