@@ -123,7 +123,7 @@ export default function LogScreen() {
   /** Whether this day exists in the database, so "clear" is only offered for a real row. */
   const [hasEntry, setHasEntry] = useState(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** Set by every field, cleared on load and on save. A ref rather than state because
+  /** Set by every field, cleared on load, on save, on clearing the day, and on agreeing to discard. A ref rather than state because
    *  nothing renders from it, and because the focus reload below must read it without
    *  re-subscribing every time a character is typed. */
   const dirtyRef = useRef(false);

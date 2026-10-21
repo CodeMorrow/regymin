@@ -156,6 +156,86 @@ describe('stepping to another day', () => {
     expect(mocked.getDailyEntry).toHaveBeenCalledTimes(1);
   });
 
+  it('makes staying the safe answer: Keep editing is the cancel button, Discard the destructive one', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    expect(buttons()).toEqual([
+      expect.objectContaining({ text: 'Keep editing', style: 'cancel' }),
+      expect.objectContaining({ text: 'Discard', style: 'destructive' }),
+    ]);
+  });
+
+  it('never writes a typed day to another date, whatever the alert is left showing', async () => {
+    // The original symptom, without going through either button: step back, then Save. The alert
+    // is up and nobody has answered it; the day on screen is still today, and so is the write.
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written().date).toBe(toDateKey(new Date()));
+  });
+
+  it('still asks the next time, after you chose to keep editing', async () => {
+    // Choosing to stay must not forget that there is something to lose.
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await act(async () => buttons().find((b) => b.text === 'Keep editing')!.onPress?.());
+    (Alert.alert as jest.Mock).mockClear();
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    expect(Alert.alert).toHaveBeenCalledWith('Discard what you typed?', expect.any(String), expect.any(Array));
+    expect(screen.getByText('Today')).toBeTruthy();
+  });
+
+  it('still asks after a save that failed, because nothing was saved', async () => {
+    mocked.upsertDailyEntry.mockRejectedValue(new Error('disk full'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
+    (Alert.alert as jest.Mock).mockClear();
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    expect(Alert.alert).toHaveBeenCalledWith('Discard what you typed?', expect.any(String), expect.any(Array));
+  });
+
+  it('does not ask after the day has been cleared, since there is nothing left to lose', async () => {
+    mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', weight: 228 }));
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(await screen.findByLabelText('Clear this day'));
+    const clear = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => clear.find((b) => b.text === 'Clear')!.onPress!());
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe(''));
+    (Alert.alert as jest.Mock).mockClear();
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a rating', 'Energy 2 of 5'],
+    ['a sleep rating', 'Sleep quality 5 of 5'],
+    ['the day type', 'Run'],
+  ])('asks when the only thing changed is %s, not only after typing a number', async (_name, label) => {
+    await renderLog();
+    await fireEvent.press(screen.getByLabelText(label));
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    expect(Alert.alert).toHaveBeenCalledWith('Discard what you typed?', expect.any(String), expect.any(Array));
+  });
+
   it('keeps editing the same day, and saves it as that day, when you decline', async () => {
     // The exact path that lost data: step back, then save.
     await renderLog();
