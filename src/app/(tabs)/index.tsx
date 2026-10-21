@@ -22,6 +22,7 @@ import {
   getFirstEntryDate,
   getSettings,
   listDailyEntriesInRange,
+  listAllLiftDates,
   listLiftDatesInRange,
   listLiftSets,
 } from '@/db/queries';
@@ -72,6 +73,9 @@ export default function DashboardScreen() {
   const [firstEntryDate, setFirstEntryDate] = useState<string | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [liftDates, setLiftDates] = useState<string[]>([]);
+  /** Every date with a training session, unbounded. What the deload cycle reads, here as on the
+   *  Lifting screen -- not the dates of every logged set, which include mobility and core. */
+  const [trainingDates, setTrainingDates] = useState<string[]>([]);
 
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -80,12 +84,13 @@ export default function DashboardScreen() {
       try {
         const today = new Date();
         const rangeStart = toDateKey(subDays(today, FETCH_WINDOW_DAYS - 1));
-        const [windowEntries, first, s, lifts, allLifts] = await Promise.all([
+        const [windowEntries, first, s, lifts, allLifts, allTrainingDates] = await Promise.all([
           listDailyEntriesInRange(db, rangeStart, toDateKey(today)),
           getFirstEntryDate(db),
           getSettings(db),
           listLiftDatesInRange(db, rangeStart, toDateKey(today)),
           listLiftSets(db),
+          listAllLiftDates(db),
         ]);
         if (signal.cancelled) return;
         setEntries(windowEntries);
@@ -93,6 +98,7 @@ export default function DashboardScreen() {
         setSettings(s);
         setLiftDates(lifts);
         setLifts(allLifts);
+        setTrainingDates(allTrainingDates);
         setLoadFailed(false);
       } catch (error) {
         console.error('Failed to load the dashboard:', error);
@@ -143,14 +149,15 @@ export default function DashboardScreen() {
   // muscle retention, and during a cut it moves before the scale can say anything.
   // Deload sessions are lighter by instruction, so they are left out of the trend rather
   // than read as strength lost. Without this the first deload week fires the drift warning.
-  const liftHistory = useMemo(() => lifts.map((l) => l.date), [lifts]);
-  const deloaded = useMemo(() => deloadDates(liftHistory), [liftHistory]);
+  const deloaded = useMemo(() => deloadDates(trainingDates), [trainingDates]);
   const trends = useMemo(() => strengthTrends(lifts, { excludeDates: deloaded }), [lifts, deloaded]);
   const strength = strengthSignal(trends, phase);
-  // Read from every logged set rather than from `liftDates`, which covers only the fetch
+  // Read from every training day rather than from `liftDates`, which covers only the fetch
   // window: a training streak longer than that window would truncate and put the cycle out
-  // of step with the training that produced it.
-  const deloadNow = useMemo(() => deloadStatus(liftHistory, today), [liftHistory, today]);
+  // of step with the training that produced it. And from the training days, not the dates of
+  // every set, so a week of stretching is not a hard week here when it is not one on the
+  // Lifting screen.
+  const deloadNow = useMemo(() => deloadStatus(trainingDates, today), [trainingDates, today]);
   const deload = deloadPlan(deloadNow);
   // The window is 30 days and the fetch covers 56, so this reads the whole of it.
   const consistency = useMemo(

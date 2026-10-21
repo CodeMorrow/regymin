@@ -20,7 +20,7 @@ import {
 } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { variationFor } from '@/constants/exercises';
-import { deloadStatus } from '@/lib/deload';
+import { DELOAD_EVERY_WEEKS, HARD_WEEK_MIN_LIFT_DAYS, deloadStatus } from '@/lib/deload';
 import { workoutCompletion } from '@/lib/calculations';
 
 import { makeEntry } from '../../lib/__tests__/fixtures';
@@ -1115,37 +1115,57 @@ describe('queries round-trip on the migrated schema', () => {
       expect(workoutCompletion([], '2026-08-03', dates, 3)).toEqual({ logged: 0, planned: 3, pct: 0 });
     });
 
-    it('does not let weeks of stretching advance the deload cycle', async () => {
-      // Five weeks of three mobility days each. Counted, that is five hard weeks and the sixth would
-      // be told to deload; none of them were lifting.
-      const rows = Array.from({ length: 5 }, (_, week) =>
-        [0, 2, 4].map((offset) => ({
-          date: new Date(Date.UTC(2026, 6, 6 + week * 7 + offset)).toISOString().slice(0, 10),
-          dayType: 'Mobility',
-          exerciseName: 'Cat-Cow',
+    // The deload comes in the week after DELOAD_EVERY_WEEKS - 1 hard ones, so that is how many weeks
+    // of sessions it takes to move the cycle -- counted from the constants, so it follows them.
+    const HARD_WEEKS = DELOAD_EVERY_WEEKS - 1;
+    const day = (utcMs: number) => new Date(utcMs).toISOString().slice(0, 10);
+    /** `days` sessions a week for `weeks` weeks, from a Monday, as the given program. */
+    const weeksOf = (dayType: string, weeks: number, days: number) =>
+      Array.from({ length: weeks }, (_, week) =>
+        Array.from({ length: days }, (_, d) => ({
+          date: day(Date.UTC(2026, 6, 6 + week * 7 + d)),
+          dayType,
+          exerciseName: dayType === 'Mobility' ? 'Cat-Cow' : 'Barbell Bench Press',
         }))
       ).flat();
-      const db = await seeded(rows);
+    /** The Monday after those weeks, which is the week the cycle is being asked about. */
+    const asOf = day(Date.UTC(2026, 6, 6 + HARD_WEEKS * 7));
 
-      const status = deloadStatus(await listAllLiftDates(db), '2026-08-10');
+    it('does not let weeks of stretching advance the deload cycle', async () => {
+      // Counted, this is exactly enough hard weeks to make the next one a deload.
+      const db = await seeded(weeksOf('Mobility', HARD_WEEKS, HARD_WEEK_MIN_LIFT_DAYS));
 
-      expect(status.hardWeeks).toBe(0);
-      expect(status.isDeloadWeek).toBe(false);
+      const status = deloadStatus(await listAllLiftDates(db), asOf);
+
+      expect(status).toMatchObject({ hardWeeks: 0, isDeloadWeek: false, weekInCycle: 1 });
     });
 
-    it('does count weeks of lifting toward the deload cycle, so the check above can fail', async () => {
-      const rows = Array.from({ length: 4 }, (_, week) =>
-        [0, 2, 4].map((offset) => ({
-          date: new Date(Date.UTC(2026, 6, 13 + week * 7 + offset)).toISOString().slice(0, 10),
-          dayType: 'Full Body',
-        }))
-      ).flat();
-      const db = await seeded(rows);
+    it('does count the same weeks of lifting, so the check above can fail', async () => {
+      const db = await seeded(weeksOf('Full Body', HARD_WEEKS, HARD_WEEK_MIN_LIFT_DAYS));
 
-      const status = deloadStatus(await listAllLiftDates(db), '2026-08-10');
+      const status = deloadStatus(await listAllLiftDates(db), asOf);
 
-      expect(status.hardWeeks).toBe(4);
-      expect(status.isDeloadWeek).toBe(true);
+      expect(status).toMatchObject({ hardWeeks: HARD_WEEKS, isDeloadWeek: true });
+    });
+
+    it('lists each date once, however many exercises were logged on it', async () => {
+      const db = await seeded([
+        { date: '2026-08-03', dayType: 'Full Body', exerciseName: 'Barbell Bench Press' },
+        { date: '2026-08-03', dayType: 'Full Body', exerciseName: 'Bent Over DB Row' },
+        { date: '2026-08-03', dayType: 'Full Body', exerciseName: 'Barbell Deadlift' },
+      ]);
+
+      expect(await listAllLiftDates(db)).toEqual(['2026-08-03']);
+    });
+
+    it('lists the dates oldest first, whatever order they were logged in', async () => {
+      const db = await seeded([
+        { date: '2026-08-07', dayType: 'Full Body' },
+        { date: '2026-08-03', dayType: 'Full Body' },
+        { date: '2026-08-05', dayType: 'Full Body' },
+      ]);
+
+      expect(await listAllLiftDates(db)).toEqual(['2026-08-03', '2026-08-05', '2026-08-07']);
     });
   });
 

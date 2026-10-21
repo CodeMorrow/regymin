@@ -38,6 +38,7 @@ jest.mock('@/db/queries', () => ({
   listDailyEntriesInRange: jest.fn(),
   getFirstEntryDate: jest.fn(),
   getSettings: jest.fn(),
+  listAllLiftDates: jest.fn(),
   listLiftDatesInRange: jest.fn(),
   listLiftSets: jest.fn(),
 }));
@@ -107,6 +108,14 @@ function hardWeeksBehind(weeks: number): string[] {
   return dates;
 }
 
+/** What the two queries return for the same logged training: every set, and the distinct dates
+ *  of the training sessions among them. The dashboard reads the sets for the strength trends and
+ *  the dates for the deload cycle, the way the Lifting screen reads the dates. */
+function lifted(dates: string[], set: Partial<StrengthSet> = {}) {
+  mocked.listLiftSets.mockResolvedValue(dates.map((date) => liftSet({ date, weight: 185, reps: '8,8,8', ...set })));
+  mocked.listAllLiftDates.mockResolvedValue([...new Set(dates)].sort());
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   mocked.getSettings.mockResolvedValue(SETTINGS);
@@ -114,6 +123,7 @@ beforeEach(() => {
   mocked.getFirstEntryDate.mockResolvedValue(null);
   mocked.listLiftDatesInRange.mockResolvedValue([]);
   mocked.listLiftSets.mockResolvedValue([]);
+  mocked.listAllLiftDates.mockResolvedValue([]);
 });
 
 async function renderDashboard() {
@@ -214,27 +224,21 @@ describe('the dashboard', () => {
   });
 
   it('calls the deload week when four hard weeks are behind you', async () => {
-    mocked.listLiftSets.mockResolvedValue(
-      hardWeeksBehind(4).map((date) => liftSet({ date, weight: 185, reps: '8,8,8' }))
-    );
+    lifted(hardWeeksBehind(4));
     await renderDashboard();
 
     expect(await screen.findByText(/deload week/i)).toBeTruthy();
   });
 
   it('gives a week of notice, because Friday is decided on Monday', async () => {
-    mocked.listLiftSets.mockResolvedValue(
-      hardWeeksBehind(3).map((date) => liftSet({ date, weight: 185, reps: '8,8,8' }))
-    );
+    lifted(hardWeeksBehind(3));
     await renderDashboard();
 
     expect(await screen.findByText(/Next week is a deload/)).toBeTruthy();
   });
 
   it('says nothing about a deload three weeks out', async () => {
-    mocked.listLiftSets.mockResolvedValue(
-      hardWeeksBehind(1).map((date) => liftSet({ date, weight: 185, reps: '8,8,8' }))
-    );
+    lifted(hardWeeksBehind(1));
     await renderDashboard();
 
     await waitFor(() => expect(mocked.listLiftSets).toHaveBeenCalled());
@@ -248,6 +252,7 @@ describe('the dashboard', () => {
     const hard = hardWeeksBehind(4).map((date) => liftSet({ date, weight: 185, reps: '8,8,8' }));
     const deloadWeek = [0, 2, 4].map((day) => liftSet({ date: weekDay(0, day), weight: 185, reps: '6' }));
     mocked.listLiftSets.mockResolvedValue([...hard, ...deloadWeek]);
+    mocked.listAllLiftDates.mockResolvedValue([...new Set([...hard, ...deloadWeek].map((l) => l.date))].sort());
     await renderDashboard();
 
     await waitFor(() => expect(screen.getByText(/deload week/i)).toBeTruthy());
@@ -260,6 +265,52 @@ describe('the dashboard', () => {
     await renderDashboard();
     await fireEvent.press(screen.getByLabelText('Log today'));
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/log', params: { date: toDateKey(new Date()) } });
+  });
+
+  describe('where the deload cycle reads its training days from', () => {
+    // Mobility and core sessions are logged on the Lifting screen like any other, and the query for
+    // training days leaves them out. The dashboard once derived the deload from the dates of every
+    // logged set instead, so it could say "deload week" over weeks of stretching while the Lifting
+    // tab, reading the filtered query, said it was an ordinary week and gave full sets.
+    it('takes the training days from the query that leaves out mobility and core', async () => {
+      await renderDashboard();
+
+      await waitFor(() => expect(mocked.listAllLiftDates).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not call a deload week over sets the training-days query does not count', async () => {
+      // Four weeks of sets on the dashboard's list, none of them training days.
+      mocked.listLiftSets.mockResolvedValue(
+        hardWeeksBehind(4).map((date) => liftSet({ date, weight: null, reps: '10', exerciseName: 'Cat-Cow' }))
+      );
+      mocked.listAllLiftDates.mockResolvedValue([]);
+      await renderDashboard();
+
+      await waitFor(() => expect(mocked.listLiftSets).toHaveBeenCalled());
+      await waitFor(() => expect(mocked.listAllLiftDates).toHaveBeenCalled());
+      expect(screen.queryByText(/deload/i)).toBeNull();
+    });
+
+    it('calls the deload week from the training days, whatever the sets list says', async () => {
+      mocked.listLiftSets.mockResolvedValue([]);
+      mocked.listAllLiftDates.mockResolvedValue(hardWeeksBehind(4));
+      await renderDashboard();
+
+      expect(await screen.findByText(/deload week/i)).toBeTruthy();
+    });
+
+    it('leaves a deload week in the strength trend only when the training days say it was one', async () => {
+      // The same lighter sessions as the test above, but the training-days query is empty, so
+      // nothing marks the last week as a deload: it is read at face value, and strength has fallen.
+      const hard = hardWeeksBehind(4).map((date) => liftSet({ date, weight: 185, reps: '8,8,8' }));
+      const light = [0, 2, 4].map((day) => liftSet({ date: weekDay(0, day), weight: 185, reps: '6' }));
+      mocked.listLiftSets.mockResolvedValue([...hard, ...light]);
+      mocked.listAllLiftDates.mockResolvedValue([]);
+      await renderDashboard();
+
+      await waitFor(() => expect(mocked.listAllLiftDates).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getByText(/drifting down|losing strength/i)).toBeTruthy());
+    });
   });
 
   it('waits for a finished week before reviewing one', async () => {
