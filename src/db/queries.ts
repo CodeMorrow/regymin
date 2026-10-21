@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import {
   ALL_EQUIPMENT,
+  EXTRA_PROGRAMS,
   parseEquipment,
   parseVariations,
   serializeEquipment,
@@ -412,22 +413,35 @@ export async function listAllLiftEntries(db: SQLiteDatabase): Promise<LiftEntry[
   return rows.map(rowToLiftEntry);
 }
 
-/** Distinct dates that have any lift logged, within an inclusive range. Used by the weekly
- *  review so a session logged on the Lifting screen counts as a completed workout. */
+/**
+ * The SQL for "this row was a training session": not one of the extra programs.
+ *
+ * A mobility or core session is logged on the Lifting screen like any other, but it is not one of
+ * your training days -- `isTrainingProgram` says so, and counting it would let a Tuesday stretch
+ * read as 4 of 3 and advance the deload clock. Only the extras are left out, not everything that
+ * is not a known program: a name from some older version stays counted, because dropping a
+ * logged session from history is worse than counting an odd one.
+ */
+const TRAINING_SESSION = `day_type NOT IN (${EXTRA_PROGRAMS.map(() => '?').join(', ')})`;
+
+/** Distinct dates with a training session logged, within an inclusive range. Used by the weekly
+ *  review so a session logged on the Lifting screen counts as a completed workout. Mobility and
+ *  core sessions are not training sessions here (see `TRAINING_SESSION`). */
 export async function listLiftDatesInRange(
   db: SQLiteDatabase,
   startDate: string,
   endDate: string
 ): Promise<string[]> {
   const rows = await db.getAllAsync<{ date: string }>(
-    'SELECT DISTINCT date FROM lift_entries WHERE date >= ? AND date <= ? ORDER BY date ASC',
-    [startDate, endDate]
+    `SELECT DISTINCT date FROM lift_entries WHERE date >= ? AND date <= ? AND ${TRAINING_SESSION} ORDER BY date ASC`,
+    [startDate, endDate, ...EXTRA_PROGRAMS]
   );
   return rows.map((r) => r.date);
 }
 
 /**
- * Every distinct date with a lift logged, oldest first.
+ * Every distinct date with a training session logged, oldest first. Mobility and core sessions
+ * are not training sessions here (see `TRAINING_SESSION`).
  *
  * Unbounded on purpose. The deload cycle counts consecutive trained weeks backwards, and a
  * windowed query would truncate a long streak and silently put the cycle out of step -- a
@@ -436,7 +450,8 @@ export async function listLiftDatesInRange(
  */
 export async function listAllLiftDates(db: SQLiteDatabase): Promise<string[]> {
   const rows = await db.getAllAsync<{ date: string }>(
-    'SELECT DISTINCT date FROM lift_entries ORDER BY date ASC'
+    `SELECT DISTINCT date FROM lift_entries WHERE ${TRAINING_SESSION} ORDER BY date ASC`,
+    [...EXTRA_PROGRAMS]
   );
   return rows.map((r) => r.date);
 }

@@ -46,7 +46,7 @@ Each program has three variations (A, B, C). You can run a different one for a s
 Two extra programs, selectable any day and **never scheduled for you**, built only from movements the catalog already names. Two rules keep them honest:
 
 - They are not in `PROGRAMS`, which both defines what you can select and what gets dealt across training days. Adding them would land a stretching session on a Thursday as though it were lifting. `SELECTABLE_PROGRAMS` is the union; only `PROGRAMS` cycles.
-- They are not training sessions. `isTrainingProgram` excludes them, so a mobility day cannot make a week read 4 of 3.
+- They are not training sessions. `isTrainingProgram` excludes them from a day's workout tag, and the two queries that list the days you lifted (`listLiftDatesInRange`, `listAllLiftDates`) leave them out as well, so a mobility day cannot make a week read 4 of 3 or advance the deload cycle. Only these two are left out; a day type the app does not recognise stays counted.
 
 ### Deload
 

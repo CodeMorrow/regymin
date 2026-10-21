@@ -3,6 +3,7 @@ import {
   deleteLiftEntry,
   getDailyEntry,
   getPreviousLiftEntry,
+  listAllLiftDates,
   listAllLiftEntries,
   listLiftDatesInRange,
   listLiftDays,
@@ -19,6 +20,8 @@ import {
 } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { variationFor } from '@/constants/exercises';
+import { deloadStatus } from '@/lib/deload';
+import { workoutCompletion } from '@/lib/calculations';
 
 import { makeEntry } from '../../lib/__tests__/fixtures';
 
@@ -1035,6 +1038,115 @@ describe('queries round-trip on the migrated schema', () => {
 
     // Two exercises on the 3rd collapse to one date; the 20th is outside the range.
     expect(await listLiftDatesInRange(db, '2026-08-01', '2026-08-09')).toEqual(['2026-08-03', '2026-08-06']);
+  });
+
+  describe('lift dates, which stand for training days', () => {
+    // The weekly review and the deload cycle both read "days you lifted" from these. A mobility or
+    // core session is logged on the Lifting screen like any other, but it is not one of the
+    // training days: isTrainingProgram says so, and these queries have to agree, or ten minutes
+    // of stretching satisfies the Training non-negotiable and advances the deload clock.
+    const base = { weight: null, reps: '8', loadLabel: null, variation: null, assisted: false, rir: null };
+
+    async function seeded(rows: { date: string; dayType: string; exerciseName?: string }[]) {
+      const db = createTestDb();
+      await migrateDbIfNeeded(db);
+      for (const row of rows) {
+        await upsertLiftEntry(db, { ...base, exerciseName: 'Barbell Bench Press', ...row });
+      }
+      return db;
+    }
+
+    it('does not count a mobility or core session as a day lifted, in a range', async () => {
+      const db = await seeded([
+        { date: '2026-08-03', dayType: 'Full Body' },
+        { date: '2026-08-04', dayType: 'Mobility', exerciseName: 'Cat-Cow' },
+        { date: '2026-08-05', dayType: 'Core', exerciseName: 'Dead Bug' },
+      ]);
+
+      expect(await listLiftDatesInRange(db, '2026-08-01', '2026-08-09')).toEqual(['2026-08-03']);
+    });
+
+    it('does not count them across all of history either', async () => {
+      const db = await seeded([
+        { date: '2026-08-03', dayType: 'Posterior' },
+        { date: '2026-08-04', dayType: 'Mobility', exerciseName: 'Cat-Cow' },
+        { date: '2026-08-05', dayType: 'Core', exerciseName: 'Dead Bug' },
+      ]);
+
+      expect(await listAllLiftDates(db)).toEqual(['2026-08-03']);
+    });
+
+    it('still counts a day that had a program as well as a mobility session', async () => {
+      // Warming up with mobility on a lifting day does not unmake the lifting day.
+      const db = await seeded([
+        { date: '2026-08-03', dayType: 'Push/Pull' },
+        { date: '2026-08-03', dayType: 'Mobility', exerciseName: 'Cat-Cow' },
+      ]);
+
+      expect(await listLiftDatesInRange(db, '2026-08-01', '2026-08-09')).toEqual(['2026-08-03']);
+      expect(await listAllLiftDates(db)).toEqual(['2026-08-03']);
+    });
+
+    it('counts the retired program names, so past weeks keep the completion they were logged with', async () => {
+      const db = await seeded([
+        { date: '2026-08-03', dayType: 'Upper 1' },
+        { date: '2026-08-04', dayType: 'Lower 2' },
+      ]);
+
+      expect(await listAllLiftDates(db)).toEqual(['2026-08-03', '2026-08-04']);
+    });
+
+    it('counts a day type it does not recognise, rather than quietly dropping logged training', async () => {
+      // Only the two extras are excluded. A name from some older version stays counted: losing
+      // a week's completion from history is worse than counting one odd session.
+      const db = await seeded([{ date: '2026-08-03', dayType: 'Some Old Split' }]);
+
+      expect(await listAllLiftDates(db)).toEqual(['2026-08-03']);
+    });
+
+    it('does not let a week of stretching read as a week of training', async () => {
+      const db = await seeded([
+        { date: '2026-08-03', dayType: 'Mobility', exerciseName: 'Cat-Cow' },
+        { date: '2026-08-05', dayType: 'Core', exerciseName: 'Dead Bug' },
+        { date: '2026-08-07', dayType: 'Mobility', exerciseName: 'Cat-Cow' },
+      ]);
+      const dates = await listLiftDatesInRange(db, '2026-08-03', '2026-08-09');
+
+      expect(workoutCompletion([], '2026-08-03', dates, 3)).toEqual({ logged: 0, planned: 3, pct: 0 });
+    });
+
+    it('does not let weeks of stretching advance the deload cycle', async () => {
+      // Five weeks of three mobility days each. Counted, that is five hard weeks and the sixth would
+      // be told to deload; none of them were lifting.
+      const rows = Array.from({ length: 5 }, (_, week) =>
+        [0, 2, 4].map((offset) => ({
+          date: new Date(Date.UTC(2026, 6, 6 + week * 7 + offset)).toISOString().slice(0, 10),
+          dayType: 'Mobility',
+          exerciseName: 'Cat-Cow',
+        }))
+      ).flat();
+      const db = await seeded(rows);
+
+      const status = deloadStatus(await listAllLiftDates(db), '2026-08-10');
+
+      expect(status.hardWeeks).toBe(0);
+      expect(status.isDeloadWeek).toBe(false);
+    });
+
+    it('does count weeks of lifting toward the deload cycle, so the check above can fail', async () => {
+      const rows = Array.from({ length: 4 }, (_, week) =>
+        [0, 2, 4].map((offset) => ({
+          date: new Date(Date.UTC(2026, 6, 13 + week * 7 + offset)).toISOString().slice(0, 10),
+          dayType: 'Full Body',
+        }))
+      ).flat();
+      const db = await seeded(rows);
+
+      const status = deloadStatus(await listAllLiftDates(db), '2026-08-10');
+
+      expect(status.hardWeeks).toBe(4);
+      expect(status.isDeloadWeek).toBe(true);
+    });
   });
 
   it('lists every lift entry for the export, across dates and exercises', async () => {
