@@ -208,6 +208,9 @@ export function CloudBackupCard({ onRestored }: { onRestored: () => void }) {
   );
 }
 
+const counts = (summary: BackupSummary) =>
+  `${summary.days} ${summary.days === 1 ? 'day' : 'days'} and ${summary.lifts} ${summary.lifts === 1 ? 'lift' : 'lifts'}`;
+
 /** The title and body of the question asked before a backup replaces one it would shrink. */
 function describeReplace(error: BackupNeedsConfirmation): [title: string, message: string] {
   if (error.reason === 'unreadable' || !error.stored) {
@@ -220,8 +223,9 @@ function describeReplace(error: BackupNeedsConfirmation): [title: string, messag
   const span = stored.firstDate && stored.lastDate ? ` covering ${stored.firstDate} to ${stored.lastDate}` : '';
   return [
     'Replace your backup with less?',
-    `The backup in the cloud holds ${stored.days} days and ${stored.lifts} lifts${span}. This phone has ${local.days} days and ${local.lifts} lifts.\n\n` +
-      'Backing up now replaces it with what is on this phone, and the older backup cannot be recovered. If this is a new phone, restore first.',
+    `The backup in the cloud holds ${counts(stored)}${span}. This phone has ${counts(local)}.\n\n` +
+      'Backing up now replaces it with what is on this phone, and the older backup cannot be recovered. ' +
+      'If this is a new phone, restore first -- that replaces anything logged on this phone since you installed.',
   ];
 }
 

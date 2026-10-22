@@ -260,6 +260,23 @@ describe('fetchBackupDocument', () => {
     await expect(fetchBackupDocument(CONFIG, SESSION)).resolves.toBeNull();
   });
 
+  it.each([
+    ['no fields at all', { name: 'projects/p/databases/(default)/documents/backups/uid-1' }],
+    ['fields but no payload', { fields: { createdAt: { timestampValue: '2026-08-12T18:00:00.000Z' } } }],
+    ['a payload that is not a string', { fields: { payload: { integerValue: '1' } } }],
+    ['an empty object', {}],
+  ])('does not call a document that exists with %s "nothing stored"', async (_name, body) => {
+    // Unreadable is not empty. A document in a shape this build cannot decode (written by a newer
+    // build, say) is something to be asked about before it is replaced, and reported as unreadable
+    // on a restore -- not treated as though the account had never been backed up.
+    stubFetch({ status: 200, body });
+
+    const stored = await fetchBackupDocument(CONFIG, SESSION);
+
+    expect(stored).not.toBeNull();
+    expect(stored?.json).toBe('');
+  });
+
   it('returns the stored payload', async () => {
     const stored = encodeBackupDocument({
       json: '{"format":1}',

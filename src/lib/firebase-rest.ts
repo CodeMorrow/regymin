@@ -191,6 +191,8 @@ export function encodeBackupDocument(backup: StoredBackup): FirestoreDocument {
   };
 }
 
+const UNREADABLE_BACKUP: StoredBackup = { json: '', createdAt: '', appVersion: '', schemaVersion: 0 };
+
 export function decodeBackupDocument(document: unknown): StoredBackup | null {
   const fields = (document as FirestoreDocument | null)?.fields;
   const json = fields?.payload?.stringValue;
@@ -230,7 +232,10 @@ export async function fetchBackupDocument(
     // A missing document is the normal state of a fresh account, not a failure.
     { treat404AsMissing: true }
   );
-  const real = document == null ? null : decodeBackupDocument(document);
+  // Only a 404 is "nothing stored". A document that exists but cannot be decoded comes back with
+  // empty JSON, which every caller already treats as an unreadable backup: a backup asks before it
+  // replaces one, and a restore says it cannot read it rather than that there is none.
+  const real = document == null ? null : (decodeBackupDocument(document) ?? UNREADABLE_BACKUP);
   if (takeFault('cloud-bad-backup')) {
     // The developer menu: serve a document that cannot be parsed, even on an account with
     // no backup, so the Restore error path can be reached without damaging a real one.

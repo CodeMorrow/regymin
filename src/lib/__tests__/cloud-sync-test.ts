@@ -297,9 +297,14 @@ describe('backupNow: what it will not overwrite without asking', () => {
     expect(auth.recordBackupAt).not.toHaveBeenCalled();
   });
 
-  it('refuses when only the lifts would be fewer', async () => {
+  it.each([
+    // Days equal in both, so the lifts are the only thing that can say no. The second pair keeps
+    // the stored lifts at or below the stored days, so comparing the wrong two counts would pass.
+    ['two more lifts than it has days', stored(2, 4)],
+    ['one more lift', stored(2, 2)],
+  ])('refuses when only the lifts would be fewer: the backup has %s', async (_name, existing) => {
     const { sync, rest, BackupNeedsConfirmation } = load();
-    rest.fetchBackupDocument.mockResolvedValue(stored(2, 4));
+    rest.fetchBackupDocument.mockResolvedValue(existing);
 
     await expect(sync.backupNow(DB)).rejects.toBeInstanceOf(BackupNeedsConfirmation);
     expect(rest.writeBackupDocument).not.toHaveBeenCalled();
@@ -342,11 +347,16 @@ describe('backupNow: what it will not overwrite without asking', () => {
 
   describe('a stored backup this app cannot read', () => {
     // Unreadable is not empty: it may hold data this version cannot see, from a newer build.
+    const newer = { json: JSON.stringify({ ...JSON.parse(stored(3).json), schemaVersion: 999 }) };
+    const notABackup = { json: JSON.stringify({ hello: 'world' }) };
+
     it.each([
-      ['is not JSON', { json: 'not json {' }],
-      ['is from a newer version of the app', { json: JSON.stringify({ ...JSON.parse(stored(3).json), schemaVersion: 999 }) }],
-      ['is not a backup at all', { json: JSON.stringify({ hello: 'world' }) }],
-    ])('asks first when it %s', async (_name, existing) => {
+      ['is not JSON', { json: 'not json {' }, 'The backup in the cloud is not readable.'],
+      ['has no readable payload', { json: '' }, 'The backup in the cloud is not readable.'],
+      // What the person is shown is whatever the format check said, so it is the format check's words.
+      ['is from a newer version of the app', newer, (parseBackup(JSON.parse(newer.json)) as { reason: string }).reason],
+      ['is not a backup at all', notABackup, (parseBackup(JSON.parse(notABackup.json)) as { reason: string }).reason],
+    ])('asks first when it %s', async (_name, existing, message) => {
       const { sync, rest, BackupNeedsConfirmation } = load();
       rest.fetchBackupDocument.mockResolvedValue(existing);
 
@@ -354,7 +364,8 @@ describe('backupNow: what it will not overwrite without asking', () => {
 
       expect(error).toBeInstanceOf(BackupNeedsConfirmation);
       expect(error).toMatchObject({ reason: 'unreadable', stored: null, local: { days: 2, lifts: 1 } });
-      expect((error as Error).message).not.toBe('');
+      expect((error as Error).message).toBe(message);
+      expect(message).not.toBe('');
       expect(rest.writeBackupDocument).not.toHaveBeenCalled();
     });
 
@@ -445,6 +456,17 @@ describe('loadRemoteBackup', () => {
     await expect(sync.loadRemoteBackup()).rejects.toMatchObject({
       name: 'CloudError',
       message: expect.stringContaining('Nothing on this device was changed'),
+    });
+  });
+
+  it('says the backup cannot be read, rather than that there is none, when the document has no payload', async () => {
+    // What fetchBackupDocument returns for a document that exists in a shape it cannot decode.
+    const { sync, rest } = load();
+    rest.fetchBackupDocument.mockResolvedValue({ json: '' });
+
+    await expect(sync.loadRemoteBackup()).rejects.toMatchObject({
+      name: 'CloudError',
+      message: expect.stringContaining('not readable'),
     });
   });
 

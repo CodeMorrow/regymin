@@ -260,6 +260,56 @@ describe('backing up over a backup it would shrink', () => {
     expect(await screen.findByText('Backed up 3 days and 0 lifts.')).toBeTruthy();
   });
 
+  it('shows a failure of the confirmed backup as a note, like any other', async () => {
+    mockedSync.backupNow.mockRejectedValueOnce(wouldShrink());
+    mockedSync.backupNow.mockRejectedValueOnce(new CloudError('network', 'No connection.'));
+    await renderSignedIn();
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+
+    await act(async () => confirmation().buttons.find((b) => b.text === 'Replace backup')!.onPress!());
+
+    expect(await screen.findByText('No connection.')).toBeTruthy();
+    expect(screen.queryByText(/^Backed up/)).toBeNull();
+  });
+
+  it('updates when it was last backed up after a confirmed replace', async () => {
+    mockedSync.backupNow.mockRejectedValueOnce(wouldShrink());
+    mockedSync.backupNow.mockResolvedValueOnce({ ...SUMMARY, days: 3, lifts: 0, createdAt: '2026-09-02T12:00:00.000Z' });
+    await renderSignedIn();
+    expect(screen.queryByText(/Last backed up/)).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+
+    await act(async () => confirmation().buttons.find((b) => b.text === 'Replace backup')!.onPress!());
+
+    expect(await screen.findByText(/Last backed up/)).toBeTruthy();
+  });
+
+  it('says "1 day" and "1 lift", not "1 days" and "1 lifts"', async () => {
+    mockedSync.backupNow.mockRejectedValue(
+      new BackupNeedsConfirmation('smaller', { ...LOCAL, days: 1, lifts: 1 }, { ...STORED, days: 1, lifts: 4 }, 'x')
+    );
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    expect(confirmation().message).toContain('This phone has 1 day and 1 lift.');
+    expect(confirmation().message).toContain('holds 1 day and 4 lifts');
+  });
+
+  it('says that restoring first replaces what has been logged on the new phone since', async () => {
+    mockedSync.backupNow.mockRejectedValue(wouldShrink());
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    expect(confirmation().message).toMatch(/restore first/i);
+    expect(confirmation().message).toMatch(/replaces .*logged on this phone/i);
+  });
+
   it('only ever asks with the plain call first, never with replace', async () => {
     mockedSync.backupNow.mockRejectedValue(wouldShrink());
     await renderSignedIn();
