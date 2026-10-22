@@ -1,4 +1,4 @@
-import { parseRepList, type StrengthSet } from '@/lib/strength';
+import { parseRepList, validRir, type StrengthSet } from '@/lib/strength';
 
 /**
  * The route off the chair.
@@ -36,16 +36,19 @@ export interface ProgressionStep {
 }
 
 /**
- * Reps the set is worth, counting what was left in the tank.
+ * Reps the session is worth, counting what was left in the tank.
  *
- * Same reading the estimated max uses: five reps with two to spare is evidence of seven.
- * Without it, someone stopping short every session would never be told they are ready.
+ * The same reading the estimated max uses (`bestSetE1RM`): five reps with two to spare is
+ * evidence of seven, and without it someone stopping short every session would never be told
+ * they are ready. The reserve describes where the session stopped, so it is credited to the
+ * last set -- crediting it to the best set would claim you were as fresh at the end as at the
+ * start. An unrated session makes no claim about a reserve and is read at face value, its best set.
  */
 function effectiveReps(entry: StrengthSet): number {
   const reps = parseRepList(entry.reps);
   if (!reps) return 0;
-  const rir = entry.rir != null && Number.isInteger(entry.rir) && entry.rir >= 0 ? entry.rir : 0;
-  return Math.max(...reps) + rir;
+  const rir = validRir(entry.rir);
+  return rir != null ? reps[reps.length - 1] + rir : Math.max(...reps);
 }
 
 /**

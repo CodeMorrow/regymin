@@ -56,8 +56,39 @@ describe('assistedProgression', () => {
   it('counts reps left in the tank toward being ready', () => {
     // Six with two to spare is eight. Without this, someone who stops short every session
     // would never be told they are ready.
-    const short = assistedProgression(sessions(2, { reps: '6,5,5', assisted: true, rir: 2 }), true)!;
+    const short = assistedProgression(sessions(2, { reps: '7,6,6', assisted: true, rir: 2 }), true)!;
     expect(short.headline).toMatch(/unassisted/i);
+  });
+
+  describe('reading a rated session from its last set, as the strength trend does', () => {
+    // "How many did you have left" describes where the session stopped, so the reserve is credited
+    // to the last set. Crediting it to the best set claims you were as fresh at the end as at the start.
+    const headlineFor = (reps: string, rir: number | null, assisted: boolean) =>
+      assistedProgression(sessions(2, { reps, assisted, rir }), true)!.headline;
+
+    it('does not credit the reserve to a better, earlier set', () => {
+      // 5 clean on the first set, 2 on the last with 1 to spare: that session is worth 3, not 6.
+      expect(headlineFor('5,3,2', 1, false)).toMatch(/start unassisted/i);
+    });
+
+    it('still counts a session whose last set was its best', () => {
+      expect(headlineFor('3,4,4', 1, false)).toMatch(/off the assistance/i);
+    });
+
+    it('reads an unrated session at face value, its best set, as before', () => {
+      // Null is not zero: an unrated session makes no claim about the reserve.
+      expect(headlineFor('5,3,2', null, false)).toMatch(/off the assistance/i);
+    });
+
+    it.each([-1, 1.5, Number.NaN])('treats a rating of %s as unrated', (rir) => {
+      expect(headlineFor('5,3,2', rir, false)).toMatch(/off the assistance/i);
+    });
+
+    it('holds the assisted rung to the same reading', () => {
+      // Eight on the first set but five on the last, with none to spare: not yet eight assisted.
+      expect(headlineFor('8,6,5', 0, true)).toMatch(/build to/i);
+      expect(headlineFor('8,6,5', null, true)).toMatch(/try one unassisted/i);
+    });
   });
 
   it('says to spend the fresh reps clean once there is one', () => {

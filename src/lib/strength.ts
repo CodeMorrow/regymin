@@ -123,7 +123,7 @@ export function bestSetE1RM(entry: StrengthSet): number | null {
 /** A rating that is actually a count of reps. Anything else degrades to unrated rather than
  *  moving the estimate by a nonsense amount -- nothing in the app writes these, but a
  *  hand-edited row or a restored backup can carry anything. */
-function validRir(rir: number | null): number | null {
+export function validRir(rir: number | null): number | null {
   if (rir == null) return null;
   return Number.isInteger(rir) && rir >= 0 ? rir : null;
 }

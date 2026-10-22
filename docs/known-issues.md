@@ -24,6 +24,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 8 | Step totals dropped a whole sample for overlapping a preferred one at all | #23 |
 | 9 | A failed Health read looked like an empty day; it now says what it could not read, and blanks a run total that would be short | #25 |
 | — | Text typed on the Log screen while a *Save* was in flight showed on screen, was missing from the database and was called saved; the text fields now lock during the write like the other controls | #33 |
+| 10 | The assisted pull-up ladder credited reps-in-reserve to the best set while the strength trend credits it to the last; both now read the last set (an unrated session is read at face value) | #34 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -32,8 +33,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 24 | A run total could be short with no failure (a GPS run plus a treadmill run with no distance); a total is now given only when every run has that measurement | #26 |
 
 ## Open: defects and risks
-
-**10. Assisted pull-up progression flatters.** `progression.ts` (`effectiveReps`, line 44) reads the *best* set plus reps in reserve, where `strength.ts` reads the *last* set plus reps in reserve. One set of 3 unassisted reps with 2 in reserve can read as "off the assistance, 5 clean reps". *Known: read.* Left because it changes what the progression ladder says and wants a decision on which reading is right.
 
 **11. The cut suggestion ignores the calorie floor.** `CALORIE_FLOOR` (2200) drives only the Settings warning (`settings.tsx`, `isBelowFloor`); `suggestCalorieAdjustment` never looks at it, so a "-100 to -150" cut can be offered when the target is already under the floor. The review also noted that at the goal weight the default 500 deficit already lands under it; that arithmetic was not re-derived here. *Known: read (the floor is unused by the suggestion).* Left because it is a product decision about what the app should say at the floor.
 
