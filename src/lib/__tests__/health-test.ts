@@ -205,6 +205,57 @@ describe('sumQuantity', () => {
     expect(sumQuantity([sample(4000, 8, 10, 'watch'), span(300, '10:00', '10:00', 'mfp')])).toBe(4300);
   });
 
+  it('treats a single reading at the join of two touching stretches as inside them', () => {
+    // Watch 8-9 and phone 9-10 meet at 9:00, and together they cover 8-10. A reading at 9:00 is inside
+    // that, so it is dropped; judged against each stretch alone it would sit on both their edges and
+    // be kept. (Stretches that touch have to be treated as one.)
+    expect(
+      sumQuantity([
+        span(1000, '08:00', '09:00', 'watch'),
+        span(1000, '09:00', '10:00', 'phone'),
+        span(300, '09:00', '09:00', 'zzz'),
+      ])
+    ).toBe(2000);
+  });
+
+  it('treats touching stretches as joined whichever of them was counted first', () => {
+    // The same join as above, but the stretch counted second lies earlier in time: source 'a' has
+    // 9-10 and is judged first, then 'b' has 8-9, then a reading at the 9:00 where they meet.
+    expect(
+      sumQuantity([
+        span(1000, '09:00', '10:00', 'a'),
+        span(1000, '08:00', '09:00', 'b'),
+        span(300, '09:00', '09:00', 'c'),
+      ])
+    ).toBe(2000);
+  });
+
+  it('judges the shorter window first when one source has two samples starting together', () => {
+    // Equal quantities, so only the end can decide. Shorter first: 1000, then the longer adds the
+    // half of its window the shorter did not cover.
+    const short = span(1000, '08:00', '09:00', 'phone');
+    const long = span(1000, '08:00', '10:00', 'phone');
+    expect(sumQuantity([short, long])).toBe(1500);
+    expect(sumQuantity([long, short])).toBe(1500);
+  });
+
+  it('judges the larger quantity first when one source has two samples over the same window', () => {
+    // Same source, same window, different quantities: only the quantity can decide, and the larger is
+    // the one kept, so that a duplicate with a smaller figure never replaces it.
+    const small = span(1000, '08:00', '09:00', 'phone');
+    const large = span(3000, '08:00', '09:00', 'phone');
+    expect(sumQuantity([small, large])).toBe(3000);
+    expect(sumQuantity([large, small])).toBe(3000);
+  });
+
+  it('is the same whichever order samples arrive in, even from one source with the same start', () => {
+    // One source, two samples starting together with different windows: the order they arrive in must
+    // not decide which is judged first, or the day's total would change between reads.
+    const short = span(1000, '08:00', '09:00', 'phone');
+    const long = span(3000, '08:00', '10:00', 'phone');
+    expect(sumQuantity([short, long])).toBe(sumQuantity([long, short]));
+  });
+
   it('keeps a sample whose times it cannot read, whole', () => {
     expect(sumQuantity([{ ...sample(500, 8, 9, 'phone'), start: 'not a time' }, sample(4000, 8, 9, 'watch')])).toBe(4500);
   });

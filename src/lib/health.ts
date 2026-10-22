@@ -95,7 +95,13 @@ export interface SleepSample {
  * Where samples overlap, the preferred source wins the stretch they share and the other counts only
  * for the rest of its window -- its quantity shared out evenly over its duration, since nothing says
  * how it was spread. That is the idea of the Health app's own per-source priority, applied to what
- * the samples say; it is an estimate and has not been checked against the app on a device. Dropping the whole of a sample for
+ * the samples say; it is an estimate and has not been checked against the app on a device.
+ *
+ * Its cost is the opposite failure to the one it replaces: where the lower-priority source recorded
+ * the same walk over a much wider window, the part outside the preferred sample counts as steps that
+ * were never taken (a Watch's 3000 over an hour and a phone's 3200 over four hours including it total
+ * 5400, not 3000). Phone and Watch step samples are normally short, so this should be rare; it is the
+ * assumption that the quantity is spread evenly that makes it possible. Dropping the whole of a sample for
  * overlapping at all lost most of a long phone sample to a short Watch one inside it: 3000 steps over
  * an hour and 150 over fifteen minutes of it totalled 150, where three quarters of that hour has
  * only the phone in it. The shared-out quantity is an estimate, so the totals can be fractional;
@@ -154,9 +160,17 @@ function withInterval(counted: readonly { start: number; end: number }[], start:
   return merged;
 }
 
-/** Preferred sources first, so they are the ones already counted when a later sample is judged against them. */
-const preferredFirst = (a: Windowed, b: Windowed) =>
-  Number(b.fromWatch) - Number(a.fromWatch) || a.source.localeCompare(b.source) || a.start.localeCompare(b.start);
+/**
+ * Preferred sources first, so they are the ones already counted when a later sample is judged
+ * against them. Ties that remain -- one source, the same start -- are broken by the end and then
+ * the quantity, so that the order samples arrive in never decides the total.
+ */
+const preferredFirst = (a: Windowed & { quantity?: number }, b: Windowed & { quantity?: number }) =>
+  Number(b.fromWatch) - Number(a.fromWatch) ||
+  a.source.localeCompare(b.source) ||
+  a.start.localeCompare(b.start) ||
+  a.end.localeCompare(b.end) ||
+  (b.quantity ?? 0) - (a.quantity ?? 0);
 
 /** What `withoutOverlaps` needs to know about a sample: where it sits in time and who made it. */
 interface Windowed {

@@ -376,6 +376,24 @@ describe('readHealthDay', () => {
     });
   });
 
+  it('rounds down as well as up, to the nearest figure', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [STEPS]: [quantity({ quantity: 4000.4 })],
+        [ENERGY]: [quantity({ quantity: 2345.2 })],
+        [PROTEIN]: [quantity({ quantity: 181.4 })],
+        [WATER]: [quantity({ quantity: 64.24 })],
+      }),
+    });
+
+    expect(await load({ healthKit }).source.readHealthDay('2026-03-10')).toMatchObject({
+      steps: 4000,
+      calories: 2345,
+      proteinG: 181,
+      waterOz: 64.2,
+    });
+  });
+
   it('keeps a day with no steps as nothing, not as zero, when rounding', async () => {
     expect((await load().source.readHealthDay('2026-03-10')).steps).toBeNull();
   });
