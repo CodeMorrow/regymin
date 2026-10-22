@@ -23,8 +23,8 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 7 | A cloud restore did not set the phone's reminders | #22 |
 | 8 | Step totals dropped a whole sample for overlapping a preferred one at all | #23 |
 | 9 | A failed Health read looked like an empty day; it now says what it could not read, and blanks a run total that would be short | #25 |
-| 24 | A run total could be short with no failure (a GPS run plus a treadmill run with no distance); a total is now given only when every run has that measurement | #26 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
+| 24 | A run total could be short with no failure (a GPS run plus a treadmill run with no distance); a total is now given only when every run has that measurement | #26 |
 
 ## Open: defects and risks
 
