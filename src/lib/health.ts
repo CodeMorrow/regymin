@@ -265,11 +265,14 @@ export interface RunWorkout extends Windowed {
   durationSec: number | null;
 }
 
-/** Adds up whichever of `values` are real measurements, or null when none are. Zero and below
- *  are not measurements: a workout stopped the moment it began records 0, and no run was run. */
+const isMeasured = (v: number | null): v is number => v != null && Number.isFinite(v) && v > 0;
+
+/** Adds up `values` when every one is a real measurement, or null when any is not. Zero and below
+ *  are not measurements: a workout stopped the moment it began records 0, and no run was run.
+ *  All or nothing, because a sum that leaves a run out is short, not a smaller true figure. */
 function sumMeasured(values: readonly (number | null)[]): number | null {
-  const real = values.filter((v): v is number => v != null && Number.isFinite(v) && v > 0);
-  return real.length === 0 ? null : real.reduce((total, v) => total + v, 0);
+  if (values.length === 0 || !values.every(isMeasured)) return null;
+  return values.reduce((total, v) => total + v, 0);
 }
 
 /**
@@ -281,7 +284,9 @@ function sumMeasured(values: readonly (number | null)[]): number | null {
  * shared out where two sources only partly overlap, a run is a single item and is kept or dropped.
  *
  * Distance and time are added up separately, so a run with no distance still contributes its
- * time, and the distance stays blank rather than becoming a zero-mile run.
+ * time, and the distance stays blank rather than becoming a zero-mile run. A total is given only
+ * when every run has that measurement: 3 mi beside the time of two runs is half the real pace,
+ * and Save would keep it. A run that recorded neither is not a run, and is left out of both.
  *
  * A run overlapping another at all is treated as the same run, and only the preferred one is
  * kept -- whole. Telling a copy from a second run by how much they overlap would be a guess,
@@ -298,7 +303,7 @@ export function runFromWorkouts(workouts: readonly RunWorkout[]): {
   distanceMi: number | null;
   durationSec: number | null;
 } {
-  const kept = withoutOverlaps(workouts);
+  const kept = withoutOverlaps(workouts).filter((w) => isMeasured(w.distanceMi) || isMeasured(w.durationSec));
   const distance = sumMeasured(kept.map((w) => w.distanceMi));
   const duration = sumMeasured(kept.map((w) => w.durationSec));
   return {

@@ -489,11 +489,24 @@ describe('runFromWorkouts', () => {
     expect(runFromWorkouts([run(null, 1800, 7, 8)])).toEqual({ distanceMi: null, durationSec: 1800 });
   });
 
-  it('takes distance from the runs that have it and time from all of them', () => {
+  it('gives no distance when only some runs measured one, since the sum would be short', () => {
+    // 3 mi next to the time of two runs reads as half the real pace, and Save keeps it.
     expect(runFromWorkouts([run(3, 1500, 7, 8), run(null, 1200, 18, 19)])).toEqual({
-      distanceMi: 3,
+      distanceMi: null,
       durationSec: 2700,
     });
+  });
+
+  it('gives no time when only some runs measured one, for the same reason', () => {
+    expect(runFromWorkouts([run(3, 1500, 7, 8), run(2, null, 18, 19)])).toEqual({
+      distanceMi: 5,
+      durationSec: null,
+    });
+  });
+
+  it('does not let a run that recorded nothing at all blank the day', () => {
+    // Stopped the moment it began: neither a distance nor a time, so it was not a run.
+    expect(runFromWorkouts([run(3, 1500, 7, 8), run(0, 0, 18, 19)])).toEqual({ distanceMi: 3, durationSec: 1500 });
   });
 
   it('does not read an empty or broken measurement as a real value', () => {
