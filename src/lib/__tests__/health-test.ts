@@ -504,6 +504,15 @@ describe('runFromWorkouts', () => {
     });
   });
 
+  it('does not let an empty copy of a run displace the real one', () => {
+    // The Watch's copy recorded nothing and overlaps a phone copy that has the run. Choosing the
+    // preferred copy first kept the empty one and then dropped it, and the day came out blank.
+    expect(runFromWorkouts([run(0, 0, 7, 8, 'watch'), run(3.1, 1620, 7, 8, 'strava')])).toEqual({
+      distanceMi: 3.1,
+      durationSec: 1620,
+    });
+  });
+
   it('does not let a run that recorded nothing at all blank the day', () => {
     // Stopped the moment it began: neither a distance nor a time, so it was not a run.
     expect(runFromWorkouts([run(3, 1500, 7, 8), run(0, 0, 18, 19)])).toEqual({ distanceMi: 3, durationSec: 1500 });

@@ -286,7 +286,8 @@ function sumMeasured(values: readonly (number | null)[]): number | null {
  * Distance and time are added up separately, so a run with no distance still contributes its
  * time, and the distance stays blank rather than becoming a zero-mile run. A total is given only
  * when every run has that measurement: 3 mi beside the time of two runs is half the real pace,
- * and Save would keep it. A run that recorded neither is not a run, and is left out of both.
+ * and Save would keep it. A run that recorded neither is not a run, and is left out of both -- before duplicates are
+ * chosen, so an empty copy cannot displace a real one.
  *
  * A run overlapping another at all is treated as the same run, and only the preferred one is
  * kept -- whole. Telling a copy from a second run by how much they overlap would be a guess,
@@ -303,7 +304,8 @@ export function runFromWorkouts(workouts: readonly RunWorkout[]): {
   distanceMi: number | null;
   durationSec: number | null;
 } {
-  const kept = withoutOverlaps(workouts).filter((w) => isMeasured(w.distanceMi) || isMeasured(w.durationSec));
+  // Empty runs go first, so one cannot win the duplicate check over a real copy and take it down with it.
+  const kept = withoutOverlaps(workouts.filter((w) => isMeasured(w.distanceMi) || isMeasured(w.durationSec)));
   const distance = sumMeasured(kept.map((w) => w.distanceMi));
   const duration = sumMeasured(kept.map((w) => w.durationSec));
   return {
