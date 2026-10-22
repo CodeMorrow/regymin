@@ -8,7 +8,7 @@ import { Card } from '@/components/card';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { isAppleSignInAvailable, lastBackupAt, signOut as signOutOfCloud, signedInUid } from '@/lib/cloud-auth';
-import type { BackupSummary } from '@/lib/cloud-backup';
+import { BackupNeedsConfirmation, type BackupSummary } from '@/lib/cloud-backup';
 import { backupNow, isCloudConfigured, loadRemoteBackup, restoreBackup, signInToCloud } from '@/lib/cloud-sync';
 import { CloudError } from '@/lib/firebase-rest';
 
@@ -77,13 +77,27 @@ export function CloudBackupCard({ onRestored }: { onRestored: () => void }) {
       setNote('Signed in. Back up whenever you like.');
     });
 
-  const handleBackup = () =>
-    runCloud('backup', async () => {
-      const summary = await backupNow(db);
+  const doBackup = async (replace: boolean) => {
+    try {
+      const summary = replace ? await backupNow(db, { replace: true }) : await backupNow(db);
       setUid(await signedInUid());
       setLastBackup(summary.createdAt);
       setNote(`Backed up ${summary.days} ${summary.days === 1 ? 'day' : 'days'} and ${summary.lifts} lifts.`);
-    });
+    } catch (error) {
+      // A question, not a failure: nothing was uploaded, and what happens next is yours to say.
+      if (!(error instanceof BackupNeedsConfirmation)) throw error;
+      Alert.alert(...describeReplace(error), [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+          onPress: () => setNote('Nothing was uploaded. Your cloud backup is as it was.'),
+        },
+        { text: 'Replace backup', style: 'destructive', onPress: () => runCloud('backup', () => doBackup(true)) },
+      ]);
+    }
+  };
+
+  const handleBackup = () => runCloud('backup', () => doBackup(false));
 
   const handleRestore = () =>
     runCloud('restore', async () => {
@@ -192,6 +206,23 @@ export function CloudBackupCard({ onRestored }: { onRestored: () => void }) {
       ) : null}
     </Card>
   );
+}
+
+/** The title and body of the question asked before a backup replaces one it would shrink. */
+function describeReplace(error: BackupNeedsConfirmation): [title: string, message: string] {
+  if (error.reason === 'unreadable' || !error.stored) {
+    return [
+      "Replace a backup this app can't read?",
+      `${error.message}\n\nBacking up now replaces it, and it cannot be recovered. It may hold data that a newer version of the app can read.`,
+    ];
+  }
+  const { stored, local } = error;
+  const span = stored.firstDate && stored.lastDate ? ` covering ${stored.firstDate} to ${stored.lastDate}` : '';
+  return [
+    'Replace your backup with less?',
+    `The backup in the cloud holds ${stored.days} days and ${stored.lifts} lifts${span}. This phone has ${local.days} days and ${local.lifts} lifts.\n\n` +
+      'Backing up now replaces it with what is on this phone, and the older backup cannot be recovered. If this is a new phone, restore first.',
+  ];
 }
 
 /** Spells out both halves of the trade: what arrives, and what it lands on top of. */

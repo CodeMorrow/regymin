@@ -1,5 +1,5 @@
 import type { LiftEntry, Settings } from '@/db/schema';
-import { parseBackup, summarizeBackup } from '@/lib/cloud-backup';
+import { buildBackup, encodeBackup, parseBackup, summarizeBackup } from '@/lib/cloud-backup';
 import type { CloudSession } from '@/lib/firebase-rest';
 
 import { makeEntry } from './fixtures';
@@ -89,8 +89,9 @@ function load(options: Options = {}) {
   /* eslint-disable @typescript-eslint/no-require-imports */
   const sync = require('@/lib/cloud-sync') as typeof import('@/lib/cloud-sync');
   const { CloudError } = require('@/lib/firebase-rest') as typeof import('@/lib/firebase-rest');
+  const { BackupNeedsConfirmation } = require('@/lib/cloud-backup') as typeof import('@/lib/cloud-backup');
   /* eslint-enable @typescript-eslint/no-require-imports */
-  return { sync, CloudError, queries, auth, rest };
+  return { sync, CloudError, BackupNeedsConfirmation, queries, auth, rest };
 }
 
 /** The document a backup wrote, decoded back into a payload. */
@@ -248,6 +249,142 @@ describe('backupNow', () => {
     queries.listAllLiftEntries.mockResolvedValue([]);
 
     expect(await sync.backupNow(DB)).toMatchObject({ days: 0, lifts: 0, firstDate: null, lastDate: null });
+  });
+});
+
+/** A backup document as the cloud would hold it, with this many days and lifts in it. */
+function stored(days: number, lifts = 0) {
+  const { id: _id, ...settings } = SETTINGS;
+  const payload = buildBackup({
+    dailyEntries: Array.from({ length: days }, (_, i) => makeEntry(`2026-07-${String(i + 1).padStart(2, '0')}`)),
+    liftEntries: Array.from({ length: lifts }, (_, i) => lift({ id: i + 1, exerciseName: `Exercise ${i}` })),
+    settings,
+    appVersion: '1.0.0',
+    createdAt: '2026-08-01T00:00:00.000Z',
+  });
+  return { json: encodeBackup(payload) };
+}
+
+describe('backupNow: what it will not overwrite without asking', () => {
+  // One document holds the only offsite copy. "Back up now" on a new phone before restoring, or
+  // after Reset all data, would replace a good backup with a nearly empty one, and the old one
+  // cannot be recovered. This phone holds 2 days and 1 lift in these tests.
+
+  it('writes over a stored backup that is smaller, or the same size', async () => {
+    for (const existing of [stored(1, 0), stored(2, 1)]) {
+      const { sync, rest } = load();
+      rest.fetchBackupDocument.mockResolvedValue(existing);
+
+      await sync.backupNow(DB);
+
+      expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('refuses to replace a backup that has more days, and writes nothing', async () => {
+    const { sync, rest, auth, BackupNeedsConfirmation } = load();
+    rest.fetchBackupDocument.mockResolvedValue(stored(5, 1));
+
+    const error = await sync.backupNow(DB).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BackupNeedsConfirmation);
+    expect(error).toMatchObject({
+      reason: 'smaller',
+      stored: { days: 5, lifts: 1 },
+      local: { days: 2, lifts: 1 },
+    });
+    expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+    expect(auth.recordBackupAt).not.toHaveBeenCalled();
+  });
+
+  it('refuses when only the lifts would be fewer', async () => {
+    const { sync, rest, BackupNeedsConfirmation } = load();
+    rest.fetchBackupDocument.mockResolvedValue(stored(2, 4));
+
+    await expect(sync.backupNow(DB)).rejects.toBeInstanceOf(BackupNeedsConfirmation);
+    expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+  });
+
+  it('refuses to replace a real backup with an empty database, which is the new phone', async () => {
+    const { sync, rest, queries, BackupNeedsConfirmation } = load();
+    queries.listDailyEntries.mockResolvedValue([]);
+    queries.listAllLiftEntries.mockResolvedValue([]);
+    rest.fetchBackupDocument.mockResolvedValue(stored(30, 10));
+
+    const error = await sync.backupNow(DB).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BackupNeedsConfirmation);
+    expect(error).toMatchObject({ reason: 'smaller', local: { days: 0, lifts: 0 } });
+    expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+  });
+
+  it('writes the smaller backup once told to replace, and does not need to look first', async () => {
+    const { sync, rest, auth } = load();
+    rest.fetchBackupDocument.mockResolvedValue(stored(5, 1));
+
+    const summary = await sync.backupNow(DB, { replace: true });
+
+    expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
+    expect(rest.fetchBackupDocument).not.toHaveBeenCalled();
+    expect(auth.recordBackupAt).toHaveBeenCalledTimes(1);
+    expect(summary).toMatchObject({ days: 2, lifts: 1 });
+  });
+
+  it('looks at the stored backup before it writes anything', async () => {
+    const { sync, rest } = load();
+
+    await sync.backupNow(DB);
+
+    expect(rest.fetchBackupDocument.mock.invocationCallOrder[0]).toBeLessThan(
+      rest.writeBackupDocument.mock.invocationCallOrder[0]
+    );
+  });
+
+  describe('a stored backup this app cannot read', () => {
+    // Unreadable is not empty: it may hold data this version cannot see, from a newer build.
+    it.each([
+      ['is not JSON', { json: 'not json {' }],
+      ['is from a newer version of the app', { json: JSON.stringify({ ...JSON.parse(stored(3).json), schemaVersion: 999 }) }],
+      ['is not a backup at all', { json: JSON.stringify({ hello: 'world' }) }],
+    ])('asks first when it %s', async (_name, existing) => {
+      const { sync, rest, BackupNeedsConfirmation } = load();
+      rest.fetchBackupDocument.mockResolvedValue(existing);
+
+      const error = await sync.backupNow(DB).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(BackupNeedsConfirmation);
+      expect(error).toMatchObject({ reason: 'unreadable', stored: null, local: { days: 2, lifts: 1 } });
+      expect((error as Error).message).not.toBe('');
+      expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+    });
+
+    it('replaces it once told to', async () => {
+      const { sync, rest } = load();
+      rest.fetchBackupDocument.mockResolvedValue({ json: 'not json {' });
+
+      await sync.backupNow(DB, { replace: true });
+
+      expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('never overwrites blind: a failure to look at the stored backup fails the backup', async () => {
+    const { sync, rest, CloudError } = load();
+    rest.fetchBackupDocument.mockRejectedValue(new CloudError('network', 'No connection.'));
+
+    await expect(sync.backupNow(DB)).rejects.toMatchObject({ code: 'network' });
+    expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+  });
+
+  it('still backs up an empty database when there is nothing stored to lose', async () => {
+    const { sync, rest, queries } = load();
+    queries.listDailyEntries.mockResolvedValue([]);
+    queries.listAllLiftEntries.mockResolvedValue([]);
+    rest.fetchBackupDocument.mockResolvedValue(null);
+
+    await sync.backupNow(DB);
+
+    expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
   });
 });
 

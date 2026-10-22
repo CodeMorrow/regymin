@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 
 import { CloudBackupCard } from '@/components/cloud-backup-card';
 import * as auth from '@/lib/cloud-auth';
+import { BackupNeedsConfirmation } from '@/lib/cloud-backup';
 import * as sync from '@/lib/cloud-sync';
 import { CloudError } from '@/lib/firebase-rest';
 
@@ -190,6 +191,108 @@ describe('when signed in', () => {
     expect(await screen.findByLabelText('Sign in with Apple')).toBeTruthy();
     expect(screen.getByText(/Your data on this phone is untouched/)).toBeTruthy();
     expect(mockedSync.restoreBackup).not.toHaveBeenCalled();
+  });
+});
+
+describe('backing up over a backup it would shrink', () => {
+  // The cloud holds one document, and it is the only copy that survives a lost phone. Replacing it
+  // with less is a decision, made looking at both numbers -- not something a tap on Back up does.
+  const LOCAL = { ...SUMMARY, days: 3, lifts: 0, firstDate: '2026-08-08', lastDate: '2026-08-10' };
+  const STORED = { ...SUMMARY, days: 120, lifts: 340, firstDate: '2026-02-01', lastDate: '2026-08-01' };
+
+  const wouldShrink = () =>
+    new BackupNeedsConfirmation('smaller', LOCAL, STORED, 'This phone has less than the backup in the cloud.');
+  const unreadable = () =>
+    new BackupNeedsConfirmation('unreadable', LOCAL, null, 'It is from a newer version of the app.');
+
+  it('asks first, naming both what is in the cloud and what is on the phone', async () => {
+    mockedSync.backupNow.mockRejectedValue(wouldShrink());
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+    const { title, message } = confirmation();
+    expect(title).toBe('Replace your backup with less?');
+    expect(message).toContain('120 days and 340 lifts');
+    expect(message).toContain('3 days and 0 lifts');
+    expect(message).toContain('2026-02-01 to 2026-08-01');
+    expect(message).toMatch(/cannot be recovered|can't be recovered/);
+    expect(message).toMatch(/restore first/i);
+    expect(screen.queryByText(/^Backed up/)).toBeNull();
+  });
+
+  it('makes leaving the backup alone the safe answer, and replacing it the destructive one', async () => {
+    mockedSync.backupNow.mockRejectedValue(wouldShrink());
+    await renderSignedIn();
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+
+    expect(confirmation().buttons).toEqual([
+      expect.objectContaining({ text: 'Cancel', style: 'cancel' }),
+      expect.objectContaining({ text: 'Replace backup', style: 'destructive' }),
+    ]);
+  });
+
+  it('changes nothing when you cancel, and says so', async () => {
+    mockedSync.backupNow.mockRejectedValue(wouldShrink());
+    await renderSignedIn();
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+
+    await act(async () => confirmation().buttons.find((b) => b.text === 'Cancel')!.onPress?.());
+
+    expect(mockedSync.backupNow).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/^Backed up/)).toBeNull();
+    expect(await screen.findByText('Nothing was uploaded. Your cloud backup is as it was.')).toBeTruthy();
+  });
+
+  it('backs up with an explicit replace, and reports it, once you confirm', async () => {
+    mockedSync.backupNow.mockRejectedValueOnce(wouldShrink());
+    mockedSync.backupNow.mockResolvedValueOnce({ ...SUMMARY, days: 3, lifts: 0 });
+    await renderSignedIn();
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+
+    await act(async () => confirmation().buttons.find((b) => b.text === 'Replace backup')!.onPress!());
+
+    await waitFor(() => expect(mockedSync.backupNow).toHaveBeenLastCalledWith(mockDb, { replace: true }));
+    expect(await screen.findByText('Backed up 3 days and 0 lifts.')).toBeTruthy();
+  });
+
+  it('only ever asks with the plain call first, never with replace', async () => {
+    mockedSync.backupNow.mockRejectedValue(wouldShrink());
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+
+    expect(mockedSync.backupNow).toHaveBeenCalledTimes(1);
+    expect(mockedSync.backupNow).toHaveBeenCalledWith(mockDb);
+  });
+
+  it('says plainly when the stored backup cannot be read, and what replacing it costs', async () => {
+    mockedSync.backupNow.mockRejectedValue(unreadable());
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+    const { title, message } = confirmation();
+    expect(title).toBe("Replace a backup this app can't read?");
+    expect(message).toContain('It is from a newer version of the app.');
+    expect(message).toMatch(/cannot be recovered|can't be recovered/);
+    expect(confirmation().buttons.map((b) => b.text)).toEqual(['Cancel', 'Replace backup']);
+  });
+
+  it('still shows an ordinary failure as a note, not as a question', async () => {
+    mockedSync.backupNow.mockRejectedValue(new CloudError('network', 'No connection.'));
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+
+    expect(await screen.findByText('No connection.')).toBeTruthy();
+    expect(Alert.alert).not.toHaveBeenCalled();
   });
 });
 

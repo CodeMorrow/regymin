@@ -10,6 +10,7 @@ import {
 } from '@/db/queries';
 import { currentSession, recordBackupAt, signIn } from '@/lib/cloud-auth';
 import {
+  BackupNeedsConfirmation,
   buildBackup,
   encodeBackup,
   exceedsBackupLimit,
@@ -76,7 +77,10 @@ export async function signInToCloud(): Promise<string> {
  * app writes while a button is held, and a backup that caught a half-written day would
  * still be a valid backup of a moment that genuinely existed.
  */
-export async function backupNow(db: SQLiteDatabase): Promise<BackupSummary> {
+export async function backupNow(
+  db: SQLiteDatabase,
+  options: { replace?: boolean } = {}
+): Promise<BackupSummary> {
   const config = requireConfig();
   const session = await sessionOrSignIn(config);
 
@@ -105,6 +109,9 @@ export async function backupNow(db: SQLiteDatabase): Promise<BackupSummary> {
     );
   }
 
+  // Skipped only when the caller has already been told what it would replace and said yes.
+  if (!options.replace) await refuseToLose(config, session, summarizeBackup(payload));
+
   await writeBackupDocument(config, session, {
     json,
     createdAt,
@@ -113,6 +120,35 @@ export async function backupNow(db: SQLiteDatabase): Promise<BackupSummary> {
   });
   await recordBackupAt(createdAt);
   return summarizeBackup(payload);
+}
+
+/**
+ * Throws `BackupNeedsConfirmation` if writing `local` would destroy something in the stored backup.
+ *
+ * Fewer days or fewer lifts is the test, not a ratio: a backup can shrink for an innocent reason
+ * (a day was cleared), and the cost of asking then is one tap, where the cost of not asking when it
+ * mattered is the only offsite copy. Equal counts with different contents are not caught; that is
+ * ordinary backing up. A stored backup that cannot be read is asked about too, since unreadable is
+ * not empty. A failure to fetch it at all is not swallowed: the backup fails, and nothing is
+ * written, rather than overwriting what could not be looked at.
+ */
+async function refuseToLose(config: FirebaseConfig, session: CloudSession, local: BackupSummary): Promise<void> {
+  const stored = await fetchBackupDocument(config, session);
+  if (!stored) return;
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stored.json);
+  } catch {
+    throw new BackupNeedsConfirmation('unreadable', local, null, 'The backup in the cloud is not readable.');
+  }
+  const result = parseBackup(raw);
+  if (!result.ok) throw new BackupNeedsConfirmation('unreadable', local, null, result.reason);
+
+  const was = summarizeBackup(result.payload);
+  if (local.days < was.days || local.lifts < was.lifts) {
+    throw new BackupNeedsConfirmation('smaller', local, was, 'This phone holds less than the backup in the cloud.');
+  }
 }
 
 export interface RemoteBackup {
