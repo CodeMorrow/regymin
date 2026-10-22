@@ -38,7 +38,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 
 **15. A deload week trained with fewer than two lifting days is not excluded from the strength trend.** `deloadDates` resets its run on any week under `HARD_WEEK_MIN_LIFT_DAYS`, while `deloadStatus` still calls it a deload week, so a lighter single session is read at face value. *Known: read.*
 
-**17. Destructive actions have one confirmation and no way out.** *Reset all data* asks once and does not offer to export first. Leaving the Log screen by other routes (a tab switch, back) does not warn about a half-typed day; only stepping dates and following a link do (#17, #18). *Known: read.*
+**17. *Reset all data* asks once and does not offer to export first.** The confirmation says it cannot be undone, and the file export is one screen away, but nothing suggests using it. *Known: read.*
 
 **18. The daily "Log today" reminder fires even when today is already logged.** It is a fixed repeating local notification and cannot be made conditional. *Known: review.* This is also consistent with the no-guilt rule: it says what is waiting, never what was missed.
 
@@ -63,7 +63,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 
 ## Open: unverified, and untested on a device
 
-None of this has run on a real phone or against real services. Expo Go cannot run HealthKit, notifications or Sign in with Apple, and no EAS build has been made for this work.
+None of this has run on a real phone or against real services. What has run is the app in Expo Go on an iOS simulator: it boots, the whole migration chain ran through the real `expo-sqlite`, and the Log, History and Lifting navigation was exercised by deep link. Expo Go cannot run HealthKit, notifications or Sign in with Apple, and no EAS build has been made for this work.
 
 - **Health reads.** The permission sheet (including the one that now appears after a restore), that a Watch's runs come back through the workout query, how iOS 18 reports a workout's stored distance (nil or 0; both fall back to the distance statistic), whether `duration` excludes paused time.
 - **Step and nutrition totals.** The shared-out estimate in `sumQuantity` has not been compared with the Health app's own total for a real day. It is fixed Watch-first where the Health app uses the order of the user's Data Sources, and it can **over**-count when a lower-priority source records the same walk over a much wider window (a Watch's 3000 over an hour with a phone's 3200 over four hours including it totals 5400). A dietary sample *with* a duration is spread evenly, which is a guess for nutrition. A single reading is judged only against samples ordered before it. The alternative is `HKStatisticsQuery` with a cumulative sum, which would match the Health app by construction and needs a build.
