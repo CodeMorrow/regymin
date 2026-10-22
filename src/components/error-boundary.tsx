@@ -20,9 +20,11 @@ interface State {
  * Catches errors from providers rendered below it (notably SQLiteProvider's DB-init
  * failure, which otherwise rethrows during render with nothing to catch it) and shows
  * a plain fallback instead of a hard crash with the splash screen stuck on screen.
- * "Try Again" just remounts the children -- migrateDbIfNeeded is idempotent
- * (CREATE TABLE IF NOT EXISTS / INSERT OR IGNORE), so a transient failure (lock
- * contention, first-launch timing) can plausibly succeed on retry.
+ * "Try Again" just remounts the children. That is safe when it is the migration that
+ * failed, because each step of migrateDbIfNeeded is atomic with the version it ends on: a
+ * failed step leaves the database exactly as it was. So a transient failure (lock
+ * contention, first-launch timing) can succeed on retry, and one that cannot fails the
+ * same way again without having damaged anything.
  */
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
