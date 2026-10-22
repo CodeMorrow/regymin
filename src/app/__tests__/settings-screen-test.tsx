@@ -372,6 +372,38 @@ describe('the Settings screen', () => {
     expect(mocked.resetAllData).not.toHaveBeenCalled();
   });
 
+  describe('offering a backup before the wipe', () => {
+    const pressReset = async () => {
+      await renderSettings();
+      await fireEvent.press(screen.getByLabelText('Reset all data'));
+      return (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    };
+
+    it('puts a backup between cancelling and wiping, and says it is there', async () => {
+      const buttons = await pressReset();
+
+      expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Back up first', 'Reset']);
+      expect((Alert.alert as jest.Mock).mock.calls[0][1]).toMatch(/back up/i);
+    });
+
+    it('exports the database and wipes nothing when Back up first is chosen', async () => {
+      const buttons = await pressReset();
+
+      await act(async () => buttons.find((b) => b.text === 'Back up first')!.onPress!());
+
+      await waitFor(() => expect(exporting.exportDatabaseFile).toHaveBeenCalled());
+      expect(mocked.resetAllData).not.toHaveBeenCalled();
+      expect(reminders.clearReminders).not.toHaveBeenCalled();
+    });
+
+    it('does not make Reset the default, so a stray tap does not wipe', async () => {
+      const buttons = await pressReset();
+
+      expect(buttons.find((b) => b.text === 'Reset')).toMatchObject({ style: 'destructive' });
+      expect(buttons.find((b) => b.text === 'Cancel')).toMatchObject({ style: 'cancel' });
+    });
+  });
+
   it('takes the notifications down with the data', async () => {
     // The OS holds the schedule. A wipe that skipped this would leave the phone asking in the
     // evening for numbers that no longer exist.
@@ -748,7 +780,7 @@ describe('resetting everything', () => {
 
     expect(title).toBe('Reset all data?');
     expect((Alert.alert as jest.Mock).mock.calls[0][1]).toContain('cannot be undone');
-    expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Reset']);
+    expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Back up first', 'Reset']);
     expect(mocked.resetAllData).not.toHaveBeenCalled();
   });
 

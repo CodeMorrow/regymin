@@ -337,9 +337,11 @@ export default function SettingsScreen() {
   const handleReset = () => {
     Alert.alert(
       'Reset all data?',
-      'This permanently deletes every logged entry, lift, and setting. This cannot be undone.',
+      'This permanently deletes every logged entry, lift, and setting. This cannot be undone. Choose Back up first to save a copy you can restore from.',
       [
         { text: 'Cancel', style: 'cancel' },
+        // Not a step towards the wipe: it exports and stops, and Reset is pressed again after.
+        { text: 'Back up first', onPress: handleBackup },
         {
           text: 'Reset',
           style: 'destructive',

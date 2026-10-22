@@ -25,6 +25,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 9 | A failed Health read looked like an empty day; it now says what it could not read, and blanks a run total that would be short | #25 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
+| 17 | *Reset all data* asked once and did not offer to export first; the confirmation now has a *Back up first* button | #31 |
 | 19 | CSV export ran free text (notes, exercise names, reps and the like) starting with `=`, `+`, `-`, `@`, a tab or a return as a spreadsheet formula | #28 |
 | 24 | A run total could be short with no failure (a GPS run plus a treadmill run with no distance); a total is now given only when every run has that measurement | #26 |
 
@@ -39,8 +40,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **13. Restoring a backup from before schema v10 leaves `equipment` empty**, where the migration default is "everything the catalog assumes" (`cloud-backup.ts`). The code treats this as intentional. Only reachable through an old backup. *Known: read.*
 
 **15. A deload week trained with fewer than two lifting days is not excluded from the strength trend.** `deloadDates` resets its run on any week under `HARD_WEEK_MIN_LIFT_DAYS`, while `deloadStatus` still calls it a deload week, so a lighter single session is read at face value. *Known: read.*
-
-**17. *Reset all data* asks once and does not offer to export first.** The confirmation says it cannot be undone, and the file export is one screen away, but nothing suggests using it. *Known: read.*
 
 **18. The daily "Log today" reminder fires even when today is already logged.** It is a fixed repeating local notification and cannot be made conditional. *Known: review.* This is also consistent with the no-guilt rule: it says what is waiting, never what was missed.
 
