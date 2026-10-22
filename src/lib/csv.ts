@@ -121,8 +121,9 @@ export function buildDailyEntriesCsv(entries: readonly DailyEntry[]): string {
 }
 
 /** Every logged lift, oldest first and grouped by exercise within a day, so a session
- *  reads as a block. `reps` is stored comma-separated ("8,8,7,6") and so is always quoted
- *  by csvField -- without that, one column would become four and shift every column after. */
+ *  reads as a block. `reps` is stored comma-separated ("8,8,7,6") and so is quoted by
+ *  csvField whenever it has a comma -- without that, one column would become four and shift every
+ *  column after. A single count like "45s" has none and is written bare. */
 export function buildLiftEntriesCsv(entries: readonly LiftEntry[]): string {
   const rows = [...entries]
     .sort((a, b) => a.date.localeCompare(b.date) || a.exerciseName.localeCompare(b.exerciseName))
