@@ -132,6 +132,8 @@ export default function LogScreen() {
   const dirtyRef = useRef(false);
   const markDirty = () => {
     dirtyRef.current = true;
+    // Anything changed after a save is not in the database, so the button stops saying it is.
+    setSaved(false);
   };
   /** Editing makes a value yours; drop its "from Health" note. */
   const dropHealthNote = (key: HealthKey) =>

@@ -431,6 +431,20 @@ describe('a link to another day', () => {
     });
   });
 
+  it('stops saying Saved once something is changed after the save', async () => {
+    // Between "Saved" and the navigation home the fields are free again. What is typed then is not
+    // in the database, so the button must not go on claiming it is.
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '999');
+
+    expect(screen.queryByText('Saved ✓')).toBeNull();
+    expect(screen.getByLabelText('Save')).toBeTruthy();
+  });
+
   it('waits for a save to finish before following a link, then follows it', async () => {
     // The fields are locked and the stepper disabled while a write is in flight, so a link that
     // landed on the new day in the middle of one would set "Saved" on the wrong day.
