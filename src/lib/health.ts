@@ -88,22 +88,75 @@ export interface SleepSample {
 /**
  * Daily total for a cumulative type (steps, dietary energy, protein, water).
  *
- * Overlapping samples from different sources are counted once, not added. Wearing a Watch
- * while carrying the phone records the same walk twice, and a naive sum reported 15,405
- * steps for a day the Health app showed as 8,206. `totalSleepHours` has always applied the
- * same rule to overlapping sleep samples; this is that rule, for counts.
+ * Each moment is counted once. Wearing a Watch while carrying the phone records the same walk twice,
+ * and a naive sum reported 15,405 steps for a day the Health app showed as 8,206. `totalSleepHours`
+ * has always applied the same idea to overlapping sleep samples; this is that idea, for counts.
  *
- * The Watch wins a contested window because it is the one actually on you. Where no Watch
- * is involved the winner is whichever source sorts first by name -- arbitrary, but stable,
- * and a total that flickered between reads would be worse than one that is merely a guess.
+ * Where samples overlap, the preferred source wins the stretch they share and the other counts only
+ * for the rest of its window -- its quantity shared out evenly over its duration, since nothing says
+ * how it was spread. That is the idea of the Health app's own per-source priority, applied to what
+ * the samples say; it is an estimate and has not been checked against the app on a device. Dropping the whole of a sample for
+ * overlapping at all lost most of a long phone sample to a short Watch one inside it: 3000 steps over
+ * an hour and 150 over fifteen minutes of it totalled 150, where three quarters of that hour has
+ * only the phone in it. The shared-out quantity is an estimate, so the totals can be fractional;
+ * the caller rounds to what the entry stores.
  *
- * Non-overlapping samples are all kept, whatever the source: an hour the Watch spent on the
- * charger is real, and two meals logged an hour apart by two apps are two meals.
+ * The Watch wins a contested window because it is the one actually on you. Where no Watch is
+ * involved the winner is whichever source sorts first by name -- arbitrary, but stable, and a total
+ * that flickered between reads would be worse than one that is merely a guess.
+ *
+ * A reading with no duration (a meal logged at a moment) cannot be shared out, so it counts whole
+ * unless a preferred sample's window strictly contains its instant. A sample whose times cannot be
+ * read counts whole too. Samples that do not overlap are all kept, whatever the source: an hour the
+ * Watch spent on the charger is real, and two meals logged an hour apart by two apps are two meals.
  */
 export function sumQuantity(samples: readonly QuantitySample[]): number | null {
   if (samples.length === 0) return null;
-  return withoutOverlaps(samples).reduce((total, s) => total + s.quantity, 0);
+
+  // What has already been counted, as separate stretches of time in order, so that each later sample
+  // is judged against all of it and not only against the sample that happened to be first.
+  let counted: { start: number; end: number }[] = [];
+  let total = 0;
+  for (const s of [...samples].sort(preferredFirst)) {
+    const start = Date.parse(s.start);
+    const end = Date.parse(s.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) {
+      total += s.quantity;
+    } else if (end > start) {
+      total += s.quantity * (1 - coveredMs(counted, start, end) / (end - start));
+      counted = withInterval(counted, start, end);
+    } else if (!counted.some((c) => start < c.end && start > c.start)) {
+      total += s.quantity;
+    }
+  }
+  return total;
 }
+
+/** How much of [start, end] the stretches in `counted` (disjoint, in order) already cover. */
+function coveredMs(counted: readonly { start: number; end: number }[], start: number, end: number): number {
+  let covered = 0;
+  for (const c of counted) covered += Math.max(0, Math.min(end, c.end) - Math.max(start, c.start));
+  return covered;
+}
+
+/** `counted` with [start, end] added, merged so the stretches stay disjoint and in order. */
+function withInterval(counted: readonly { start: number; end: number }[], start: number, end: number) {
+  const merged: { start: number; end: number }[] = [];
+  let next = { start, end };
+  for (const c of counted) {
+    if (c.end < next.start) merged.push(c);
+    else if (c.start > next.end) {
+      merged.push(next);
+      next = c;
+    } else next = { start: Math.min(c.start, next.start), end: Math.max(c.end, next.end) };
+  }
+  merged.push(next);
+  return merged;
+}
+
+/** Preferred sources first, so they are the ones already counted when a later sample is judged against them. */
+const preferredFirst = (a: Windowed, b: Windowed) =>
+  Number(b.fromWatch) - Number(a.fromWatch) || a.source.localeCompare(b.source) || a.start.localeCompare(b.start);
 
 /** What `withoutOverlaps` needs to know about a sample: where it sits in time and who made it. */
 interface Windowed {
@@ -114,20 +167,17 @@ interface Windowed {
 }
 
 /**
- * The samples left once any that overlap a preferred one are dropped. See `sumQuantity` for
- * why, and for which source is preferred.
+ * The samples left once any that overlap a preferred one are dropped, whole. Which source is
+ * preferred is the same as in `sumQuantity`, which shares a partly covered sample out instead;
+ * that is for quantities that accumulate over a window. Here the thing is a discrete item -- a
+ * run -- that cannot be divided, so it is kept or it is not.
  *
  * Its own function so that anything made of several numbers -- a run is a distance and a time
  * -- can decide once which samples are real and then add each number up, instead of deciding
  * separately per number and keeping a duplicate for one and dropping it for the other.
  */
 function withoutOverlaps<T extends Windowed>(samples: readonly T[]): T[] {
-  const ordered = [...samples].sort(
-    (a, b) =>
-      // Preferred sources first, so they are the ones already accepted when a duplicate
-      // is tested against them.
-      Number(b.fromWatch) - Number(a.fromWatch) || a.source.localeCompare(b.source) || a.start.localeCompare(b.start)
-  );
+  const ordered = [...samples].sort(preferredFirst);
 
   const taken: { start: number; end: number }[] = [];
   const kept: T[] = [];
@@ -198,8 +248,8 @@ function sumMeasured(values: readonly (number | null)[]): number | null {
  *
  * Every run counts, because the volume is the point -- one run per day is how the entry
  * stores it, not how a day goes. A run recorded twice (the Watch, and another app writing a
- * copy back to Health) is counted once, by the same rule as steps and with the Watch
- * preferred.
+ * copy back to Health) is counted once, with the Watch preferred. Unlike steps, which are
+ * shared out where two sources only partly overlap, a run is a single item and is kept or dropped.
  *
  * Distance and time are added up separately, so a run with no distance still contributes its
  * time, and the distance stays blank rather than becoming a zero-mile run.

@@ -68,6 +68,17 @@ function sample(quantity: number, fromHour: number, toHour: number, source = 'ph
   };
 }
 
+/** Like `sample`, but to the minute: `span(3000, '08:00', '09:00', 'phone')`. */
+function span(quantity: number, from: string, to: string, source = 'phone'): QuantitySample {
+  return {
+    quantity,
+    start: `2026-08-10T${from}:00.000Z`,
+    end: `2026-08-10T${to}:00.000Z`,
+    source,
+    fromWatch: source === 'watch',
+  };
+}
+
 describe('sumQuantity', () => {
   it('adds every sample in the day', () => {
     // Steps and nutrition arrive as many samples, not one daily total.
@@ -110,10 +121,92 @@ describe('sumQuantity', () => {
     ).toBe(5200);
   });
 
-  it('drops a partial overlap rather than counting it twice', () => {
-    // Sources rarely align exactly. Over-counting is the failure that matters here, so a
-    // sample that overlaps a preferred one at all is dropped.
-    expect(sumQuantity([sample(4000, 8, 10, 'watch'), sample(3800, 9, 11, 'phone')])).toBe(4000);
+  it('counts only the part of a sample that the preferred source does not already cover', () => {
+    // Sources rarely align exactly. The Watch has 8-10 and the phone 9-11: the hour they share is
+    // the Watch's, and the phone's other hour is steps only it saw. Dropping the whole phone sample
+    // for brushing the Watch's would lose them; adding both would count the shared hour twice.
+    expect(sumQuantity([sample(4000, 8, 10, 'watch'), sample(3800, 9, 11, 'phone')])).toBe(4000 + 1900);
+  });
+
+  it('does not lose most of a long sample to a short one inside it', () => {
+    // 3000 steps over an hour from the phone, and 150 from the Watch for 15 minutes of it. The
+    // total was 150: the whole phone sample was dropped for overlapping at all. Three quarters of
+    // that hour has only the phone in it.
+    expect(sumQuantity([span(3000, '08:00', '09:00', 'phone'), span(150, '08:30', '08:45', 'watch')])).toBe(2400);
+  });
+
+  it('counts nothing of a sample that lies entirely inside a preferred one', () => {
+    expect(sumQuantity([sample(4000, 8, 10, 'watch'), span(900, '08:30', '09:00', 'phone')])).toBe(4000);
+  });
+
+  it('counts a stretch once however many sources cover it, each yielding to the one before', () => {
+    // Watch 8-9; phone 8:30-9:30 adds only 9:00-9:30; a third source 9-10 adds only 9:30-10. Each
+    // later sample is judged against everything already counted, not only against the first.
+    expect(
+      sumQuantity([
+        span(1000, '08:00', '09:00', 'watch'),
+        span(2000, '08:30', '09:30', 'phone'),
+        span(1000, '09:00', '10:00', 'zzz'),
+      ])
+    ).toBe(1000 + 1000 + 500);
+  });
+
+  it('judges each sample against everything already counted, not just the last', () => {
+    // Watch 8-9 and phone 9-10 do not touch. A third source's 8:30-9:30 is covered by both: half by
+    // the Watch, half by the phone, so none of it is new. Judged against the phone alone it would add half.
+    expect(
+      sumQuantity([
+        span(1000, '08:00', '09:00', 'watch'),
+        span(1000, '09:00', '10:00', 'phone'),
+        span(1000, '08:30', '09:30', 'zzz'),
+      ])
+    ).toBe(2000);
+  });
+
+  it('never takes anything away for a sample that lies inside stretches that overlap each other', () => {
+    // Watch 8-9 and phone 8:30-9:30 overlap one another; a third source's 8:30-9:00 is inside both.
+    // The shared half hour has to be counted as covered once, or the third sample would be judged
+    // twice covered and subtract from the day.
+    expect(
+      sumQuantity([
+        span(1000, '08:00', '09:00', 'watch'),
+        span(2000, '08:30', '09:30', 'phone'),
+        span(600, '08:30', '09:00', 'zzz'),
+      ])
+    ).toBe(1000 + 1000);
+  });
+
+  it('gives the same total whatever order the samples arrive in', () => {
+    const samples = [
+      span(1000, '08:00', '09:00', 'watch'),
+      span(2000, '08:30', '09:30', 'phone'),
+      span(1000, '09:00', '10:00', 'zzz'),
+    ];
+    expect(sumQuantity([...samples].reverse())).toBe(sumQuantity(samples));
+    expect(sumQuantity([samples[1], samples[2], samples[0]])).toBe(sumQuantity(samples));
+  });
+
+  it('never counts more than the samples held, however they overlap', () => {
+    const samples = [span(1000, '08:00', '10:00', 'watch'), span(1000, '08:00', '10:00', 'phone'), span(1000, '09:00', '11:00', 'zzz')];
+    const total = sumQuantity(samples)!;
+    expect(total).toBeLessThanOrEqual(3000);
+    expect(total).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('drops a single reading that falls inside a preferred sample, and keeps one outside it', () => {
+    // A reading with no duration cannot be shared out, so it is all or nothing: its instant is
+    // either covered by a preferred sample or it is not.
+    expect(sumQuantity([sample(4000, 8, 10, 'watch'), span(300, '09:00', '09:00', 'mfp')])).toBe(4000);
+    expect(sumQuantity([sample(4000, 8, 10, 'watch'), span(300, '11:00', '11:00', 'mfp')])).toBe(4300);
+  });
+
+  it('keeps a single reading at the very start or end of a preferred sample, which is not inside it', () => {
+    expect(sumQuantity([sample(4000, 8, 10, 'watch'), span(300, '08:00', '08:00', 'mfp')])).toBe(4300);
+    expect(sumQuantity([sample(4000, 8, 10, 'watch'), span(300, '10:00', '10:00', 'mfp')])).toBe(4300);
+  });
+
+  it('keeps a sample whose times it cannot read, whole', () => {
+    expect(sumQuantity([{ ...sample(500, 8, 9, 'phone'), start: 'not a time' }, sample(4000, 8, 9, 'watch')])).toBe(4500);
   });
 
   it('keeps samples that merely touch end to end', () => {
@@ -397,9 +490,10 @@ describe('runFromWorkouts', () => {
   });
 
   it('treats runs that overlap at all as one run, keeping the preferred even if only part overlaps', () => {
-    // The same rule steps use, and a deliberate trade: telling a copy from a second run by how
-    // much they overlap would be a guess, and one runner rarely has two runs overlapping. The
-    // cost is that a genuine run overlapping another by a few minutes is dropped.
+    // Not how steps are treated, which are shared out where they partly overlap: a run is one item
+    // and cannot be divided. A deliberate trade: telling a copy from a second run by how much they
+    // overlap would be a guess, and one runner rarely has two runs overlapping. The cost is that a
+    // genuine run overlapping another by a few minutes is dropped.
     expect(runFromWorkouts([run(3, 2400, 7, 9), run(2, 1800, 8, 10)])).toEqual({ distanceMi: 3, durationSec: 2400 });
   });
 

@@ -26,6 +26,8 @@ Scan the QR code with Expo Go, or press `i` / `a` for a simulator. Expo Go has n
 
 Optional, off by default. The permission prompt appears when you turn it on in Settings, not at launch; if an update later reads something new, iOS asks about just that the next time Health is read, once. It **reads only** (weight, steps, sleep, dietary energy, protein, water, and running workouts) and fills *blank* fields on the Log screen. Anything you type wins, and only `null` counts as blank, so a deliberate `0` is never overwritten.
 
+Steps, dietary energy, protein and water are totalled across sources so that nothing is counted twice: where a Watch and a phone both recorded the same stretch, the Watch wins it, and the other source counts only for the part of its window the Watch does not cover (its quantity shared out evenly over its duration: an estimate in the spirit of the Health app's own source priority, not checked against it on a device). The totals are rounded to what the entry stores, whole steps, calories and grams, and water to a tenth.
+
 Runs come from running workouts, which an Apple Watch writes to Health on its own. Every run in the day is added up, a run recorded twice (the Watch and another app writing a copy back) is counted once with the Watch preferred, and distance and time are filled separately, so a treadmill run with no distance still fills the time. The Log screen opens its Run card when Health found a run, and labels the numbers *From Health*. The workout type of the day stays yours.
 
 Nutrition appears only if MyFitnessPal exports to Health (its Settings → Apps & Devices → Apple Health), and only once you have logged food that day.

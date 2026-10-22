@@ -2,6 +2,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
 
 import { takeFault } from '@/dev/faults';
+import { roundMeasurement } from '@/lib/calculations';
 import {
   buildAuthRequest,
   distanceInMiles,
@@ -138,6 +139,9 @@ function ensureAccess(hk: HealthKitModule): Promise<void> {
   return accessCheck;
 }
 
+const whole = (n: number | null) => (n === null ? null : Math.round(n));
+const tenths = (n: number | null) => (n === null ? null : roundMeasurement(n));
+
 /**
  * Reads one day's values from Health.
  *
@@ -265,10 +269,12 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
 
   return {
     weightLb: latestQuantity(weight),
-    steps: sumQuantity(steps),
-    calories: sumQuantity(energy),
-    proteinG: sumQuantity(protein),
-    waterOz: sumQuantity(water),
+    // As the entry stores them -- whole steps, calories and grams, water to a tenth -- so what the
+    // Log screen shows is what Save writes. Totals are fractional once samples are shared out.
+    steps: whole(sumQuantity(steps)),
+    calories: whole(sumQuantity(energy)),
+    proteinG: whole(sumQuantity(protein)),
+    waterOz: tenths(sumQuantity(water)),
     sleepHours: totalSleepHours(sleep),
     runDistanceMi: run.distanceMi,
     runDurationSec: run.durationSec,

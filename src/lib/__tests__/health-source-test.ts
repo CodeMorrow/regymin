@@ -329,6 +329,57 @@ describe('readHealthDay', () => {
     expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBe(1000);
   });
 
+  it('counts the part of a phone sample a Watch sample only partly covers, as a whole number of steps', async () => {
+    // 1001 over the hour from the phone, 150 from the Watch for the middle quarter: the phone adds
+    // three quarters of 1001 = 750.75, so the day is 900.75 -- and the Log screen stores whole steps.
+    const watch = { source: { bundleIdentifier: 'com.apple.health.watch' }, productType: 'Watch6,1' };
+    const phone = { source: { bundleIdentifier: 'com.apple.health.phone' }, productType: 'iPhone15,2' };
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [STEPS]: [
+          quantity({
+            startDate: new Date('2026-03-10T08:00:00'),
+            endDate: new Date('2026-03-10T09:00:00'),
+            quantity: 1001,
+            sourceRevision: phone,
+          }),
+          quantity({
+            startDate: new Date('2026-03-10T08:30:00'),
+            endDate: new Date('2026-03-10T08:45:00'),
+            quantity: 150,
+            sourceRevision: watch,
+          }),
+        ],
+      }),
+    });
+
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBe(901);
+  });
+
+  it('hands over whole calories, protein and steps, and water to the tenth, as the entry stores them', async () => {
+    // What the Log screen shows is what Save writes: parseIntInput for the first three, one decimal
+    // for water. A fractional figure from Health would be shown as one number and saved as another.
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [STEPS]: [quantity({ quantity: 4000.6 })],
+        [ENERGY]: [quantity({ quantity: 2345.67 })],
+        [PROTEIN]: [quantity({ quantity: 181.5 })],
+        [WATER]: [quantity({ quantity: 64.26 })],
+      }),
+    });
+
+    expect(await load({ healthKit }).source.readHealthDay('2026-03-10')).toMatchObject({
+      steps: 4001,
+      calories: 2346,
+      proteinG: 182,
+      waterOz: 64.3,
+    });
+  });
+
+  it('keeps a day with no steps as nothing, not as zero, when rounding', async () => {
+    expect((await load().source.readHealthDay('2026-03-10')).steps).toBeNull();
+  });
+
   it('still counts a sample that arrives with no source information', async () => {
     const healthKit = fakeHealthKit({
       queryQuantitySamples: quantitiesBy({ [STEPS]: [quantity({ quantity: 640, sourceRevision: undefined })] }),
