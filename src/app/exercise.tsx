@@ -204,8 +204,9 @@ export default function ExerciseScreen() {
  *
  * Worth saying, because the two readings are not comparable in the same way: an unrated set
  * is read as though it went to failure, which is what the estimate has always assumed. A
- * rated one is read as the reps you did plus the reps you had left, which is the honest
- * version and the one that can tell a lift getting easier from a lift standing still.
+ * rated one counts the reps you had left on its last set (capped where the formula stops
+ * reading, at about twelve) and never reads below its best set, which is the honest version
+ * and the one that can tell a lift getting easier from a lift standing still.
  */
 function describeBasis(trend: LiftTrend): string {
   if (trend.rated === 0) return 'Epley estimate from your best set,';
