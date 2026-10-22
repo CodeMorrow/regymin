@@ -25,6 +25,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 9 | A failed Health read looked like an empty day; it now says what it could not read, and blanks a run total that would be short | #25 |
 | — | Text typed on the Log screen while a *Save* was in flight showed on screen, was missing from the database and was called saved; the text fields now lock during the write like the other controls | #33 |
 | 10 | The assisted pull-up ladder credited reps-in-reserve to the best set while the strength trend credits it to the last; both now credit the reserve to the last set, and a session never reads below its own best set, so rating one cannot lower it (an unrated session is read at face value) | #34 |
+| 10b | Rating only some sessions of a window (or stopping) made the same sets read as a drop and raised a false "drifting down" cut warning; the warning is now held when the window mixes rated and unrated sessions (the trend itself still reports what it measured) | #35 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -35,8 +36,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 ## Open: defects and risks
 
 **10a. The reserve still counts toward "5 clean reps".** One set of 3 unassisted reps with 2 in reserve reads 5 and shows "You are off the assistance", so the reserve counts toward a target the screen calls "5 clean reps". That follows from crediting the reserve (#34); the wording or the rule could change if it misleads in practice. *Known: review (#34).*
-
-**10b. Rating only some sessions can create a false "drifting down" warning.** The trend compares the first session in its window with the last, and an unrated session is read as taken to failure. So rating only the *first* session of three identical ones (100 x 8, two left on the first) reads down 5%, and the cut warning ("Strength is drifting down … Check protein first") fires for the same sets lifted; stopping rating after a rated session does the same. Found by review of #34 on a window of 3 to 6 sessions (20,966 of 546k single-session rating raises made the trend worse, every one the first session); the same on master. `strengthSignal` ignores `LiftTrend.rated` although the exercise screen says when a window mixes readings. A fix would compare like with like, or hold the warning when the window mixes rated and unrated sessions. *Known: review (#34), reproduced.*
 
 **10c. Any whole-number rating is accepted on read.** `validRir` takes any integer of 0 or more, so a hand-edited row or restored backup with 11 left reads as 12 reps (1.4 x the weight). The UI offers 0 to 4 only. Same as before #34. *Known: review.*
 

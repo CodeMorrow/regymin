@@ -261,6 +261,44 @@ describe('effort, where it is recorded', () => {
   });
 });
 
+describe('a window that mixes rated and unrated sessions', () => {
+  // The trend compares the first session with the last, and an unrated session is read as taken to
+  // failure. Rate only the first and the same sets read as a drop. The trend still says what it
+  // measured -- the screen already shows the readings are mixed -- but the warning is not raised on it.
+  const three = (rirs: (number | null)[]) =>
+    rirs.map((rir, i) => lift({ date: `2026-08-0${i + 1}`, weight: 100, reps: '8', rir }));
+
+  it('reads the same sets as a drop, as the trend always has', () => {
+    const [trend] = strengthTrends(three([2, null, null]));
+    expect(trend.direction).toBe('down');
+    expect(trend.rated).toBe(1);
+  });
+
+  it('does not warn that strength is drifting down on it', () => {
+    const trends = strengthTrends(three([2, null, null]));
+    expect(regressingLifts(trends)).toEqual([]);
+    expect(strengthSignal(trends, 'cut')).toBeNull();
+  });
+
+  it('does not warn when you stop rating, either', () => {
+    expect(strengthSignal(strengthTrends(three([2, 2, null])), 'cut')).toBeNull();
+  });
+
+  it('still warns when every session was rated, or none was, and the lift fell', () => {
+    const falling = (rir: number | null) =>
+      [225, 215, 205, 195].map((weight, i) => lift({ date: `2026-08-0${i + 1}`, weight, reps: '5', rir }));
+
+    expect(strengthSignal(strengthTrends(falling(null)), 'cut')).not.toBeNull();
+    expect(strengthSignal(strengthTrends(falling(2)), 'cut')).not.toBeNull();
+  });
+
+  it('counts only ratings it can read as rated', () => {
+    // A hand-edited or restored row can carry a rating that is not a count of reps; it is read as
+    // unrated, so it must not be counted as rated either.
+    expect(strengthTrends(three([-1, 1.5, 2]))[0].rated).toBe(1);
+  });
+});
+
 describe('strengthTrends', () => {
   it('says nothing from too few sessions', () => {
     // Two points is a line through noise. Day-to-day estimates move a few per cent on

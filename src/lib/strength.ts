@@ -198,7 +198,7 @@ export function strengthTrends(
       best: Math.max(...estimates),
       changePct,
       sessions: estimates.length,
-      rated: estimable.filter((entry) => entry.rir != null).length,
+      rated: estimable.filter((entry) => validRir(entry.rir) != null).length,
       direction:
         changePct >= MEANINGFUL_STRENGTH_CHANGE_PCT
           ? 'up'
@@ -214,8 +214,17 @@ export function strengthTrends(
   );
 }
 
+/**
+ * The lifts that are going backwards, for the warning that says so.
+ *
+ * Not a lift whose window mixes rated and unrated sessions. The trend compares the first session
+ * with the last, and an unrated one is read as taken to failure, so rating only the first (or
+ * stopping after a few) makes the same sets read as a drop. Staying quiet on a mixed window can miss
+ * a real fall; raising a deficit warning for something the person did by filling in a rating, or by
+ * not, is worse. The trend itself still reports what it measured, and the screen says it is mixed.
+ */
 export function regressingLifts(trends: readonly LiftTrend[]): LiftTrend[] {
-  return trends.filter((trend) => trend.direction === 'down');
+  return trends.filter((trend) => trend.direction === 'down' && !(trend.rated > 0 && trend.rated < trend.sessions));
 }
 
 export interface StrengthSignal {
