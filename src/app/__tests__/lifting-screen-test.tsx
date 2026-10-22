@@ -159,6 +159,18 @@ describe('the Lifting screen', () => {
       await waitFor(() => expect(datesRead()).not.toContain('banana'));
     });
 
+    it('ignores the bad date in a link that also names a program', async () => {
+      // The program is a real change, so the link is acted on; the date in it is not a day.
+      const view = await render(<LiftingScreen />);
+      await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenCalled());
+
+      mockParams = { date: 'banana', program: 'Core' };
+      await view.rerender(<LiftingScreen />);
+
+      await waitFor(() => expect(screen.getByLabelText('Core')).toBeTruthy());
+      expect(datesRead()).not.toContain('banana');
+    });
+
     it('follows a good link that arrives while the tab is open', async () => {
       const view = await render(<LiftingScreen />);
       await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenCalled());

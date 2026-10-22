@@ -69,6 +69,8 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 
 **28. The cloud timeout is per request, and a large backup can exceed it.** The 30 s limit (`REQUEST_TIMEOUT_MS`) applies to each request, so *Back up now* (token refresh, the guard's read, the write) can stay busy for about 90 s. The upload is roughly 1 MB near the size ceiling, which would time out below about 300 kbit/s upload; it fails cleanly with a retry message. A longer limit for the write alone would help. `send` also replaces any signal a future caller passes. *Known: review (the arithmetic is an estimate).*
 
+**29. A restored backup's dates are checked only for being non-empty.** `cloud-backup.ts` accepts any non-empty string as a daily or lift `date`, and the lifts and daily CSVs write `date` as it stands (not through `csvText`), so a restored bad date would reach the database and the export, and History's *See the session* link for that row would open today. Needs a crafted or corrupted backup in the owner's own account. A check with `linkedDay` on restore would close it. *Known: review.*
+
 ## Open: unverified, and untested on a device
 
 None of this has run on a real phone or against real services. What has run is the app in Expo Go on an iOS simulator: it boots, the whole migration chain ran through the real `expo-sqlite`, and the Log, History and Lifting navigation was exercised by deep link. Expo Go cannot run HealthKit, notifications or Sign in with Apple, and no EAS build has been made for this work.
