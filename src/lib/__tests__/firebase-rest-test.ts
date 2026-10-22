@@ -260,6 +260,15 @@ describe('writeBackupDocument', () => {
       expect(error.message).toMatch(/too long/i);
     });
 
+    it('does not claim a write failed, since the server may have taken it', async () => {
+      global.fetch = jest.fn(NEVER_ANSWERS) as unknown as typeof fetch;
+      const pending = writeBackupDocument(CONFIG, SESSION, BACKUP_TO_WRITE).catch((e) => e);
+
+      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+      expect((await pending).message).toMatch(/may not have finished/i);
+    });
+
     it('does not give up early', async () => {
       global.fetch = jest.fn(NEVER_ANSWERS) as unknown as typeof fetch;
       let settled = false;

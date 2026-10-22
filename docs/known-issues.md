@@ -23,6 +23,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 7 | A cloud restore did not set the phone's reminders | #22 |
 | 8 | Step totals dropped a whole sample for overlapping a preferred one at all | #23 |
 | 9 | A failed Health read looked like an empty day; it now says what it could not read, and blanks a run total that would be short | #25 |
+| 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
 | 19 | CSV export ran free text (notes, exercise names, reps and the like) starting with `=`, `+`, `-`, `@`, a tab or a return as a spreadsheet formula | #28 |
 | 24 | A run total could be short with no failure (a GPS run plus a treadmill run with no distance); a total is now given only when every run has that measurement | #26 |
@@ -36,8 +37,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **12. The cloud backup has a hard size ceiling.** One document, refused above `MAX_BACKUP_BYTES` (900,000) with a pointer to the file export. How many years of logging that is has **not been measured**; the review estimated roughly 130-200 KB a year, which would be about four years. *Known: read (the limit); the growth rate is unverified.*
 
 **13. Restoring a backup from before schema v10 leaves `equipment` empty**, where the migration default is "everything the catalog assumes" (`cloud-backup.ts`). The code treats this as intentional. Only reachable through an old backup. *Known: read.*
-
-**14. No timeout on cloud requests.** `firebase-rest.ts` has no `AbortController` or timeout, so on a stalled connection the card can sit in its busy state. *Known: read.*
 
 **15. A deload week trained with fewer than two lifting days is not excluded from the strength trend.** `deloadDates` resets its run on any week under `HARD_WEEK_MIN_LIFT_DAYS`, while `deloadStatus` still calls it a deload week, so a lighter single session is read at face value. *Known: read.*
 
@@ -67,6 +66,8 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **26. The Health note's retry line is slightly overclaimed, and still-silent failures remain.** "It tries again when you come back to this screen or change day" is untrue while the form has unsaved typing (the reload is skipped). The note also blinks off briefly during a focus reload. And three cases still read as an empty day with no `unreadable`: a failed access check (`ensureAccess`, logged and cached for the app run), Health unavailable with sync on, and the `health-empty` developer fault (on purpose). No retry button exists although GOALS.md says a failed read offers one. *Known: review.*
 
 **27. Choosing between two copies of a run can depend on input order.** `preferredFirst` breaks ties on `quantity`, which runs do not have, so two copies from the same source with the same window but different figures give one or the other depending on the order Health returned them. Rare (needs one source writing two overlapping runs). *Known: review.* Related and unreachable today: a run with *nothing* readable (`null` for both) blanks the day's totals rather than being dropped, a guard only; HealthKit always sends a duration in seconds.
+
+**28. The cloud timeout is per request, and a large backup can exceed it.** The 30 s limit (`REQUEST_TIMEOUT_MS`) applies to each request, so *Back up now* (token refresh, the guard's read, the write) can stay busy for about 90 s. The upload is roughly 1 MB near the size ceiling, which would time out below about 300 kbit/s upload; it fails cleanly with a retry message. A longer limit for the write alone would help. `send` also replaces any signal a future caller passes. *Known: review (the arithmetic is an estimate).*
 
 ## Open: unverified, and untested on a device
 

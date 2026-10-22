@@ -287,8 +287,9 @@ async function send(
   }
 }
 
+/** Worded for a write too: the request may have landed with only the answer lost. */
 function timeoutError(): CloudError {
-  return new CloudError('network', 'The backup service took too long to answer. Try again in a moment.');
+  return new CloudError('network', 'The backup service took too long to answer, so the last step may not have finished. Try again in a moment.');
 }
 
 function networkError(): CloudError {
