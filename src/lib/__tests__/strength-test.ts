@@ -300,6 +300,16 @@ describe('a window that mixes rated and unrated sessions', () => {
     expect(warns(falling([null, null, null, 0]))).toBe(true);
   });
 
+  it('reads the sets as logged from the first session in the window, not a later one', () => {
+    // 110, 100, 100 at the same reps is a fall of 9% as logged, whichever session happens to be rated.
+    const entries = [110, 100, 100].map((weight, i) =>
+      lift({ date: `2026-08-0${i + 1}`, weight, reps: '8', rir: [null, 2, null][i] })
+    );
+
+    expect(strengthTrends(entries)[0].loggedDirection).toBe('down');
+    expect(strengthSignal(strengthTrends(entries), 'cut')).not.toBeNull();
+  });
+
   it('keeps reading an all-rated window by its ratings, a zero included', () => {
     // Same weight, a little less in the tank each time: that is getting harder, and a rated reading
     // says so. A zero is a claim ("went to failure"), unlike no rating, so it does not make the window mixed.

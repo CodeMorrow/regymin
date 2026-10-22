@@ -228,8 +228,10 @@ export function strengthTrends(
  * ignored. The trend compares the first session with the last, and a rating that credits a reserve
  * makes a session read higher than the same sets unrated: rate only the first of three identical
  * sessions and the trend reads a drop. Going by the sets as logged means that filling in a rating, or
- * not, can neither raise this warning nor hide a real one. A window that is all rated, or all unrated,
- * is compared like with like and goes by its reading. The trend itself still reports what it measured.
+ * not, cannot raise this warning or hide a real fall *while the window stays mixed*. A window that is
+ * all rated, or all unrated, is compared like with like and goes by its reading, so completing the last
+ * missing rating (or dropping the last unrated session out of the window) can change the answer: that
+ * is the price of reading a rated window by its ratings. The trend itself still reports what it measured.
  */
 export function regressingLifts(trends: readonly LiftTrend[]): LiftTrend[] {
   return trends.filter((trend) => {
