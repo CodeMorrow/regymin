@@ -75,6 +75,8 @@ const FIELDS: { key: FieldKey; label: string; hint: string }[] = [
   },
 ];
 
+const REMINDERS_BLOCKED_NOTE = 'iOS is blocking notifications for Regymin. Turn them on in Settings → Notifications.';
+
 export default function SettingsScreen() {
   const db = useSQLiteContext();
   const [values, setValues] = useState<Record<FieldKey, string>>({
@@ -194,7 +196,7 @@ export default function SettingsScreen() {
   const applyReminder = async (times: { dailyMin: number | null; weeklyMin: number | null }) => {
     const turningOn = times.dailyMin != null || times.weeklyMin != null;
     if (turningOn && !(await ensureReminderPermission())) {
-      setReminderNote('iOS is blocking notifications for Regymin. Turn them on in Settings → Notifications.');
+      setReminderNote(REMINDERS_BLOCKED_NOTE);
       return;
     }
     setReminderNote(null);
@@ -210,6 +212,30 @@ export default function SettingsScreen() {
       console.error('Failed to update reminders:', error);
       setReminderNote('That reminder could not be saved. Please try again.');
     }
+  };
+
+  /**
+   * Makes the phone's reminders match a restore, then shows what came back.
+   *
+   * A restore replaces the settings column, but the OS holds its own copy of the schedule (see
+   * `applyReminder`). On a new phone, reminders would show as on and fire nothing; on a phone that
+   * already had its own schedule, the old one would go on firing against settings that say
+   * something else. So the schedule is replaced either way -- cleared when the backup has them off
+   * -- and permission is asked for only when they are on, the same rule as switching one on.
+   */
+  const handleRestored = async () => {
+    try {
+      const restored = await getSettings(db);
+      const times = { dailyMin: restored.dailyReminderMin, weeklyMin: restored.weeklyReminderMin };
+      const turningOn = times.dailyMin != null || times.weeklyMin != null;
+      const permitted = !turningOn || (await ensureReminderPermission());
+      await syncReminders(times);
+      setReminderNote(permitted ? null : REMINDERS_BLOCKED_NOTE);
+    } catch (error) {
+      console.error('Failed to update reminders after a restore:', error);
+      setReminderNote('Your data was restored, but the reminders could not be updated. Switch them off and on again.');
+    }
+    await load({ cancelled: false });
   };
 
   const handleSave = () => {
@@ -660,7 +686,7 @@ export default function SettingsScreen() {
         ) : null}
       </Card>
 
-      <CloudBackupCard onRestored={() => load({ cancelled: false })} />
+      <CloudBackupCard onRestored={handleRestored} />
 
       <Pressable
         onPress={handleReset}

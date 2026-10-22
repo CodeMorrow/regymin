@@ -33,7 +33,14 @@ jest.mock('expo-router', () => ({
 }));
 
 // Firebase has no place in a render test, and the card is its own concern.
-jest.mock('@/components/cloud-backup-card', () => ({ CloudBackupCard: () => null }));
+// It hands the screen a callback for when a restore has finished; the tests call it to stand in for one.
+let mockOnRestored: (() => void | Promise<void>) | null = null;
+jest.mock('@/components/cloud-backup-card', () => ({
+  CloudBackupCard: (props: { onRestored: () => void | Promise<void> }) => {
+    mockOnRestored = props.onRestored;
+    return null;
+  },
+}));
 
 jest.mock('@/db/queries', () => ({
   getSettings: jest.fn(),
@@ -214,6 +221,76 @@ describe('the Settings screen', () => {
     expect(mocked.setReminderTimes).toHaveBeenCalledWith(mockDb, expect.objectContaining({ dailyMin: expect.any(Number) }));
     // The OS holds its own copy of the schedule, so the column alone is not enough.
     expect(reminders.syncReminders).toHaveBeenCalled();
+  });
+
+  describe('after a restore', () => {
+    // A restore replaces the settings column, but the OS holds its own copy of the schedule. Without
+    // telling it, a new phone shows the reminders switched on and fires nothing, and a phone that
+    // already had its own schedule keeps firing it against settings that say something else.
+    const restoreWith = async (times: { dailyReminderMin: number | null; weeklyReminderMin: number | null }) => {
+      await renderSettings();
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, ...times });
+      reminders.syncReminders.mockClear();
+      reminders.ensureReminderPermission.mockClear();
+      await act(async () => {
+        await mockOnRestored!();
+      });
+    };
+
+    it('schedules the reminders that came back, on the phone as well as in the settings', async () => {
+      await restoreWith({ dailyReminderMin: 20 * 60, weeklyReminderMin: 9 * 60 });
+
+      expect(reminders.syncReminders).toHaveBeenCalledWith({ dailyMin: 20 * 60, weeklyMin: 9 * 60 });
+    });
+
+    it('shows the restored times, which it already did', async () => {
+      await restoreWith({ dailyReminderMin: 20 * 60, weeklyReminderMin: null });
+
+      await waitFor(() => expect(screen.getByLabelText('Log today').props.value).toBe(true));
+    });
+
+    it('asks iOS for permission first, since the settings now say reminders are on', async () => {
+      await restoreWith({ dailyReminderMin: 20 * 60, weeklyReminderMin: null });
+
+      expect(reminders.ensureReminderPermission).toHaveBeenCalledTimes(1);
+      expect(reminders.ensureReminderPermission.mock.invocationCallOrder[0]).toBeLessThan(
+        reminders.syncReminders.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('says when iOS is blocking them, and still leaves the schedule matching the settings', async () => {
+      reminders.ensureReminderPermission.mockResolvedValue(false);
+
+      await restoreWith({ dailyReminderMin: 20 * 60, weeklyReminderMin: null });
+
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+      expect(reminders.syncReminders).toHaveBeenCalledWith({ dailyMin: 20 * 60, weeklyMin: null });
+    });
+
+    it('clears the phone\'s own schedule when the backup has reminders off, without asking for anything', async () => {
+      await restoreWith({ dailyReminderMin: null, weeklyReminderMin: null });
+
+      expect(reminders.syncReminders).toHaveBeenCalledWith({ dailyMin: null, weeklyMin: null });
+      expect(reminders.ensureReminderPermission).not.toHaveBeenCalled();
+    });
+
+    it('does not show the blocked note when permission was granted', async () => {
+      await restoreWith({ dailyReminderMin: 20 * 60, weeklyReminderMin: null });
+
+      expect(screen.queryByText(/blocking notifications/)).toBeNull();
+    });
+
+    it('says so, and does not fall over, when the restored settings cannot be read back', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      await renderSettings();
+      mocked.getSettings.mockRejectedValue(new Error('database is locked'));
+
+      await act(async () => {
+        await mockOnRestored!();
+      });
+
+      expect(await screen.findByText(/restored, but the reminders could not be updated/i)).toBeTruthy();
+    });
   });
 
   it('says so rather than silently failing when the phone refuses', async () => {
