@@ -209,8 +209,8 @@ export default function ExerciseScreen() {
  */
 function describeBasis(trend: LiftTrend): string {
   if (trend.rated === 0) return 'Epley estimate from your best set,';
-  if (trend.rated === trend.sessions) return 'Epley estimate from your last set and the reps you had left,';
-  return 'Epley estimate — from your last set and the reps you had left where you rated the effort, and from your best set where you did not —';
+  if (trend.rated === trend.sessions) return 'Epley estimate from your best set, with the reps you had left counted on your last,';
+  return 'Epley estimate — from your best set, with the reps you had left counted on your last where you rated the effort —';
 }
 
 /** "Up 4% over 5 sessions", or the flat case said plainly rather than dressed up. */

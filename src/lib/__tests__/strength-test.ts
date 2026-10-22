@@ -189,13 +189,27 @@ describe('effort, where it is recorded', () => {
     });
   });
 
-  it('does not credit a reserve that takes the estimate past where the formula holds', () => {
-    // Ten reps with four left is fourteen effective, well past where the formula holds, so the
-    // credit is refused -- and the session reads as the ten that were done, not as nothing.
+  it('caps a reserve that takes the estimate past where the formula holds, rather than dropping it', () => {
+    // Ten reps with four left is fourteen effective, past where the formula holds. It reads as twelve,
+    // "at least this", so that more reserve is never a lower number than less.
     expect(bestSetE1RM(lift({ date: '2026-08-10', weight: 135, reps: '10', rir: 4 }))).toBeCloseTo(
-      estimate1RM(135, 10)!,
+      estimate1RM(135, 12)!,
       5
     );
+  });
+
+  it('never goes down as the reserve goes up', () => {
+    // Dropping a credited count above the ceiling made nine reps with four left (the nine done) score
+    // below nine with three left (twelve), so an easier session read as a weaker one -- and through
+    // the weekly trend, as strength drifting down.
+    for (const reps of ['9', '10,10,10', '8,6,5', '12', '6,6,8', '13,5']) {
+      let previous = -Infinity;
+      for (const rir of [0, 1, 2, 3, 4]) {
+        const now = bestSetE1RM(lift({ date: '2026-08-10', weight: 185, reps, rir }))!;
+        expect(now).toBeGreaterThanOrEqual(previous);
+        previous = now;
+      }
+    }
   });
 
   it('ignores a rating that is not a count of reps', () => {

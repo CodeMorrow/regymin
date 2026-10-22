@@ -122,9 +122,9 @@ describe('the exercise screen', () => {
   });
 
   it('says which reading the estimate came from', async () => {
-    // An unrated set is read as though it went to failure; a rated one is read as the reps
-    // you did plus the reps you had left. The two are not comparable in the same way, so the
-    // screen says which it used.
+    // An unrated set is read as though it went to failure; a rated one counts the reps you had left
+    // on its last set and never reads below its best. The two are not comparable in the same way, so
+    // the screen says which it used.
     mocked.listLiftEntriesForExercise.mockResolvedValue([
       entry({ date: ago(21), weight: 185, reps: '5,5,5', rir: 2 }),
       entry({ date: ago(14), weight: 185, reps: '5,5,5', rir: 2 }),
@@ -132,7 +132,7 @@ describe('the exercise screen', () => {
     ]);
     await renderExercise();
 
-    expect(await screen.findByText(/the reps you had left/)).toBeTruthy();
+    expect(await screen.findByText(/best set, with the reps you had left counted on your last/)).toBeTruthy();
   });
 
   it('does not estimate a max off a bodyweight movement', async () => {

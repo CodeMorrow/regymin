@@ -643,7 +643,7 @@ export default function LiftingScreen() {
  * The reps-in-reserve scale, as chips.
  *
  * Zero to four, because past about four the set was a warm-up rather than working weight,
- * and the estimate refuses to read that far from failure anyway. Chips rather than a
+ * and the estimate stops crediting reps past about twelve. Chips rather than a
  * keyboard: this gets answered standing over a bar with the set still in your arms.
  */
 const RIR_OPTIONS = ['0', '1', '2', '3', '4'] as const;

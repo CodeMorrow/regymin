@@ -114,7 +114,9 @@ export function bestSetE1RM(entry: StrengthSet): number | null {
   const rir = validRir(entry.rir);
   // The reserve credited to the last set, where there is a rating; the estimates of what was done
   // are always in the running, so a rating can add to a session but never take from it.
-  const counts = rir != null ? [...reps, reps[reps.length - 1] + rir] : reps;
+  // Capped at the ceiling, as "at least this": past it the formula cannot read the count, and dropping
+  // it would make more reserve score lower than less.
+  const counts = rir != null ? [...reps, Math.min(reps[reps.length - 1] + rir, E1RM_REP_CEILING)] : reps;
   const estimates = counts
     .map((count) => estimate1RM(entry.weight as number, count))
     .filter((value): value is number => value != null);
@@ -141,9 +143,10 @@ export interface LiftTrend {
   /** Change from the window's first session to its last, as a percentage. */
   changePct: number;
   sessions: number;
-  /** How many of those sessions carried an effort rating. A rated session is read as the
-   *  last set plus the reps left over; an unrated one at face value, so a window that mixes
-   *  the two is not comparing quite like with like -- and the screen says so. */
+  /** How many of those sessions carried an effort rating. A rated session credits the reps left
+   *  over to its last set (and never reads below its best set); an unrated one is read at face
+   *  value, so a window that mixes the two is not comparing quite like with like -- and the
+   *  screen says so. */
   rated: number;
   direction: 'up' | 'flat' | 'down';
 }
