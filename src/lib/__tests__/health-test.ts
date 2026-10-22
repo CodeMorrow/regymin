@@ -513,6 +513,24 @@ describe('runFromWorkouts', () => {
     });
   });
 
+  it('gives no totals when a run could not be read at all, rather than treating it as no run', () => {
+    // Neither value came through (an unrecognised duration unit, say): that is a run we cannot see,
+    // not a run that recorded nothing, and the other run's figures alone would be the day's short total.
+    expect(runFromWorkouts([run(3, 1500, 7, 8), run(null, null, 18, 19)])).toEqual({
+      distanceMi: null,
+      durationSec: null,
+    });
+    expect(runFromWorkouts([run(3, 1500, 7, 8), run(NaN, Infinity, 18, 19)])).toEqual({
+      distanceMi: null,
+      durationSec: null,
+    });
+  });
+
+  it('still drops a run that recorded a zero, with the time unmeasured', () => {
+    expect(runFromWorkouts([run(3, 1500, 7, 8), run(null, 0, 18, 19)])).toEqual({ distanceMi: 3, durationSec: 1500 });
+    expect(runFromWorkouts([run(3, 1500, 7, 8), run(0, null, 18, 19)])).toEqual({ distanceMi: 3, durationSec: 1500 });
+  });
+
   it('does not let a run that recorded nothing at all blank the day', () => {
     // Stopped the moment it began: neither a distance nor a time, so it was not a run.
     expect(runFromWorkouts([run(3, 1500, 7, 8), run(0, 0, 18, 19)])).toEqual({ distanceMi: 3, durationSec: 1500 });

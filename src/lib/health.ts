@@ -286,8 +286,10 @@ function sumMeasured(values: readonly (number | null)[]): number | null {
  * Distance and time are added up separately, so a run with no distance still contributes its
  * time, and the distance stays blank rather than becoming a zero-mile run. A total is given only
  * when every run has that measurement: 3 mi beside the time of two runs is half the real pace,
- * and Save would keep it. A run that recorded neither is not a run, and is left out of both -- before duplicates are
- * chosen, so an empty copy cannot displace a real one.
+ * and Save would keep it. A run that recorded a zero and measured nothing (a workout stopped as it
+ * began) was not a run, and is left out of both -- before duplicates are chosen, so an empty copy
+ * cannot displace a real one. A run with nothing readable at all is not that: it is a run we cannot
+ * see, so it blanks both totals rather than leaving them short.
  *
  * A run overlapping another at all is treated as the same run, and only the preferred one is
  * kept -- whole. Telling a copy from a second run by how much they overlap would be a guess,
@@ -304,8 +306,11 @@ export function runFromWorkouts(workouts: readonly RunWorkout[]): {
   distanceMi: number | null;
   durationSec: number | null;
 } {
-  // Empty runs go first, so one cannot win the duplicate check over a real copy and take it down with it.
-  const kept = withoutOverlaps(workouts.filter((w) => isMeasured(w.distanceMi) || isMeasured(w.durationSec)));
+  // Runs that recorded nothing are removed first, so one cannot win the duplicate check over a real
+  // copy and take it down with it. Only a recorded zero counts: null or NaN is unreadable, not empty.
+  const wasRun = (w: RunWorkout) =>
+    isMeasured(w.distanceMi) || isMeasured(w.durationSec) || (w.distanceMi !== 0 && w.durationSec !== 0);
+  const kept = withoutOverlaps(workouts.filter(wasRun));
   const distance = sumMeasured(kept.map((w) => w.distanceMi));
   const duration = sumMeasured(kept.map((w) => w.durationSec));
   return {
