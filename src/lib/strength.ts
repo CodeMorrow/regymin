@@ -148,9 +148,17 @@ export interface LiftTrend {
   /** How many of those sessions carried an effort rating. A rated session credits the reps left
    *  over to its last set (and never reads below its best set); an unrated one is read at face
    *  value, so a window that mixes the two is not comparing quite like with like -- and the
-   *  screen says so. */
+   *  screen says so. Counts ratings the estimate can read, so a restored row with a nonsense
+   *  rating is neither read as rated nor counted as rated. */
   rated: number;
   direction: 'up' | 'flat' | 'down';
+  /** The direction judged from the sets as logged, every reserve ignored. What the warning goes
+   *  by when the window mixes rated and unrated sessions. See `regressingLifts`. */
+  loggedDirection: 'up' | 'flat' | 'down';
+}
+
+function directionOf(changePct: number): LiftTrend['direction'] {
+  return changePct >= MEANINGFUL_STRENGTH_CHANGE_PCT ? 'up' : changePct <= -MEANINGFUL_STRENGTH_CHANGE_PCT ? 'down' : 'flat';
 }
 
 /**
@@ -192,6 +200,9 @@ export function strengthTrends(
     const first = estimates[0];
     const current = estimates[estimates.length - 1];
     const changePct = ((current - first) / first) * 100;
+    // The same window read with every reserve ignored. Never null where the rated reading is a number.
+    const logged = estimable.map((entry) => bestSetE1RM({ ...entry, rir: null }) as number);
+    const loggedChangePct = ((logged[logged.length - 1] - logged[0]) / logged[0]) * 100;
     trends.push({
       exerciseName,
       current,
@@ -199,12 +210,8 @@ export function strengthTrends(
       changePct,
       sessions: estimates.length,
       rated: estimable.filter((entry) => validRir(entry.rir) != null).length,
-      direction:
-        changePct >= MEANINGFUL_STRENGTH_CHANGE_PCT
-          ? 'up'
-          : changePct <= -MEANINGFUL_STRENGTH_CHANGE_PCT
-            ? 'down'
-            : 'flat',
+      direction: directionOf(changePct),
+      loggedDirection: directionOf(loggedChangePct),
     });
   }
 
@@ -217,14 +224,18 @@ export function strengthTrends(
 /**
  * The lifts that are going backwards, for the warning that says so.
  *
- * Not a lift whose window mixes rated and unrated sessions. The trend compares the first session
- * with the last, and an unrated one is read as taken to failure, so rating only the first (or
- * stopping after a few) makes the same sets read as a drop. Staying quiet on a mixed window can miss
- * a real fall; raising a deficit warning for something the person did by filling in a rating, or by
- * not, is worse. The trend itself still reports what it measured, and the screen says it is mixed.
+ * A window that mixes rated and unrated sessions is judged by the sets as logged, with every reserve
+ * ignored. The trend compares the first session with the last, and a rating that credits a reserve
+ * makes a session read higher than the same sets unrated: rate only the first of three identical
+ * sessions and the trend reads a drop. Going by the sets as logged means that filling in a rating, or
+ * not, can neither raise this warning nor hide a real one. A window that is all rated, or all unrated,
+ * is compared like with like and goes by its reading. The trend itself still reports what it measured.
  */
 export function regressingLifts(trends: readonly LiftTrend[]): LiftTrend[] {
-  return trends.filter((trend) => trend.direction === 'down' && !(trend.rated > 0 && trend.rated < trend.sessions));
+  return trends.filter((trend) => {
+    const mixed = trend.rated > 0 && trend.rated < trend.sessions;
+    return (mixed ? trend.loggedDirection : trend.direction) === 'down';
+  });
 }
 
 export interface StrengthSignal {

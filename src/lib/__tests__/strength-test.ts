@@ -262,40 +262,74 @@ describe('effort, where it is recorded', () => {
 });
 
 describe('a window that mixes rated and unrated sessions', () => {
-  // The trend compares the first session with the last, and an unrated session is read as taken to
-  // failure. Rate only the first and the same sets read as a drop. The trend still says what it
-  // measured -- the screen already shows the readings are mixed -- but the warning is not raised on it.
+  // The trend compares the first session with the last, and a rating that credits a reserve makes a
+  // session read higher than the same sets unrated. Rate only the first and identical sets read as a
+  // drop. In such a window the warning goes by the weights and reps as logged, so filling in a rating,
+  // or not, can neither raise a warning nor hide a real one. The trend itself still says what it measured.
   const three = (rirs: (number | null)[]) =>
     rirs.map((rir, i) => lift({ date: `2026-08-0${i + 1}`, weight: 100, reps: '8', rir }));
+  const falling = (rirs: (number | null)[]) =>
+    [225, 215, 205, 195].map((weight, i) => lift({ date: `2026-08-0${i + 1}`, weight, reps: '5', rir: rirs[i] }));
+  const warns = (entries: LiftEntry[]) => strengthSignal(strengthTrends(entries), 'cut') !== null;
 
-  it('reads the same sets as a drop, as the trend always has', () => {
+  it('reads the same sets as a drop in the trend, as it always has', () => {
     const [trend] = strengthTrends(three([2, null, null]));
     expect(trend.direction).toBe('down');
     expect(trend.rated).toBe(1);
   });
 
-  it('does not warn that strength is drifting down on it', () => {
-    const trends = strengthTrends(three([2, null, null]));
-    expect(regressingLifts(trends)).toEqual([]);
-    expect(strengthSignal(trends, 'cut')).toBeNull();
+  it('does not warn that strength is drifting down on identical sets', () => {
+    expect(warns(three([2, null, null]))).toBe(false);
+    expect(warns(three([2, 2, null]))).toBe(false);
   });
 
-  it('does not warn when you stop rating, either', () => {
-    expect(strengthSignal(strengthTrends(three([2, 2, null])), 'cut')).toBeNull();
+  it('warns about a real fall whether or not every session was rated', () => {
+    expect(warns(falling([null, null, null, null]))).toBe(true);
+    expect(warns(falling([2, 2, 2, 2]))).toBe(true);
+    // One rating skipped must not switch a real warning off.
+    expect(warns(falling([2, 2, null, 2]))).toBe(true);
+    // And rating today's session must not switch off one that was already showing.
+    expect(warns(falling([null, null, null, 2]))).toBe(true);
   });
 
-  it('still warns when every session was rated, or none was, and the lift fell', () => {
-    const falling = (rir: number | null) =>
-      [225, 215, 205, 195].map((weight, i) => lift({ date: `2026-08-0${i + 1}`, weight, reps: '5', rir }));
+  it('does not let a rating of zero hide a real fall', () => {
+    // Zero reads as taken to failure, which is what an unrated session reads as, so it changes no
+    // number; it must not switch a real warning off (a window with one rating in it is mixed, and the
+    // sets as logged fall).
+    expect(warns(falling([0, null, null, null]))).toBe(true);
+    expect(warns(falling([null, null, null, 0]))).toBe(true);
+  });
 
-    expect(strengthSignal(strengthTrends(falling(null)), 'cut')).not.toBeNull();
-    expect(strengthSignal(strengthTrends(falling(2)), 'cut')).not.toBeNull();
+  it('keeps reading an all-rated window by its ratings, a zero included', () => {
+    // Same weight, a little less in the tank each time: that is getting harder, and a rated reading
+    // says so. A zero is a claim ("went to failure"), unlike no rating, so it does not make the window mixed.
+    expect(warns(three([4, 2, 0]))).toBe(true);
+    expect(warns(three([2, 2, 0]))).toBe(true);
+    // Whereas one session with nothing said is not a claim, and the window goes by the sets as logged.
+    expect(warns(three([2, 2, null]))).toBe(false);
+  });
+
+  it('goes by the sets as logged for every way of leaving some ratings out', () => {
+    // Every assignment of "nothing", "went to failure" and "three left" across four sessions. Any window
+    // with at least one session left unrated is judged by the sets alone: a real fall always warns and
+    // identical sets never do, whatever was rated and whichever way round.
+    const choices: (number | null)[] = [null, 0, 3];
+    let checked = 0;
+    for (const a of choices) for (const b of choices) for (const c of choices) for (const d of choices) {
+      const ratings = [a, b, c, d];
+      if (ratings.every((r) => r !== null)) continue;
+      checked++;
+      expect(warns(falling(ratings))).toBe(true);
+      expect(warns([100, 100, 100, 100].map((weight, i) => lift({ date: `2026-08-0${i + 1}`, weight, reps: '8', rir: ratings[i] })))).toBe(false);
+    }
+    expect(checked).toBe(3 ** 4 - 2 ** 4);
   });
 
   it('counts only ratings it can read as rated', () => {
     // A hand-edited or restored row can carry a rating that is not a count of reps; it is read as
     // unrated, so it must not be counted as rated either.
     expect(strengthTrends(three([-1, 1.5, 2]))[0].rated).toBe(1);
+    expect(warns(three([-1, 1.5, 2]))).toBe(false);
   });
 });
 
