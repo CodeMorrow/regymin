@@ -1093,6 +1093,19 @@ describe('when the day cannot be loaded', () => {
       await waitFor(() => expect(screen.queryByText(note('steps'))).toBeNull());
     });
 
+    it('does not carry over to a day that failed to load', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+      mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, unreadable: ['steps'] });
+      await renderLog();
+      await screen.findByText(note('steps'));
+
+      mocked.getDailyEntry.mockRejectedValue(new Error('database is locked'));
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+
+      await screen.findByText(/Couldn.t load this day/);
+      expect(screen.queryByText(note('steps'))).toBeNull();
+    });
+
     it('does not count as something you typed, so stepping away does not ask', async () => {
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
       mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, unreadable: ['steps'] });

@@ -483,14 +483,12 @@ export default function SettingsScreen() {
               })
                 .filter(([, v]) => v != null)
                 .map(([k, v]) => `${k} ${v}`);
-              const missed = day.unreadable?.length ? `Could not read ${describeUnreadable(day.unreadable)}.` : '';
-              setHealthCheck(
-                found.length
-                  ? `Today: ${found.join(', ')}${missed && `. ${missed}`}`
-                  : missed
-                    ? `Today: ${missed.charAt(0).toLowerCase()}${missed.slice(1, -1)}`
-                    : 'Today: Health returned nothing'
-              );
+              const missed = day.unreadable?.length ? describeUnreadable(day.unreadable) : '';
+              const parts = [
+                found.length ? `Today: ${found.join(', ')}` : missed ? 'Today' : 'Today: Health returned nothing',
+                missed && `${found.length ? 'Could' : 'could'} not read ${missed}`,
+              ].filter(Boolean);
+              setHealthCheck(parts.join(found.length ? '. ' : ': '));
             }}
           />
           {healthCheck ? (

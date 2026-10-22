@@ -576,7 +576,7 @@ describe('Apple Health', () => {
 
     await fireEvent.press(screen.getByLabelText('Check Health now'));
 
-    expect(await screen.findByText('Today: steps 8410. Could not read sleep.')).toBeTruthy();
+    expect(await screen.findByText('Today: steps 8410. Could not read sleep')).toBeTruthy();
   });
 
   it('says it could not read, rather than that Health returned nothing, when that is what happened', async () => {

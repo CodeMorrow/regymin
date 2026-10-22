@@ -187,6 +187,7 @@ export default function LogScreen() {
     async (signal: { cancelled: boolean }) => {
       setIsFetching(true);
       setLoadFailed(false);
+      setUnreadable([]);
       try {
         const [existing, settings] = await Promise.all([getDailyEntry(db, date), getSettings(db)]);
         if (signal.cancelled) return;
@@ -427,7 +428,7 @@ export default function LogScreen() {
       {unreadable.length > 0 ? (
         <ThemedText type="small" themeColor="textSecondary">
           Couldn&apos;t read {describeUnreadable(unreadable)} from Health just now. Blank fields below are blank
-          because of that, not because nothing was recorded. It tries again next time you open this screen.
+          because of that, not because nothing was recorded. It tries again when you come back to this screen or change day.
         </ThemedText>
       ) : null}
 

@@ -738,15 +738,15 @@ describe('readHealthDay: runs', () => {
     expect(await read(healthKit)).toMatchObject({ runDistanceMi: 3.1, runDurationSec: 1620 });
   });
 
-  it('keeps the other runs when one workout is malformed', async () => {
-    // A workout that cannot be dated cannot be placed in the day, so it is left out; it does not
-    // take the rest of the day's runs with it.
+  it('gives no run total when a workout is malformed, since the total would be short', async () => {
+    // A workout that cannot be dated cannot be placed in the day, so it is left out -- and a total
+    // that leaves a run out is not the day's total. Showing it, and having Save keep it, would
+    // make a short figure permanent, since Health only ever fills blanks.
     const healthKit = fakeHealthKit({
       queryWorkoutSamples: jest.fn(async () => [workout({ startDate: new Date('not a date') }), workout()]),
     });
 
-    // One run was left out, and the day says so: it is not that there was no other run.
-    expect(await read(healthKit)).toEqual({ ...NOTHING, runDistanceMi: 3.1, runDurationSec: 1620, unreadable: ['runs'] });
+    expect(await read(healthKit)).toEqual({ ...NOTHING, unreadable: ['runs'] });
   });
 
   it('survives a distance lookup that throws, keeping the run', async () => {
@@ -757,6 +757,24 @@ describe('readHealthDay: runs', () => {
 
     // The run still happened and keeps its time; it is the distance that could not be read.
     expect(await read(healthKit)).toEqual({ ...NOTHING, runDurationSec: 1620, unreadable: ['run distance'] });
+  });
+
+  it('gives no distance, only the time, when one of two runs has no readable distance', async () => {
+    // 3.1 mi over 54 minutes would be half the real pace, and Save would keep it.
+    const getStatistic = jest.fn().mockRejectedValue(new Error('not authorized'));
+    const healthKit = fakeHealthKit({
+      queryWorkoutSamples: jest.fn(async () => [
+        workout(),
+        workout({
+          totalDistance: undefined,
+          getStatistic,
+          startDate: new Date('2026-03-10T18:00:00'),
+          endDate: new Date('2026-03-10T18:20:00'),
+        }),
+      ]),
+    });
+
+    expect(await read(healthKit)).toEqual({ ...NOTHING, runDurationSec: 3240, unreadable: ['run distance'] });
   });
 
   it('says the distance could not be read once, however many runs it failed for', async () => {

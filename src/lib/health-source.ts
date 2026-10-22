@@ -276,7 +276,15 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     runs(),
   ]);
 
+  // A total that leaves a run out, or a distance that leaves one out, is short rather than blank --
+  // and Save would keep it, since Health only fills blanks. So it is blank, and the note says why.
   const run = runFromWorkouts(running);
+  if (failed.has('runs')) {
+    run.distanceMi = null;
+    run.durationSec = null;
+  } else if (failed.has('run distance')) {
+    run.distanceMi = null;
+  }
   const unreadable = READ_ORDER.filter((p) => failed.has(p));
 
   return {
