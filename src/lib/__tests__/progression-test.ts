@@ -1,9 +1,10 @@
-import type { StrengthSet } from '@/lib/strength';
+import { bestSetE1RM, estimate1RM, type StrengthSet } from '@/lib/strength';
 import {
   ASSISTED_TARGET_REPS,
   PROGRESSION_WINDOW,
   UNASSISTED_TARGET_REPS,
   assistedProgression,
+  effectiveReps,
 } from '@/lib/progression';
 
 function set(over: Partial<StrengthSet> & { date: string }): StrengthSet {
@@ -22,6 +23,23 @@ function set(over: Partial<StrengthSet> & { date: string }): StrengthSet {
 function sessions(count: number, over: Partial<StrengthSet>): StrengthSet[] {
   return Array.from({ length: count }, (_, i) => set({ date: `2026-08-0${i + 1}`, ...over }));
 }
+
+describe('the ladder and the strength trend read a session the same way', () => {
+  // They were written separately and disagreed once (known issue 10). The trend turns a session into
+  // an estimated max and the ladder into a rep count; both must come from the same count of reps.
+  const rated = [null, 0, 1, 2, 3, -1, 1.5];
+  const sessionsOfReps = ['5', '8,6,5', '5,3,2', '3,4,4', '10,8,6', '6,6,8', '12,12,12', '4,4'];
+
+  it.each(sessionsOfReps)('agrees for %s at every rating', (reps) => {
+    for (const rir of rated) {
+      const entry = set({ date: '2026-08-01', reps, rir, assisted: false, weight: 185 });
+      const e1rm = bestSetE1RM(entry);
+      const count = effectiveReps(entry);
+      // Where the count is one the formula can use, the trend's number is exactly that count's.
+      if (count <= 12) expect(e1rm).toBeCloseTo(estimate1RM(185, count)!, 5);
+    }
+  });
+});
 
 describe('assistedProgression', () => {
   it('says where to start when nothing has been logged', () => {
@@ -67,8 +85,14 @@ describe('assistedProgression', () => {
       assistedProgression(sessions(2, { reps, assisted, rir }), true)!.headline;
 
     it('does not credit the reserve to a better, earlier set', () => {
-      // 5 clean on the first set, 2 on the last with 1 to spare: that session is worth 3, not 6.
-      expect(headlineFor('5,3,2', 1, false)).toMatch(/start unassisted/i);
+      // 5 clean on the first set, 2 on the last with 1 to spare: that session is worth 5, not 6.
+      // At 4,3,2 it is worth 4: the earlier set's reserve is long gone, and 3 would be too low.
+      expect(headlineFor('5,3,2', 1, false)).toMatch(/off the assistance/i);
+      expect(headlineFor('4,3,2', 1, false)).toMatch(/start unassisted/i);
+    });
+
+    it('never reads a rated session below what was done', () => {
+      expect(headlineFor('5,3,2', 0, false)).toBe(headlineFor('5,3,2', null, false));
     });
 
     it('still counts a session whose last set was its best', () => {
@@ -85,8 +109,8 @@ describe('assistedProgression', () => {
     });
 
     it('holds the assisted rung to the same reading', () => {
-      // Eight on the first set but five on the last, with none to spare: not yet eight assisted.
-      expect(headlineFor('8,6,5', 0, true)).toMatch(/build to/i);
+      // Eight done on the first set: rating the session as taken to failure cannot take that away.
+      expect(headlineFor('8,6,5', 0, true)).toMatch(/try one unassisted/i);
       expect(headlineFor('8,6,5', null, true)).toMatch(/try one unassisted/i);
     });
   });

@@ -163,9 +163,39 @@ describe('effort, where it is recorded', () => {
     expect(bestSetE1RM(entry)).toBeCloseTo(estimate1RM(185, 8)!, 5);
   });
 
-  it('refuses a set too far from failure to estimate from', () => {
-    // Ten reps with four left is fourteen effective, well past where the formula holds.
-    expect(bestSetE1RM(lift({ date: '2026-08-10', weight: 135, reps: '10', rir: 4 }))).toBeNull();
+  describe('a rating never lowers a session below what was done', () => {
+    // The reserve is credited to the last set only, but a rating that is itself a claim about the
+    // last set must not make the session read as weaker than its own best set. Otherwise rating a
+    // session would be penalised, and the estimate would mean less the more it was filled in.
+    const at = (reps: string, rir: number | null) => bestSetE1RM(lift({ date: '2026-08-10', weight: 185, reps, rir }));
+
+    it('reads falling sets taken to failure exactly as unrated', () => {
+      expect(at('8,8,6', 0)).toBe(at('8,8,6', null));
+    });
+
+    it('keeps the best set when the last set plus its reserve is lower', () => {
+      expect(at('10,8,6', 1)).toBeCloseTo(estimate1RM(185, 10)!, 5);
+    });
+
+    it('credits the reserve to the last set only, not to the best one', () => {
+      // Best set plus reserve would be twelve; the last set plus reserve is eight; the session did ten.
+      expect(at('10,8,6', 2)).toBeCloseTo(estimate1RM(185, 10)!, 5);
+      expect(at('6,6,8', 2)).toBeCloseTo(estimate1RM(185, 10)!, 5);
+    });
+
+    it('still ignores a set above the formula ceiling when a rating is present', () => {
+      expect(at('13,5', 0)).toBeCloseTo(estimate1RM(185, 5)!, 5);
+      expect(at('13,5', 0)).toBe(at('13,5', null));
+    });
+  });
+
+  it('does not credit a reserve that takes the estimate past where the formula holds', () => {
+    // Ten reps with four left is fourteen effective, well past where the formula holds, so the
+    // credit is refused -- and the session reads as the ten that were done, not as nothing.
+    expect(bestSetE1RM(lift({ date: '2026-08-10', weight: 135, reps: '10', rir: 4 }))).toBeCloseTo(
+      estimate1RM(135, 10)!,
+      5
+    );
   });
 
   it('ignores a rating that is not a count of reps', () => {

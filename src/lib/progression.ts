@@ -42,13 +42,16 @@ export interface ProgressionStep {
  * evidence of seven, and without it someone stopping short every session would never be told
  * they are ready. The reserve describes where the session stopped, so it is credited to the
  * last set -- crediting it to the best set would claim you were as fresh at the end as at the
- * start. An unrated session makes no claim about a reserve and is read at face value, its best set.
+ * start -- and the session is worth the better of that and its best set as logged, so that
+ * rating a session can add to it but never take from it. An unrated session makes no claim
+ * about a reserve and is read at face value.
  */
-function effectiveReps(entry: StrengthSet): number {
+export function effectiveReps(entry: StrengthSet): number {
   const reps = parseRepList(entry.reps);
   if (!reps) return 0;
   const rir = validRir(entry.rir);
-  return rir != null ? reps[reps.length - 1] + rir : Math.max(...reps);
+  const best = Math.max(...reps);
+  return rir != null ? Math.max(best, reps[reps.length - 1] + rir) : best;
 }
 
 /**

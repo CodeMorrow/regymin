@@ -90,13 +90,17 @@ export function estimate1RM(weight: number, reps: number): number | null {
  * an assisted set's number depends entirely on how much help was used -- including it would
  * drag the trend around according to the height of the chair.
  *
- * Where the session was rated, the estimate is drawn from the *last* set plus the reps left
- * in reserve. Two things are going on there. Epley answers "what is your max" from a set
- * taken to failure, so a set with reps to spare is evidence of a bigger max than its rep
- * count suggests -- 185 x 8 with two left is the same evidence as 185 x 10 to failure. And
- * the rating describes the last set, because "how many did you have left" is a question
- * about where you stopped; crediting the first set of the session with that reserve would
- * claim it was as fresh at the end as at the start.
+ * Where the session was rated, the reserve is credited to the *last* set. Two things are going
+ * on there. Epley answers "what is your max" from a set taken to failure, so a set with reps to
+ * spare is evidence of a bigger max than its rep count suggests -- 185 x 8 with two left is the
+ * same evidence as 185 x 10 to failure. And the rating describes the last set, because "how many
+ * did you have left" is a question about where you stopped; crediting the first set of the
+ * session with that reserve would claim it was as fresh at the end as at the start.
+ *
+ * The session then reads as the better of that and what was actually done. A rating is a claim
+ * about the last set; it must not make the session read as weaker than its own best set, or
+ * filling it in would be penalised and the estimate would mean less the more it was rated.
+ * That also keeps a set taken to failure (a rating of zero) reading exactly as an unrated one.
  *
  * Where it was not rated, nothing changes. Null is not zero: an unrated set makes no claim,
  * and reading it at face value is exactly what this has always done.
@@ -108,11 +112,10 @@ export function bestSetE1RM(entry: StrengthSet): number | null {
   if (!reps) return null;
 
   const rir = validRir(entry.rir);
-  if (rir != null) {
-    return estimate1RM(entry.weight, reps[reps.length - 1] + rir);
-  }
-
-  const estimates = reps
+  // The reserve credited to the last set, where there is a rating; the estimates of what was done
+  // are always in the running, so a rating can add to a session but never take from it.
+  const counts = rir != null ? [...reps, reps[reps.length - 1] + rir] : reps;
+  const estimates = counts
     .map((count) => estimate1RM(entry.weight as number, count))
     .filter((value): value is number => value != null);
   // Every set that day shares one weight, so the most reps is the strongest set -- but a
