@@ -97,7 +97,8 @@ export function deloadStatus(liftDates: readonly string[], asOfDate: string): De
  * would use if the deficit really had gone too far.
  *
  * `deloadStatus` only answers for the week you are in, so this walks the history instead:
- * every run of consecutive hard weeks, with every fifth week of a run marked.
+ * every run of consecutive hard weeks, with every fifth week of a run marked -- whatever that
+ * fifth week itself held, since it is the hard weeks before it that make it a deload.
  */
 export function deloadDates(liftDates: readonly string[]): Set<string> {
   const byWeek = new Map<string, string[]>();
@@ -117,12 +118,17 @@ export function deloadDates(liftDates: readonly string[]): Set<string> {
     // the missed week was itself the recovery.
     const consecutive = previousWeek != null && weekStart === toDateKey(addDays(parseISO(previousWeek), 7));
     previousWeek = weekStart;
+    // Decided by the hard weeks behind it, as deloadStatus does, never by its own sessions: a
+    // deload week trained on a single day is still the week the app said to go easy, and that
+    // one lighter session must not read as strength drifting down.
+    if (consecutive && run % DELOAD_EVERY_WEEKS === DELOAD_EVERY_WEEKS - 1) {
+      for (const date of dates) deloaded.add(date);
+    }
     if (dates.length < HARD_WEEK_MIN_LIFT_DAYS) {
       run = 0;
       continue;
     }
     run = consecutive ? run + 1 : 1;
-    if (run % DELOAD_EVERY_WEEKS === 0) for (const date of dates) deloaded.add(date);
   }
   return deloaded;
 }

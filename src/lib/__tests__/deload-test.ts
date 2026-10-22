@@ -262,6 +262,14 @@ describe('deloadDates', () => {
     expect(deloadDates(dates).size).toBe(0);
   });
 
+  it('counts a run from the week after a gap, not from before it', () => {
+    // Weeks 8, 7, 6 hard, week 5 missed, weeks 4 and 3 hard. Counting on through the gap would make
+    // week 3 the fifth hard week; the missed week was the recovery, so the run began again at 4.
+    const history = [8, 7, 6, 4, 3].flatMap((n) => week(n));
+
+    expect(deloadDates(history).size).toBe(0);
+  });
+
   it('does not let a light week continue a run', () => {
     // Six weeks with a single-session week in the middle. The run before it is three long
     // and the run after is two: if the light week merely failed to increment rather than
@@ -278,6 +286,37 @@ describe('deloadDates', () => {
     expect(marked.has(week(6)[0])).toBe(true);
     expect(marked.has(week(1)[0])).toBe(true);
     expect(marked.has(week(5)[0])).toBe(false);
+  });
+
+  it('marks a deload week trained on a single day, because deloadStatus calls it one', () => {
+    // Four hard weeks behind, then one light session in the week the app said to go easy. It is
+    // lighter by instruction, so it must not read as strength drifting down.
+    const before = trainedWeeks(DELOAD_EVERY_WEEKS - 1);
+    expect(deloadStatus(before, TODAY).isDeloadWeek).toBe(true);
+    const onlyOne = week(0, 1);
+
+    const marked = deloadDates([...before, ...onlyOne]);
+
+    expect(marked.has(onlyOne[0])).toBe(true);
+    // And the week behind it is still a hard one, not caught up in the marking.
+    for (const date of week(1)) expect(marked.has(date)).toBe(false);
+  });
+
+  it('marks a light deload week in the middle of history, and only that week', () => {
+    // Weeks 9..6 hard, week 5 is the deload and has one session, weeks 4..1 hard again.
+    const history = [
+      ...[9, 8, 7, 6].flatMap((n) => week(n)),
+      ...week(5, 1),
+      ...[4, 3, 2, 1].flatMap((n) => week(n)),
+    ];
+
+    expect([...deloadDates(history)]).toEqual(week(5, 1));
+  });
+
+  it('does not mark a lone session that follows a light week, which is not a deload', () => {
+    // Weeks 3 and 2 hard, week 1 light (one session), this week one session: no run of four, so no deload.
+    const history = [...week(3), ...week(2), ...week(1, 1), ...week(0, 1)];
+    expect(deloadDates(history).size).toBe(0);
   });
 
   it('has nothing to say about an empty history', () => {

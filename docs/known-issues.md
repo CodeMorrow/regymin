@@ -25,6 +25,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 9 | A failed Health read looked like an empty day; it now says what it could not read, and blanks a run total that would be short | #25 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
+| 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
 | 17 | *Reset all data* asked once and did not offer to export first; the confirmation now has a *Back up first* button | #31 |
 | 19 | CSV export ran free text (notes, exercise names, reps and the like) starting with `=`, `+`, `-`, `@`, a tab or a return as a spreadsheet formula | #28 |
 | 24 | A run total could be short with no failure (a GPS run plus a treadmill run with no distance); a total is now given only when every run has that measurement | #26 |
@@ -38,8 +39,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **12. The cloud backup has a hard size ceiling.** One document, refused above `MAX_BACKUP_BYTES` (900,000) with a pointer to the file export. How many years of logging that is has **not been measured**; the review estimated roughly 130-200 KB a year, which would be about four years. *Known: read (the limit); the growth rate is unverified.*
 
 **13. Restoring a backup from before schema v10 leaves `equipment` empty**, where the migration default is "everything the catalog assumes" (`cloud-backup.ts`). The code treats this as intentional. Only reachable through an old backup. *Known: read.*
-
-**15. A deload week trained with fewer than two lifting days is not excluded from the strength trend.** `deloadDates` resets its run on any week under `HARD_WEEK_MIN_LIFT_DAYS`, while `deloadStatus` still calls it a deload week, so a lighter single session is read at face value. *Known: read.*
 
 **18. The daily "Log today" reminder fires even when today is already logged.** It is a fixed repeating local notification and cannot be made conditional. *Known: review.* This is also consistent with the no-guilt rule: it says what is waiting, never what was missed.
 
