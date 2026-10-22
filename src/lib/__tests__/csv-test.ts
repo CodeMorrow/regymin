@@ -4,6 +4,7 @@ import {
   buildLiftEntriesCsv,
   csvField,
   csvNumber,
+  csvText,
   exportFileName,
   DAILY_HEADERS,
   LIFT_HEADERS,
@@ -168,6 +169,33 @@ describe('buildDailyEntriesCsv', () => {
   it('escapes a note containing a comma', () => {
     const csv = lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { notes: 'tired, but lifted' })]));
     expect(csv[1]).toBe('2026-08-10,,,,,,,,,,,no,,,,"tired, but lifted"');
+  });
+
+  describe('text a spreadsheet would run as a formula', () => {
+    it.each(['=1+1', '+1', '-1', '@SUM(A1)', '\tx', '\rx'])('marks %j as text', (text) => {
+      expect(csvText(text)).toBe(`'${text}`);
+    });
+
+    it('leaves ordinary text alone, including a dash or equals sign that is not first', () => {
+      expect(csvText('felt good')).toBe('felt good');
+      expect(csvText('5 - 3 = 2')).toBe('5 - 3 = 2');
+      expect(csvText('')).toBe('');
+      expect(csvText(null)).toBeNull();
+    });
+
+    it('marks a note, workout, finisher, exercise, day type and load label in the files', () => {
+      const daily = lines(
+        buildDailyEntriesCsv([makeEntry('2026-08-10', { notes: '=HYPERLINK("x")', workoutType: '+Run', finisher: '-Core' })])
+      );
+      expect(daily[1]).toBe(`2026-08-10,,,,,,,,,,'+Run,no,,,'-Core,"'=HYPERLINK(""x"")"`);
+      const lifts = lines(buildLiftEntriesCsv([makeLift({ exerciseName: '=cmd', dayType: '@x', loadLabel: '-red' })]));
+      expect(lifts[1]).toContain(",'@x,'=cmd,");
+      expect(lifts[1]).toContain(",'-red,");
+    });
+
+    it('never touches a negative number, which is a number and not text', () => {
+      expect(lines(buildDailyEntriesCsv([makeEntry('2026-08-10', { weight: -1 })]))[1]).toContain(',-1,');
+    });
   });
 
   it('keeps a note with a newline on one row', () => {

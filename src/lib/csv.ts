@@ -6,7 +6,8 @@ import type { DailyEntry, LiftEntry } from '@/db/schema';
  *
  * Follows RFC 4180: CRLF line endings, and a field is quoted only when it contains a
  * comma, a quote or a line break, with embedded quotes doubled. Values are written
- * verbatim otherwise -- this is a backup, so fidelity beats tidiness.
+ * verbatim otherwise -- this is a backup, so fidelity beats tidiness. The one exception is
+ * free text that a spreadsheet would run as a formula; see `csvText`.
  */
 
 /**
@@ -28,6 +29,17 @@ export function csvField(value: string | number | null): string {
   const text = String(value);
   if (!NEEDS_QUOTING.test(text)) return text;
   return `"${text.replaceAll('"', '""')}"`;
+}
+
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+/**
+ * Free text for the file. A cell starting with = + - @ (or a tab or return) is run as a formula
+ * when the file is opened in a spreadsheet, so it gets a leading apostrophe, which the
+ * spreadsheet shows as nothing and treats as text. Only for text: a negative number is a number.
+ */
+export function csvText(value: string | null): string | null {
+  return value != null && FORMULA_START.test(value) ? `'${value}` : value;
 }
 
 /**
@@ -94,15 +106,15 @@ export function buildDailyEntriesCsv(entries: readonly DailyEntry[]): string {
       csvNumber(e.sleepQuality),
       csvNumber(e.steps),
       csvNumber(e.energyRating),
-      e.workoutType,
+      csvText(e.workoutType),
       // Written as yes/no rather than 1/0: this is a file a human reads.
       e.lifeHappened ? 'yes' : 'no',
       csvNumber(e.runDistanceMi),
       // Seconds, matching the column, rather than the mm:ss the app shows. A spreadsheet
       // can divide a number; it cannot divide "29:42". Pace stays derived either way.
       csvNumber(e.runDurationSec),
-      e.finisher,
-      e.notes,
+      csvText(e.finisher),
+      csvText(e.notes),
     ]);
   return toCsv(DAILY_HEADERS, rows);
 }
@@ -115,10 +127,10 @@ export function buildLiftEntriesCsv(entries: readonly LiftEntry[]): string {
     .sort((a, b) => a.date.localeCompare(b.date) || a.exerciseName.localeCompare(b.exerciseName))
     .map((e) => [
       e.date,
-      e.dayType,
-      e.exerciseName,
+      csvText(e.dayType),
+      csvText(e.exerciseName),
       csvNumber(e.weight),
-      e.loadLabel,
+      csvText(e.loadLabel),
       e.reps,
       // yes/no rather than 1/0, and never blank: an unflagged set is a real "no".
       e.assisted ? 'yes' : 'no',
