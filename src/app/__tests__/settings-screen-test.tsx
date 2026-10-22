@@ -243,7 +243,7 @@ describe('the Settings screen', () => {
       expect(reminders.syncReminders).toHaveBeenCalledWith({ dailyMin: 20 * 60, weeklyMin: 9 * 60 });
     });
 
-    it('shows the restored times, which it already did', async () => {
+    it('shows the restored times', async () => {
       await restoreWith({ dailyReminderMin: 20 * 60, weeklyReminderMin: null });
 
       await waitFor(() => expect(screen.getByLabelText('Log today').props.value).toBe(true));
@@ -256,6 +256,32 @@ describe('the Settings screen', () => {
       expect(reminders.ensureReminderPermission.mock.invocationCallOrder[0]).toBeLessThan(
         reminders.syncReminders.mock.invocationCallOrder[0]
       );
+    });
+
+    it('shows what came back before it asks iOS anything, so Save cannot write the old phone\'s values over it', async () => {
+      // The form is read back first. Reading it after the permission sheet and the scheduling left a
+      // window in which the screen still showed the old values with Save enabled.
+      let answer!: (granted: boolean) => void;
+      reminders.ensureReminderPermission.mockImplementation(() => new Promise<boolean>((resolve) => (answer = resolve)));
+      await renderSettings();
+      expect(screen.getByLabelText('Log today').props.value).toBe(false);
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+
+      let finished!: Promise<void>;
+      await act(async () => {
+        finished = Promise.resolve(mockOnRestored!());
+      });
+
+      // The permission question is still unanswered, and the screen already has the restored times.
+      await waitFor(() => expect(reminders.ensureReminderPermission).toHaveBeenCalled());
+      expect(screen.getByLabelText('Log today').props.value).toBe(true);
+      expect(reminders.syncReminders).not.toHaveBeenCalled();
+
+      await act(async () => {
+        answer(true);
+        await finished;
+      });
+      expect(reminders.syncReminders).toHaveBeenCalledWith({ dailyMin: 20 * 60, weeklyMin: null });
     });
 
     it('says when iOS is blocking them, and still leaves the schedule matching the settings', async () => {

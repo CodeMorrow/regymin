@@ -187,3 +187,11 @@ What is left, from the same training and behavioural review:
   steps are recorded but never used in it. Left alone deliberately — the weekly trend
   correction measures the answer instead of predicting it — but worth revisiting now that
   run days exist.
+- **Reminders are not reconciled at launch.** The phone holds its own copy of the schedule
+  and it is replaced only when the times change: a switch, a reset, a cloud restore. A
+  device-to-device restore (an iCloud or Finder backup of the app) brings the database back
+  without the pending notifications, so the switches show on and nothing fires; a restore
+  that iOS was blocking notifications for does the same on the next launch, because the
+  blocked note lasts one screen. Switching a reminder off and on sets it again. Closing it
+  means comparing the stored times with what the OS holds at launch, which asks for
+  notification access just to look, so it is a decision rather than an oversight.

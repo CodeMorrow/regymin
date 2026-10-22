@@ -215,7 +215,11 @@ export default function SettingsScreen() {
   };
 
   /**
-   * Makes the phone's reminders match a restore, then shows what came back.
+   * Shows what a restore brought back, then makes the phone's reminders match it.
+   *
+   * The form is read back first. Done after the permission sheet and the scheduling it left a
+   * window in which the screen still showed the old values with Save enabled, and a Save then
+   * would have written them over what had just been restored.
    *
    * A restore replaces the settings column, but the OS holds its own copy of the schedule (see
    * `applyReminder`). On a new phone, reminders would show as on and fire nothing; on a phone that
@@ -224,6 +228,7 @@ export default function SettingsScreen() {
    * -- and permission is asked for only when they are on, the same rule as switching one on.
    */
   const handleRestored = async () => {
+    await load({ cancelled: false });
     try {
       const restored = await getSettings(db);
       const times = { dailyMin: restored.dailyReminderMin, weeklyMin: restored.weeklyReminderMin };
@@ -235,7 +240,6 @@ export default function SettingsScreen() {
       console.error('Failed to update reminders after a restore:', error);
       setReminderNote('Your data was restored, but the reminders could not be updated. Switch them off and on again.');
     }
-    await load({ cancelled: false });
   };
 
   const handleSave = () => {

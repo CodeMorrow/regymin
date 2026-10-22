@@ -84,7 +84,7 @@ Three signals can block a calorie *cut* on the same footing, and the rationale n
 
 Two local notifications, scheduled with `expo-notifications`: an evening "Log today" (default 20:00) and a Monday "Your week is ready" (default 09:00, when the review first exists). Both are optional, applied the moment you set them, with no badge and no sound. The copy names what is waiting, never what you missed, and a test fails if it drifts.
 
-The OS holds its own copy of the schedule, so every change goes through `syncReminders`, which cancels both fixed ids and reschedules from scratch. Diffing could accumulate a duplicate on each save. Reset also clears them, and a cloud restore replaces the schedule with the restored times (clearing this phone's own if the backup has them off), asking for notification permission only when they are on.
+The OS holds its own copy of the schedule, so every change goes through `syncReminders`, which cancels both fixed ids and reschedules from scratch. Diffing could accumulate a duplicate on each save. Reset also clears them, and a cloud restore replaces the schedule with the restored times (clearing this phone's own if the backup has them off), asking for notification permission only when they are on. The schedule is replaced only when the times change; nothing reconciles it at launch, so a device-to-device restore (an iCloud or Finder backup of the app) brings the database back without the pending notifications, and switching a reminder off and on sets it again (see GOALS.md, known gaps).
 
 The app never registers for remote push, but `expo-notifications` adds the `aps-environment` entitlement on its own, which breaks builds against a profile without Push. `plugins/with-local-notifications-only.js` removes it.
 
