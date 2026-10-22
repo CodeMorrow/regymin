@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import LiftingScreen from '@/app/(tabs)/lifting';
 import { WARM_UPS, exerciseByName, exercisesFor } from '@/constants/exercises';
 import * as queries from '@/db/queries';
+import { toDateKey } from '@/lib/calculations';
 
 /**
  * The Lifting screen, rendered.
@@ -22,6 +23,8 @@ import * as queries from '@/db/queries';
  */
 
 const mockPush = jest.fn();
+/** What `useLocalSearchParams` returns: the link History followed, if any. */
+let mockParams: { date?: string; program?: string } = {};
 
 /**
  * One object, not a fresh one per render.
@@ -43,7 +46,7 @@ jest.mock('expo-sqlite', () => ({
 
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => mockParams,
   // There is no navigator to focus and unfocus, so this runs on mount and whenever the
   // callback changes -- as the real one does, which is how Try again reloads settings.
   useFocusEffect: (callback: () => void | (() => void)) => {
@@ -98,6 +101,7 @@ const firstOf = (variation: 'A' | 'B' | 'C') => exercisesFor('Full Body', variat
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockParams = {};
   mocked.getSettings.mockResolvedValue(SETTINGS);
   mocked.listLiftEntriesForDate.mockResolvedValue([]);
   mocked.listAllLiftDates.mockResolvedValue([]);
@@ -121,6 +125,51 @@ async function renderLifting() {
 }
 
 describe('the Lifting screen', () => {
+  describe('following a link from History', () => {
+    // Links come from outside the screen. A `date` that is not a real day would be saved as the
+    // date of a lift, and then written into the lifts export as it stands.
+    const datesRead = () => mocked.listLiftEntriesForDate.mock.calls.map(([, date]) => date);
+
+    it('opens on the day a link names', async () => {
+      mockParams = { date: '2026-03-10' };
+      await render(<LiftingScreen />);
+
+      await waitFor(() => expect(datesRead()).toContain('2026-03-10'));
+    });
+
+    it.each(['banana', '2026-02-30', '=HYPERLINK("x")', '2026-03-10T10:00:00'])(
+      'opens on today, not on %j',
+      async (link) => {
+        mockParams = { date: link };
+        await render(<LiftingScreen />);
+
+        await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenCalled());
+        expect(datesRead()).not.toContain(link);
+        expect(datesRead()).toContain(toDateKey(new Date()));
+      }
+    );
+
+    it('ignores a bad link that arrives while the tab is open', async () => {
+      const view = await render(<LiftingScreen />);
+      await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenCalled());
+
+      mockParams = { date: 'banana' };
+      await view.rerender(<LiftingScreen />);
+
+      await waitFor(() => expect(datesRead()).not.toContain('banana'));
+    });
+
+    it('follows a good link that arrives while the tab is open', async () => {
+      const view = await render(<LiftingScreen />);
+      await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenCalled());
+
+      mockParams = { date: '2026-03-10' };
+      await view.rerender(<LiftingScreen />);
+
+      await waitFor(() => expect(datesRead()).toContain('2026-03-10'));
+    });
+  });
+
   it('saves a session that has a swapped-in exercise', async () => {
     // The bug: `inputs` was keyed by the *scheduled* names, so a swapped-in exercise had no
     // entry until it was typed into, and the save destructured it directly. The throw rolled

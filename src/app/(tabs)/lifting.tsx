@@ -54,6 +54,7 @@ import { FinisherWheel } from '@/components/finisher-wheel';
 import { progressAgainst } from '@/lib/session';
 import { deloadPlan, deloadStatus, deloadedExercises } from '@/lib/deload';
 import { DEFAULT_TRAINING_DAYS, parseIntInput, parseNumberInput, programForDate } from '@/lib/calculations';
+import { linkedDay } from '@/lib/linked-day';
 
 type ExerciseInput = { weight: string; reps: string; assisted: boolean; rir: string };
 type ExerciseInputs = Record<string, ExerciseInput>;
@@ -90,7 +91,8 @@ export default function LiftingScreen() {
   const { date: dateParam, program: programParam } = useLocalSearchParams<{ date?: string; program?: string }>();
   const linkedProgram = isSelectableProgram(programParam) ? programParam : null;
   const [dayType, setDayType] = useState<ProgramName>(linkedProgram ?? initialDay);
-  const [date, setDate] = useState(dateParam ?? today);
+  const linkedDate = linkedDay(dateParam);
+  const [date, setDate] = useState(linkedDate ?? today);
   const [inputs, setInputs] = useState<ExerciseInputs>(emptyInputsFor(initialDay, 'A'));
   /** Previous session per exercise, so you can see what to beat without leaving the screen. */
   const [previous, setPrevious] = useState<Record<string, LiftEntry | null>>({});
@@ -141,11 +143,11 @@ export default function LiftingScreen() {
   // rather than only seeding the initial state. Adjusted during render against the last
   // link seen, which is React's own answer to "reset state when a prop changes" -- an
   // effect would set state a render too late and cascade.
-  const link = `${dateParam ?? ''}|${linkedProgram ?? ''}`;
+  const link = `${linkedDate ?? ''}|${linkedProgram ?? ''}`;
   const [lastLink, setLastLink] = useState(link);
   if (link !== lastLink) {
     setLastLink(link);
-    if (dateParam) setDate(dateParam);
+    if (linkedDate) setDate(linkedDate);
     if (linkedProgram) setDayType(linkedProgram);
   }
 
