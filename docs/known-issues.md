@@ -22,6 +22,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 6 | *Back up now* could replace the only offsite copy with a smaller or unreadable one | #21 |
 | 7 | A cloud restore did not set the phone's reminders | #22 |
 | 8 | Step totals dropped a whole sample for overlapping a preferred one at all | #23 |
+| 9 | A failed Health read looked like an empty day; it now says what it could not read, and blanks a run total that would be short | #25 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
 
 ## Open: defects and risks
@@ -60,6 +61,12 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 - On the Log screen, text typed while a *Save* is in flight is lost silently. *review.*
 - Following a link while the "Discard what you typed?" prompt is already up would stack a second alert; no code path in the app produces that link. `0000-01-01` is accepted as a date. `lifting.tsx` still re-syncs its date link without clearing or validating it. *review.*
 - When the database cannot be opened the error boundary offers only *Try Again*: no detail and no export, and each retry opens another connection that is never closed. *review.*
+
+**24. A run total can still be short with no failure at all.** `runFromWorkouts` (`health.ts`, `sumMeasured`) adds only the measured values, so a GPS run of 3.1 mi plus a treadmill run that recorded no distance reads as 3.1 mi over the full combined time, labelled *From Health*, and Save keeps it. Documented there as intended; #25 only fixed the case where a read *failed*. *Known: review, then read.*
+
+**25. A failed copy of a run can blank a good total.** `failed` in `readHealthDay` is filled before duplicates are dropped, so when an overlapping copy (say another app writing a run back to Health) fails to read, the kept Watch run's distance, or both totals, are blanked. Errs toward blank and the note is accurate, but the fill is lost. Fix would tag the failure on the workout and check it after dedupe. *Known: review.*
+
+**26. The Health note's retry line is slightly overclaimed, and still-silent failures remain.** "It tries again when you come back to this screen or change day" is untrue while the form has unsaved typing (the reload is skipped). The note also blinks off briefly during a focus reload. And three cases still read as an empty day with no `unreadable`: a failed access check (`ensureAccess`, logged and cached for the app run), Health unavailable with sync on, and the `health-empty` developer fault (on purpose). No retry button exists although GOALS.md says a failed read offers one. *Known: review.*
 
 ## Open: unverified, and untested on a device
 
