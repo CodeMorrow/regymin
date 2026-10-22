@@ -7,6 +7,7 @@ import {
   decodeBackupDocument,
   encodeBackupDocument,
   fetchBackupDocument,
+  REQUEST_TIMEOUT_MS,
   isSessionExpired,
   refreshRequest,
   sessionFromRefresh,
@@ -234,6 +235,95 @@ describe('writeBackupDocument', () => {
     }).catch((e) => e);
     expect(error.code).toBe('permission-denied');
     expect(error.message).toMatch(/security rules/i);
+  });
+
+  describe('a request that never answers', () => {
+    // On a stalled connection fetch never settles, and the backup card would sit busy for good.
+    const NEVER_ANSWERS = (_url: string, init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    const BACKUP_TO_WRITE = { json: '{}', createdAt: 'x', appVersion: '1', schemaVersion: 9 };
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('gives up after the timeout and says so, as something you can retry', async () => {
+      global.fetch = jest.fn(NEVER_ANSWERS) as unknown as typeof fetch;
+      const pending = fetchBackupDocument(CONFIG, SESSION).catch((e) => e);
+
+      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+      const error = await pending;
+      expect(error).toBeInstanceOf(CloudError);
+      expect(error.code).toBe('network');
+      expect(error.message).toMatch(/too long/i);
+    });
+
+    it('does not give up early', async () => {
+      global.fetch = jest.fn(NEVER_ANSWERS) as unknown as typeof fetch;
+      let settled = false;
+      const pending = writeBackupDocument(CONFIG, SESSION, BACKUP_TO_WRITE).catch((e) => e).finally(() => (settled = true));
+
+      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1);
+      expect(settled).toBe(false);
+
+      await jest.advanceTimersByTimeAsync(1);
+      expect((await pending).code).toBe('network');
+    });
+
+    it('also gives up on a body that never finishes arriving', async () => {
+      global.fetch = jest.fn(
+        async (_url: string, init: RequestInit) =>
+          ({
+            ok: true,
+            status: 200,
+            json: () =>
+              new Promise((_resolve, reject) => {
+                init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+              }),
+          }) as unknown as Response
+      ) as unknown as typeof fetch;
+      const pending = fetchBackupDocument(CONFIG, SESSION).catch((e) => e);
+
+      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+      expect((await pending).message).toMatch(/too long/i);
+    });
+
+    it('keeps the real answer when the server said no and only its message was slow', async () => {
+      // A 401 is an answer. Reporting it as "too long" would hide that signing in again is the fix.
+      global.fetch = jest.fn(
+        async (_url: string, init: RequestInit) =>
+          ({
+            ok: false,
+            status: 401,
+            json: () =>
+              new Promise((_resolve, reject) => {
+                init.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+              }),
+          }) as unknown as Response
+      ) as unknown as typeof fetch;
+      const pending = fetchBackupDocument(CONFIG, SESSION).catch((e) => e);
+
+      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+      expect((await pending).code).toBe('unauthenticated');
+    });
+
+    it('leaves no timer running once a request has been answered', async () => {
+      stubFetch({ status: 404 });
+      await fetchBackupDocument(CONFIG, SESSION);
+
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('sends the abort signal with the request', async () => {
+      const { calls } = stubFetch({ status: 404 });
+      await fetchBackupDocument(CONFIG, SESSION);
+
+      expect(calls[0].init.signal).toBeInstanceOf(AbortSignal);
+    });
   });
 
   it('surfaces a network failure as something you can act on', async () => {

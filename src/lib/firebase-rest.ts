@@ -33,6 +33,10 @@ export interface CloudSession {
   expiresAt: number;
 }
 
+/** How long one request may take before it is given up on. Without a limit a stalled connection
+ *  never settles, and the backup card sits in its busy state with nothing to press. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
 /** Refresh this long before the token actually expires, so a token cannot lapse partway
  *  through the upload it was fetched for. */
 export const EXPIRY_SKEW_MS = 5 * 60 * 1000;
@@ -257,20 +261,34 @@ async function send(
   const injected = injectedFailure();
   if (injected) throw injected;
 
-  let response: Response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    response = await fetch(url, init);
-  } catch {
-    // fetch only rejects for transport failures; every HTTP status resolves.
-    throw networkError();
-  }
+    let response: Response;
+    try {
+      response = await fetch(url, { ...init, signal: controller.signal });
+    } catch {
+      // fetch only rejects for transport failures; every HTTP status resolves.
+      throw controller.signal.aborted ? timeoutError() : networkError();
+    }
 
-  if (response.status === 404 && options.treat404AsMissing) return null;
+    if (response.status === 404 && options.treat404AsMissing) return null;
 
-  if (!response.ok) {
-    throw errorForStatus(response.status, await readMessage(response));
+    if (!response.ok) {
+      throw errorForStatus(response.status, await readMessage(response));
+    }
+    return await response.json();
+  } catch (error) {
+    // The body can stall as well as the headers, and aborting rejects whichever is waiting.
+    if (controller.signal.aborted && !(error instanceof CloudError)) throw timeoutError();
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-  return response.json();
+}
+
+function timeoutError(): CloudError {
+  return new CloudError('network', 'The backup service took too long to answer. Try again in a moment.');
 }
 
 function networkError(): CloudError {
