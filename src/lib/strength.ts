@@ -115,8 +115,10 @@ export function bestSetE1RM(entry: StrengthSet): number | null {
   // The reserve credited to the last set, where there is a rating; the estimates of what was done
   // are always in the running, so a rating can add to a session but never take from it.
   // Capped at the ceiling, as "at least this": past it the formula cannot read the count, and dropping
-  // it would make more reserve score lower than less.
-  const counts = rir != null ? [...reps, Math.min(reps[reps.length - 1] + rir, E1RM_REP_CEILING)] : reps;
+  // it would make more reserve score lower than less. Only for a last set the formula can read itself --
+  // a set of twenty stays unreadable, rated or not, rather than being made up into twelve.
+  const last = reps[reps.length - 1];
+  const counts = rir != null ? [...reps, Math.min(last + rir, Math.max(last, E1RM_REP_CEILING))] : reps;
   const estimates = counts
     .map((count) => estimate1RM(entry.weight as number, count))
     .filter((value): value is number => value != null);

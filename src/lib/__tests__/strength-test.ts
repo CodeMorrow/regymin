@@ -198,6 +198,34 @@ describe('effort, where it is recorded', () => {
     );
   });
 
+  it('does not invent an estimate for a last set the formula refuses, whatever the rating', () => {
+    // Twenty reps says almost nothing about a one-rep max, rated or not. The cap is a lower bound on
+    // a count the formula can read, not a way to make one up for a set it cannot.
+    for (const reps of ['20', '13', '15', '8,20']) {
+      for (const rir of [0, 1, 4]) {
+        expect(
+          bestSetE1RM(lift({ date: '2026-08-10', weight: 50, reps, rir }))
+        ).toBe(bestSetE1RM(lift({ date: '2026-08-10', weight: 50, reps, rir: null })));
+      }
+    }
+  });
+
+  it('does not turn a light high-rep day into a falling trend by rating it', () => {
+    // Three 50 x 10 days, then a 30 x 20 pump day. Unrated, the pump day makes no estimate and the
+    // lift is flat. Rating it "to failure" must not change that: filling the rating in is not a
+    // reason to be told strength is drifting down in a cut.
+    const history = (pumpRir: number | null) => [
+      ...[1, 2, 3].map((d) => lift({ date: `2026-08-0${d}`, weight: 50, reps: '10,10,10', rir: 0 })),
+      lift({ date: '2026-08-04', weight: 30, reps: '20', rir: pumpRir }),
+    ];
+
+    const unrated = strengthTrends(history(null));
+    const rated = strengthTrends(history(0));
+
+    expect(rated).toEqual(unrated);
+    expect(strengthSignal(rated, 'cut')).toBeNull();
+  });
+
   it('never goes down as the reserve goes up', () => {
     // Dropping a credited count above the ceiling made nine reps with four left (the nine done) score
     // below nine with three left (twelve), so an easier session read as a weaker one -- and through

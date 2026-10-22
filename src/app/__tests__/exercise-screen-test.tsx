@@ -135,6 +135,29 @@ describe('the exercise screen', () => {
     expect(await screen.findByText(/best set, with the reps you had left counted on your last/)).toBeTruthy();
   });
 
+  it('says it read from the best set when nothing was rated', async () => {
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(21), weight: 185, reps: '5,5,5' }),
+      entry({ date: ago(14), weight: 185, reps: '5,5,5' }),
+      entry({ date: ago(7), weight: 185, reps: '5,5,5' }),
+    ]);
+    await renderExercise();
+
+    expect(await screen.findByText(/Epley estimate from your best set,/)).toBeTruthy();
+    expect(screen.queryByText(/counted on your last/)).toBeNull();
+  });
+
+  it('says which sessions were rated when only some were', async () => {
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(21), weight: 185, reps: '5,5,5' }),
+      entry({ date: ago(14), weight: 185, reps: '5,5,5', rir: 2 }),
+      entry({ date: ago(7), weight: 185, reps: '5,5,5', rir: 2 }),
+    ]);
+    await renderExercise();
+
+    expect(await screen.findByText(/counted on your last where you rated the effort/)).toBeTruthy();
+  });
+
   it('does not estimate a max off a bodyweight movement', async () => {
     // There is no load to put in the formula, and inventing one would produce a number that
     // moves for reasons that have nothing to do with you.
