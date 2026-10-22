@@ -193,5 +193,8 @@ What is left, from the same training and behavioural review:
   without the pending notifications, so the switches show on and nothing fires; a restore
   that iOS was blocking notifications for does the same on the next launch, because the
   blocked note lasts one screen. Switching a reminder off and on sets it again. Closing it
-  means comparing the stored times with what the OS holds at launch, which asks for
-  notification access just to look, so it is a decision rather than an oversight.
+  means comparing the stored times with the pending notifications at launch, which the OS
+  lets an app read without notification permission, and fixing them only when permission is
+  already granted. It cannot help a new device, which has none until the prompt is answered,
+  so the open question is where that prompt belongs, which makes it a decision rather than
+  an oversight.
