@@ -18,16 +18,120 @@ import {
   upsertDailyEntry,
   upsertLiftEntry,
 } from '@/db/queries';
-import { migrateDbIfNeeded } from '@/db/schema';
+import { DATABASE_VERSION, migrateDbIfNeeded } from '@/db/schema';
 import { variationFor } from '@/constants/exercises';
 import { DELOAD_EVERY_WEEKS, HARD_WEEK_MIN_LIFT_DAYS, deloadStatus } from '@/lib/deload';
 import { workoutCompletion } from '@/lib/calculations';
 
 import { makeEntry } from '../../lib/__tests__/fixtures';
 
+import type { SQLiteDatabase } from 'expo-sqlite';
+
 import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, seedV10Schema, seedV11Schema, seedV12Schema, seedV13Schema, userVersion } from './test-db';
 
 const CURRENT_VERSION = 14;
+
+describe('migrateDbIfNeeded — a crash part way through', () => {
+  // The app opens its database before anything else, and a migration that fails on launch fails on
+  // every launch after it. The failure to rule out is a step that is part applied: a column added,
+  // the version not yet moved, so the next launch adds the column again and is refused for it --
+  // and the only way out is a reinstall, which takes the local data with it. So: crash at every
+  // statement the upgrade runs, in turn, and require that the next launch comes up cleanly on the
+  // same schema a fresh install has.
+  type TestDb = ReturnType<typeof createTestDb>;
+  const TABLES = ['daily_entries', 'lift_entries', 'settings'];
+
+  /** A view of `db` that dies, as a killed process would, just before its Nth statement runs.
+   *  Multi-statement strings are run one statement at a time, so the death can land between the
+   *  statements of a single step. `count` is what it got through when it was not told to die. */
+  function dyingAt(db: TestDb, n: number | null) {
+    const state = { count: 0 };
+    const tick = () => {
+      state.count += 1;
+      if (n !== null && state.count === n) throw new Error('simulated crash');
+    };
+    const view = {
+      execAsync: async (sql: string) => {
+        for (const statement of sql.split(';').map((part) => part.trim()).filter(Boolean)) {
+          tick();
+          db.__raw.exec(statement);
+        }
+      },
+      getFirstAsync: (...args: Parameters<TestDb['getFirstAsync']>) => db.getFirstAsync(...args),
+      getAllAsync: (...args: Parameters<TestDb['getAllAsync']>) => db.getAllAsync(...args),
+      runAsync: async (...args: Parameters<TestDb['runAsync']>) => {
+        tick();
+        return db.runAsync(...args);
+      },
+      withTransactionAsync: (task: () => Promise<void>) => db.withTransactionAsync(task),
+    };
+    return { db: view as unknown as SQLiteDatabase, state };
+  }
+
+  const shapeOf = (db: TestDb) => Object.fromEntries(TABLES.map((table) => [table, columnsOf(db, table).slice().sort()]));
+
+  async function fresh() {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    return db;
+  }
+
+  async function statementsRun(seed: (db: TestDb) => void) {
+    const db = createTestDb();
+    seed(db);
+    const { db: counted, state } = dyingAt(db, null);
+    await migrateDbIfNeeded(counted);
+    return state.count;
+  }
+
+  async function crashAtEveryStatement(seed: (db: TestDb) => void, check: (db: TestDb) => Promise<void> | void) {
+    const total = await statementsRun(seed);
+    expect(total).toBeGreaterThan(1);
+    const expected = shapeOf(await fresh());
+
+    for (let n = 1; n <= total; n++) {
+      const db = createTestDb();
+      seed(db);
+      const { db: dying } = dyingAt(db, n);
+      await expect(migrateDbIfNeeded(dying)).rejects.toThrow('simulated crash');
+
+      // The next launch.
+      await expect(migrateDbIfNeeded(db)).resolves.toBeUndefined();
+
+      expect({ crashedAt: n, version: userVersion(db) }).toEqual({ crashedAt: n, version: DATABASE_VERSION });
+      expect({ crashedAt: n, ...shapeOf(db) }).toEqual({ crashedAt: n, ...expected });
+      await check(db);
+    }
+  }
+
+  it('comes up cleanly after a crash at any statement of a fresh install', async () => {
+    await crashAtEveryStatement(() => {}, () => {});
+  });
+
+  it('comes up cleanly after a crash at any statement of an upgrade from v7, keeping the rows', async () => {
+    const seed = (db: TestDb) => {
+      seedV7Schema(db);
+      db.__raw.exec(`
+        INSERT INTO daily_entries (date, weight) VALUES ('2026-08-05', 228.4);
+        INSERT INTO lift_entries (date, day_type, exercise_name, weight, reps)
+        VALUES ('2026-08-05', 'Lower 1', 'DB Romanian Deadlift', 95, '8,8,8');
+      `);
+    };
+
+    await crashAtEveryStatement(seed, async (db) => {
+      // Neither lost nor doubled, and the rename that belongs to the step applied exactly once.
+      expect((await getDailyEntry(db, '2026-08-05'))?.weight).toBe(228.4);
+      expect(await getPreviousLiftEntry(db, 'RDL (DB)', '2026-08-10')).toMatchObject({ weight: 95, reps: '8,8,8' });
+      expect(await getPreviousLiftEntry(db, 'DB Romanian Deadlift', '2026-08-10')).toBeNull();
+      expect(db.__raw.prepare('SELECT COUNT(*) AS n FROM lift_entries').get()).toEqual({ n: 1 });
+    });
+  });
+
+  it('comes up cleanly after a crash at any statement of the latest upgrade, from v13', async () => {
+    const seed = (db: TestDb) => seedV13Schema(db);
+    await crashAtEveryStatement(seed, () => {});
+  });
+});
 
 describe('migrateDbIfNeeded — fresh install', () => {
   it('creates every table at the current version', async () => {

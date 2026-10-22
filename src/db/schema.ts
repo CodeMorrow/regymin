@@ -125,22 +125,21 @@ export interface Settings {
   healthSyncEnabled: boolean;
 }
 
-/** Bump this and add a matching `if (version === N)` block below for every schema change.
- *  Blocks run in sequence and each one advances `version`, so a database created at any
- *  older version catches up by replaying only the migrations it hasn't seen yet. */
+/** Bump this and append a matching step to `MIGRATIONS` for every schema change.
+ *  Steps run in sequence, each in its own transaction with the version it ends on, so a database
+ *  created at any older version catches up by replaying only the steps it hasn't seen yet. */
 export const DATABASE_VERSION = 14;
 
-export async function migrateDbIfNeeded(db: SQLiteDatabase) {
-  // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
-  // the database file, but re-asserting it is cheap and idempotent, and keeps the mode
-  // from depending on which migration path a given install happened to take.
-  await db.execAsync(`PRAGMA journal_mode = 'wal';`);
-
-  const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  let version = result?.user_version ?? 0;
-  if (version >= DATABASE_VERSION) return;
-
-  if (version === 0) {
+/**
+ * Every step from one version to the next, indexed by the version it starts from.
+ *
+ * A step is run, and the version it ends on is written, inside one transaction (see
+ * `migrateDbIfNeeded`). So a step either happened or it did not: nothing here may be written to
+ * assume a half-applied state, and nothing here needs to be re-runnable.
+ */
+const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
+  // v0 -> v1
+  async (db) => {
     await db.execAsync(`
     CREATE TABLE IF NOT EXISTS daily_entries (
       date TEXT PRIMARY KEY,
@@ -176,17 +175,15 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     INSERT OR IGNORE INTO settings (id, goal_weight, calorie_target, protein_target)
     VALUES (1, NULL, NULL, NULL);
     `);
-    version = 1;
-  }
-
-  if (version === 1) {
+  },
+  // v1 -> v2
+  async (db) => {
     // Nullable with no default: an unset energy rating is genuinely "not recorded",
     // which must stay distinguishable from a real low rating when averaging.
     await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN energy_rating INTEGER;`);
-    version = 2;
-  }
-
-  if (version === 2) {
+  },
+  // v2 -> v3
+  async (db) => {
     // Calorie/protein targets become derived from current weight (see calculateTargets),
     // so the stored copies are dropped rather than left to drift out of sync with the
     // weight they were computed from. `age` is a new Mifflin-St Jeor input; `deficit_target`
@@ -199,38 +196,33 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     ALTER TABLE settings DROP COLUMN calorie_target;
     ALTER TABLE settings DROP COLUMN protein_target;
     `);
-    version = 3;
-  }
-
-  if (version === 3) {
+  },
+  // v3 -> v4
+  async (db) => {
     // Defaults to off: a health-permission prompt on first launch, before you have any
     // reason to trust the app with it, is the fastest way to get permanently denied.
     await db.execAsync(`ALTER TABLE settings ADD COLUMN health_sync_enabled INTEGER NOT NULL DEFAULT 0;`);
-    version = 4;
-  }
-
-  if (version === 4) {
+  },
+  // v4 -> v5
+  async (db) => {
     // Nullable with no default, like energy_rating: waist is measured weekly, so most days
     // genuinely have none, and a default of 0 would read as a measurement in every average.
     await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN waist_inches REAL;`);
-    version = 5;
-  }
-
-  if (version === 5) {
+  },
+  // v5 -> v6
+  async (db) => {
     // Nullable, like energy_rating: an unrated night is genuinely "not recorded", and it
     // cannot be backfilled from sleep_hours -- hours slept says nothing about how well.
     await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN sleep_quality INTEGER;`);
-    version = 6;
-  }
-
-  if (version === 6) {
+  },
+  // v6 -> v7
+  async (db) => {
     // NOT NULL DEFAULT 0 rather than nullable, unlike the measurement columns: an unmarked
     // day is a real "no", not missing data, so every existing row is correctly false.
     await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN life_happened INTEGER NOT NULL DEFAULT 0;`);
-    version = 7;
-  }
-
-  if (version === 7) {
+  },
+  // v7 -> v8
+  async (db) => {
     // NOT NULL with the Mon/Wed/Fri default, so every existing install lands on the
     // schedule the calorie math already assumed rather than on an empty week.
     await db.execAsync(`ALTER TABLE settings ADD COLUMN training_days TEXT NOT NULL DEFAULT '1,3,5';`);
@@ -241,18 +233,16 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     for (const [from, to] of Object.entries(EXERCISE_RENAMES)) {
       await db.runAsync('UPDATE lift_entries SET exercise_name = ? WHERE exercise_name = ?', [to, from]);
     }
-    version = 8;
-  }
-
-  if (version === 8) {
+  },
+  // v8 -> v9
+  async (db) => {
     await db.execAsync(`
     ALTER TABLE lift_entries ADD COLUMN load_label TEXT;
     ALTER TABLE lift_entries ADD COLUMN assisted INTEGER NOT NULL DEFAULT 0;
     `);
-    version = 9;
-  }
-
-  if (version === 9) {
+  },
+  // v9 -> v10
+  async (db) => {
     // Run distance and duration are nullable, like every other measurement: most days have
     // no run, and a default of 0 would read as a zero-mile run in any average. Duration is
     // seconds rather than a "32:10" string because pace is division, and division on text
@@ -273,10 +263,9 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     ALTER TABLE daily_entries ADD COLUMN finisher TEXT;
     ALTER TABLE settings ADD COLUMN run_days TEXT NOT NULL DEFAULT '';
     `);
-    version = 10;
-  }
-
-  if (version === 10) {
+  },
+  // v10 -> v11
+  async (db) => {
     // `equipment` defaults to everything the catalog assumes you have, so an existing
     // install sees no change: filtering exercises out of someone's programs on upgrade
     // would be a silent regression. An empty list is still a valid answer once chosen --
@@ -293,10 +282,9 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     ALTER TABLE settings ADD COLUMN variations TEXT NOT NULL DEFAULT '';
     ALTER TABLE lift_entries ADD COLUMN variation TEXT;
     `);
-    version = 11;
-  }
-
-  if (version === 11) {
+  },
+  // v11 -> v12
+  async (db) => {
     // Both nullable and both null by default, which means off. Null rather than a boolean
     // beside a time, so the switch and the hour cannot disagree about whether reminders
     // are on -- and off by default because an app that starts notifying you before you
@@ -305,10 +293,9 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     ALTER TABLE settings ADD COLUMN daily_reminder_min INTEGER;
     ALTER TABLE settings ADD COLUMN weekly_reminder_min INTEGER;
     `);
-    version = 12;
-  }
-
-  if (version === 12) {
+  },
+  // v12 -> v13
+  async (db) => {
     // Reps in reserve, per session, describing the last set -- which is the one "how many
     // did you have left" naturally refers to.
     //
@@ -317,10 +304,9 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     // zero would retroactively assert that every set ever logged was maximal, which would
     // rewrite five months of estimated maxes into numbers you never earned.
     await db.execAsync(`ALTER TABLE lift_entries ADD COLUMN rir INTEGER;`);
-    version = 13;
-  }
-
-  if (version === 13) {
+  },
+  // v13 -> v14
+  async (db) => {
     // An implementation intention: which days was already stored, when and where never
     // were. Nullable free text, because "after work" is a real answer and a clock time
     // would turn a plan into an appointment.
@@ -328,8 +314,33 @@ export async function migrateDbIfNeeded(db: SQLiteDatabase) {
     ALTER TABLE settings ADD COLUMN training_time TEXT;
     ALTER TABLE settings ADD COLUMN training_place TEXT;
     `);
-    version = 14;
-  }
+  },
+];
 
-  await db.execAsync(`PRAGMA user_version = ${version};`);
+export async function migrateDbIfNeeded(db: SQLiteDatabase) {
+  // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
+  // the database file, but re-asserting it is cheap and idempotent, and keeps the mode
+  // from depending on which migration path a given install happened to take.
+  await db.execAsync(`PRAGMA journal_mode = 'wal';`);
+
+  const result = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  const version = result?.user_version ?? 0;
+  if (version >= DATABASE_VERSION) return;
+
+  for (let from = version; from < DATABASE_VERSION; from++) {
+    const migrate = MIGRATIONS[from];
+    if (!migrate) throw new Error(`No migration from database version ${from}`);
+    // The step and the version it ends on go in together, or not at all. The version used to be
+    // written once, after every step, so a launch killed part way through left columns added and
+    // the version unmoved; the next launch added them again, was refused ("duplicate column
+    // name"), and so was every launch after it -- the database could never open again, and the
+    // only way out was a reinstall, which takes the local data with it. SQLite rolls DDL and the
+    // user_version header back together, so a failed step leaves the database exactly as it was
+    // and the next launch simply runs it again. Nothing else touches the database while this
+    // runs: it is the first thing the app does with it.
+    await db.withTransactionAsync(async () => {
+      await migrate(db);
+      await db.execAsync(`PRAGMA user_version = ${from + 1};`);
+    });
+  }
 }
