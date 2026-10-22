@@ -446,7 +446,7 @@ export default function LogScreen() {
                 }}
                 keyboardType="decimal-pad"
                 hint={fromHealth.has('runDistance') ? 'From Health' : undefined}
-                editable={!isLoading}
+                editable={!isLoading && !isSaving}
               />
             </ThemedView>
             <ThemedView style={styles.fieldCell}>
@@ -461,7 +461,7 @@ export default function LogScreen() {
                 }}
                 keyboardType="numbers-and-punctuation"
                 hint={fromHealth.has('runDuration') ? 'From Health' : undefined}
-                editable={!isLoading}
+                editable={!isLoading && !isSaving}
               />
             </ThemedView>
           </ThemedView>
@@ -529,7 +529,7 @@ export default function LogScreen() {
               }}
               keyboardType={f.keyboard}
               hint={fromHealth.has(f.key) ? 'From Health' : undefined}
-              editable={!isLoading}
+              editable={!isLoading && !isSaving}
             />
           </ThemedView>
         ))}
@@ -610,7 +610,7 @@ export default function LogScreen() {
           style={styles.notesInput}
           placeholder="Anything worth remembering about today"
           accessibilityLabel="Notes for today"
-          editable={!isLoading}
+          editable={!isLoading && !isSaving}
         />
       </Card>
 

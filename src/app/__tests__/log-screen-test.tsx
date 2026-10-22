@@ -400,6 +400,37 @@ describe('a link to another day', () => {
     expect(written().date).toBe(toDateKey(new Date()));
   });
 
+  describe('typing while a save is in flight', () => {
+    // A save writes what was on screen when it was pressed, then marks the form as saved. Anything
+    // typed in between would show on screen, be missing from the database, and be called saved.
+    let finish!: () => void;
+    beforeEach(() => {
+      mocked.upsertDailyEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    });
+
+    it('locks every text field until the write is done, then frees them', async () => {
+      mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), runDistanceMi: 3, runDurationSec: 1500 }));
+      await renderLog();
+      await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.editable).toBe(true));
+      const inputs = () => [
+        screen.getByLabelText('Weight in lb'),
+        screen.getByLabelText('Notes for today'),
+        screen.getByLabelText(/Distance/),
+        screen.getByLabelText(/Time/),
+      ];
+      expect(inputs().map((i) => i.props.editable)).toEqual([true, true, true, true]);
+
+      await fireEvent.press(screen.getByLabelText('Save'));
+      await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy());
+
+      expect(inputs().map((i) => i.props.editable)).toEqual([false, false, false, false]);
+
+      await act(async () => finish());
+      await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+      expect(inputs().map((i) => i.props.editable)).toEqual([true, true, true, true]);
+    });
+  });
+
   it('waits for a save to finish before following a link, then follows it', async () => {
     // The fields are locked and the stepper disabled while a write is in flight, so a link that
     // landed on the new day in the middle of one would set "Saved" on the wrong day.

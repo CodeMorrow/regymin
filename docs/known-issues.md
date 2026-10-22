@@ -23,6 +23,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 7 | A cloud restore did not set the phone's reminders | #22 |
 | 8 | Step totals dropped a whole sample for overlapping a preferred one at all | #23 |
 | 9 | A failed Health read looked like an empty day; it now says what it could not read, and blanks a run total that would be short | #25 |
+| — | Text typed on the Log screen while a *Save* was in flight showed on screen, was missing from the database and was called saved; the text fields now lock during the write like the other controls | #33 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -55,7 +56,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **Smaller defects**
 - `listLiftDays` takes the `day_type` of the highest-`id` row, so a day with a program *and* a Mobility session can read as "Mobility" in History if that row was written last (predates #19). *read.*
 - On the Settings screen: the cloud *Restore* button is not disabled while a *Save* runs; `applyReminder` sets its state before its database write; *Save* never re-syncs the reminder schedule. *review.*
-- On the Log screen, text typed while a *Save* is in flight is lost silently. *review.*
 - Following a link while the "Discard what you typed?" prompt is already up would stack a second alert; no code path in the app produces that link. `0000-01-01` is accepted as a date. `lifting.tsx` still re-syncs its date link without clearing it (it validates it since #30). *review.*
 - When the database cannot be opened the error boundary offers only *Try Again*: no detail and no export, and each retry opens another connection that is never closed. *review.*
 
