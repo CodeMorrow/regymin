@@ -24,7 +24,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 8 | Step totals dropped a whole sample for overlapping a preferred one at all | #23 |
 | 9 | A failed Health read looked like an empty day; it now says what it could not read, and blanks a run total that would be short | #25 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
-| 19 | CSV export ran a note or exercise name starting with `=`, `+`, `-` or `@` as a spreadsheet formula | #28 |
+| 19 | CSV export ran free text (notes, exercise names, reps and the like) starting with `=`, `+`, `-`, `@`, a tab or a return as a spreadsheet formula | #28 |
 | 24 | A run total could be short with no failure (a GPS run plus a treadmill run with no distance); a total is now given only when every run has that measurement | #26 |
 
 ## Open: defects and risks

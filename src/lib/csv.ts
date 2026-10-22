@@ -6,8 +6,8 @@ import type { DailyEntry, LiftEntry } from '@/db/schema';
  *
  * Follows RFC 4180: CRLF line endings, and a field is quoted only when it contains a
  * comma, a quote or a line break, with embedded quotes doubled. Values are written
- * verbatim otherwise -- this is a backup, so fidelity beats tidiness. The one exception is
- * free text that a spreadsheet would run as a formula; see `csvText`.
+ * verbatim otherwise: these files are for reading, and the whole-database export is the faithful
+ * copy. The one exception is free text that a spreadsheet would run as a formula; see `csvText`.
  */
 
 /**
@@ -35,8 +35,9 @@ const FORMULA_START = /^[=+\-@\t\r]/;
 
 /**
  * Free text for the file. A cell starting with = + - @ (or a tab or return) is run as a formula
- * when the file is opened in a spreadsheet, so it gets a leading apostrophe, which the
- * spreadsheet shows as nothing and treats as text. Only for text: a negative number is a number.
+ * when the file is opened in a spreadsheet, so it gets a leading apostrophe. Excel and Google
+ * Sheets hide it and treat the cell as text; some other apps show it. The set is OWASP's; a leading
+ * space or newline is not run as a formula by Excel. Only for text: a negative number is a number.
  */
 export function csvText(value: string | null): string | null {
   return value != null && FORMULA_START.test(value) ? `'${value}` : value;
@@ -131,7 +132,7 @@ export function buildLiftEntriesCsv(entries: readonly LiftEntry[]): string {
       csvText(e.exerciseName),
       csvNumber(e.weight),
       csvText(e.loadLabel),
-      e.reps,
+      csvText(e.reps),
       // yes/no rather than 1/0, and never blank: an unflagged set is a real "no".
       e.assisted ? 'yes' : 'no',
       // Blank for a session that was never rated, which is not the same as 0 -- zero is the

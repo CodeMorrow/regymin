@@ -183,6 +183,11 @@ describe('buildDailyEntriesCsv', () => {
       expect(csvText(null)).toBeNull();
     });
 
+    it('marks the reps, which are typed as free text, and still quotes them for their commas', () => {
+      const lifts = lines(buildLiftEntriesCsv([makeLift({ reps: '=1+1,2' })]));
+      expect(lifts[1]).toContain(`,"'=1+1,2",`);
+    });
+
     it('marks a note, workout, finisher, exercise, day type and load label in the files', () => {
       const daily = lines(
         buildDailyEntriesCsv([makeEntry('2026-08-10', { notes: '=HYPERLINK("x")', workoutType: '+Run', finisher: '-Core' })])
