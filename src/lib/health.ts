@@ -9,6 +9,15 @@ import { roundMeasurement } from '@/lib/calculations';
  * samples, exactly like a day you genuinely did not record -- so null is also what a
  * denied permission looks like, and nothing downstream may treat it as a real zero.
  */
+/** What `readHealthDay` can fail to read, by the name the person knows it by. */
+export type HealthPart = 'weight' | 'steps' | 'calories' | 'protein' | 'water' | 'sleep' | 'runs' | 'run distance';
+
+/** "steps", "steps and sleep", "weight, steps and sleep" -- for saying what could not be read. */
+export function describeUnreadable(parts: readonly HealthPart[]): string {
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
 export interface HealthDay {
   weightLb: number | null;
   steps: number | null;
@@ -19,6 +28,12 @@ export interface HealthDay {
   /** The day's running, from workouts. See `runFromWorkouts`. */
   runDistanceMi: number | null;
   runDurationSec: number | null;
+  /**
+   * What could not be read, because the read failed -- not because there was nothing there.
+   * A failed read used to come back as no samples, which is what an empty day looks like, so a
+   * blank field could mean either. Absent when everything that was asked for was read.
+   */
+  unreadable?: HealthPart[];
 }
 
 /** The types read. Read-only by design: MyFitnessPal, your scale and the Watch own this

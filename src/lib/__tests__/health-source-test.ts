@@ -467,7 +467,81 @@ describe('readHealthDay', () => {
 
     const day = await load({ healthKit }).source.readHealthDay('2026-03-10');
 
-    expect(day).toEqual({ ...NOTHING, steps: 4000 });
+    expect(day).toEqual({ ...NOTHING, steps: 4000, unreadable: ['weight', 'water', 'sleep'] });
+  });
+});
+
+describe('readHealthDay: telling a failed read from an empty day', () => {
+  // Unreadable is not empty. A read that failed used to come back as no samples, which is exactly
+  // what a day with nothing recorded looks like, so the screen showed blank fields and said nothing
+  // about which of the two it was. A refused permission is still silent -- iOS never says -- and is
+  // not a failure here; this is only for reads that threw.
+  const read = (healthKit: FakeHealthKit) => load({ healthKit }).source.readHealthDay('2026-03-10');
+
+  it.each([
+    ['weight', BODY_MASS],
+    ['steps', STEPS],
+    ['calories', ENERGY],
+    ['protein', PROTEIN],
+    ['water', WATER],
+  ])('says %s could not be read, by the name the person knows it by', async (label, identifier) => {
+    const healthKit = fakeHealthKit({ queryQuantitySamples: quantitiesBy({ [identifier]: new Error('locked') }) });
+
+    expect((await read(healthKit)).unreadable).toEqual([label]);
+  });
+
+  it('says sleep could not be read', async () => {
+    const healthKit = fakeHealthKit({ queryCategorySamples: jest.fn().mockRejectedValue(new Error('locked')) });
+
+    expect((await read(healthKit)).unreadable).toEqual(['sleep']);
+  });
+
+  it('lists everything that failed, in the order it was read, once each', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({ [WATER]: new Error('x'), [STEPS]: new Error('x'), [BODY_MASS]: new Error('x') }),
+      queryCategorySamples: jest.fn().mockRejectedValue(new Error('x')),
+      queryWorkoutSamples: jest.fn().mockRejectedValue(new Error('x')),
+    });
+
+    expect((await read(healthKit)).unreadable).toEqual(['weight', 'steps', 'water', 'sleep', 'runs']);
+  });
+
+  it('lists them in read order even when they fail out of order', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: jest.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        throw new Error('slow');
+      }),
+      queryCategorySamples: jest.fn().mockRejectedValue(new Error('fast')),
+    });
+
+    expect((await read(healthKit)).unreadable).toEqual(['weight', 'steps', 'calories', 'protein', 'water', 'sleep']);
+  });
+
+  it('still hands back everything it could read alongside what it could not', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [STEPS]: [quantity({ quantity: 4000 })],
+        [WATER]: new Error('locked'),
+      }),
+    });
+
+    expect(await read(healthKit)).toEqual({ ...NOTHING, steps: 4000, unreadable: ['water'] });
+  });
+
+  it('says nothing failed when a day simply has no samples', async () => {
+    const day = await read(fakeHealthKit());
+
+    expect(day).toEqual(NOTHING);
+    expect(day).not.toHaveProperty('unreadable');
+  });
+
+  it('says nothing failed when every read worked', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({ [STEPS]: [quantity({ quantity: 4000 })], [WATER]: [quantity({ quantity: 64 })] }),
+    });
+
+    expect(await read(healthKit)).not.toHaveProperty('unreadable');
   });
 });
 
@@ -671,7 +745,8 @@ describe('readHealthDay: runs', () => {
       queryWorkoutSamples: jest.fn(async () => [workout({ startDate: new Date('not a date') }), workout()]),
     });
 
-    expect(await read(healthKit)).toEqual({ ...NOTHING, runDistanceMi: 3.1, runDurationSec: 1620 });
+    // One run was left out, and the day says so: it is not that there was no other run.
+    expect(await read(healthKit)).toEqual({ ...NOTHING, runDistanceMi: 3.1, runDurationSec: 1620, unreadable: ['runs'] });
   });
 
   it('survives a distance lookup that throws, keeping the run', async () => {
@@ -680,7 +755,25 @@ describe('readHealthDay: runs', () => {
       queryWorkoutSamples: jest.fn(async () => [workout({ totalDistance: undefined, getStatistic })]),
     });
 
-    expect(await read(healthKit)).toEqual({ ...NOTHING, runDurationSec: 1620 });
+    // The run still happened and keeps its time; it is the distance that could not be read.
+    expect(await read(healthKit)).toEqual({ ...NOTHING, runDurationSec: 1620, unreadable: ['run distance'] });
+  });
+
+  it('says the distance could not be read once, however many runs it failed for', async () => {
+    const getStatistic = jest.fn().mockRejectedValue(new Error('not authorized'));
+    const healthKit = fakeHealthKit({
+      queryWorkoutSamples: jest.fn(async () => [
+        workout({ totalDistance: undefined, getStatistic }),
+        workout({
+          totalDistance: undefined,
+          getStatistic,
+          startDate: new Date('2026-03-10T18:00:00'),
+          endDate: new Date('2026-03-10T18:20:00'),
+        }),
+      ]),
+    });
+
+    expect((await read(healthKit)).unreadable).toEqual(['run distance']);
   });
 
   it('loses only the runs when the workout query fails, never the rest of the day', async () => {
@@ -689,7 +782,7 @@ describe('readHealthDay: runs', () => {
       queryWorkoutSamples: jest.fn().mockRejectedValue(new Error('not authorized')),
     });
 
-    expect(await read(healthKit)).toEqual({ ...NOTHING, steps: 4000 });
+    expect(await read(healthKit)).toEqual({ ...NOTHING, steps: 4000, unreadable: ['runs'] });
   });
 });
 

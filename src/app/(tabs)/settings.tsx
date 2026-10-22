@@ -48,6 +48,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { buildDailyEntriesCsv, buildLiftEntriesCsv, exportFileName } from '@/lib/csv';
 import { exportCsv, exportDatabaseFile } from '@/lib/export-file';
 import { backupFileName, serializeDatabase } from '@/lib/db-backup';
+import { describeUnreadable } from '@/lib/health';
 import { isHealthAvailable, readHealthDay, requestHealthAccess } from '@/lib/health-source';
 import {
   calculateTargets,
@@ -482,7 +483,14 @@ export default function SettingsScreen() {
               })
                 .filter(([, v]) => v != null)
                 .map(([k, v]) => `${k} ${v}`);
-              setHealthCheck(found.length ? `Today: ${found.join(', ')}` : 'Today: Health returned nothing');
+              const missed = day.unreadable?.length ? `Could not read ${describeUnreadable(day.unreadable)}.` : '';
+              setHealthCheck(
+                found.length
+                  ? `Today: ${found.join(', ')}${missed && `. ${missed}`}`
+                  : missed
+                    ? `Today: ${missed.charAt(0).toLowerCase()}${missed.slice(1, -1)}`
+                    : 'Today: Health returned nothing'
+              );
             }}
           />
           {healthCheck ? (

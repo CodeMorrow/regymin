@@ -14,6 +14,7 @@ import {
   sumQuantity,
   totalSleepHours,
   type HealthDay,
+  type HealthPart,
   type RunWorkout,
   type SleepSample,
 } from '@/lib/health';
@@ -167,12 +168,17 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
 
   await ensureAccess(hk);
 
+  // What failed, as opposed to what came back empty. Kept as a set and reported in the order
+  // below, since the reads finish in any order.
+  const failed = new Set<HealthPart>();
+  const READ_ORDER: HealthPart[] = ['weight', 'steps', 'calories', 'protein', 'water', 'sleep', 'runs', 'run distance'];
+
   const { from, to } = dayBounds(date);
   // The date range nests under `filter.date`, and `limit` is required -- a non-positive
   // value means "all samples". Both were wrong before and hidden by a cast.
   const options = { filter: { date: { startDate: from, endDate: to } }, limit: -1 } as const;
 
-  const quantity = async (identifier: QuantityTypeIdentifier, unit: string) => {
+  const quantity = async (part: HealthPart, identifier: QuantityTypeIdentifier, unit: string) => {
     try {
       const samples = await hk.queryQuantitySamples(identifier, { ...options, unit });
       return samples.map((s) => ({
@@ -188,6 +194,7 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
         fromWatch: (s.sourceRevision?.productType ?? '').startsWith('Watch'),
       }));
     } catch {
+      failed.add(part);
       return [];
     }
   };
@@ -217,6 +224,7 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
               } catch {
                 // A run whose distance cannot be read still happened, and still has a time.
                 distanceMi = null;
+                failed.add('run distance');
               }
             }
             return {
@@ -230,22 +238,24 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
           } catch {
             // One workout that cannot be read or dated is left out; it does not take the rest of
             // the day's runs with it.
+            failed.add('runs');
             return null;
           }
         })
       );
       return found.filter((r): r is RunWorkout => r !== null);
     } catch {
+      failed.add('runs');
       return [];
     }
   };
 
   const [weight, steps, energy, protein, water, sleep, running] = await Promise.all([
-    quantity('HKQuantityTypeIdentifierBodyMass', 'lb'),
-    quantity('HKQuantityTypeIdentifierStepCount', 'count'),
-    quantity('HKQuantityTypeIdentifierDietaryEnergyConsumed', 'kcal'),
-    quantity('HKQuantityTypeIdentifierDietaryProtein', 'g'),
-    quantity('HKQuantityTypeIdentifierDietaryWater', 'fl_oz_us'),
+    quantity('weight', 'HKQuantityTypeIdentifierBodyMass', 'lb'),
+    quantity('steps', 'HKQuantityTypeIdentifierStepCount', 'count'),
+    quantity('calories', 'HKQuantityTypeIdentifierDietaryEnergyConsumed', 'kcal'),
+    quantity('protein', 'HKQuantityTypeIdentifierDietaryProtein', 'g'),
+    quantity('water', 'HKQuantityTypeIdentifierDietaryWater', 'fl_oz_us'),
     (async (): Promise<SleepSample[]> => {
       try {
         const night = sleepWindowFor(date);
@@ -259,6 +269,7 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
           asleep: ASLEEP_VALUES.has(Number(s.value)),
         }));
       } catch {
+        failed.add('sleep');
         return [];
       }
     })(),
@@ -266,6 +277,7 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
   ]);
 
   const run = runFromWorkouts(running);
+  const unreadable = READ_ORDER.filter((p) => failed.has(p));
 
   return {
     weightLb: latestQuantity(weight),
@@ -278,5 +290,6 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     sleepHours: totalSleepHours(sleep),
     runDistanceMi: run.distanceMi,
     runDurationSec: run.durationSec,
+    ...(unreadable.length > 0 && { unreadable }),
   };
 }

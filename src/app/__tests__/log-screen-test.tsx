@@ -1028,6 +1028,83 @@ describe('when the day cannot be loaded', () => {
     await waitFor(() => expect(screen.queryByText(/Couldn.t load this day/)).toBeNull());
   });
 
+  describe('when Health could not be read', () => {
+    // Blank is not the same as empty. A read that failed used to leave fields blank with nothing said,
+    // exactly as a day with nothing recorded would, so there was no telling "Health has nothing" from
+    // "Health could not be reached". It is still not a failure of the day, which loaded from the
+    // database; it is a note.
+    const note = (what: string) => new RegExp(`Couldn.t read ${what} from Health`);
+
+    it('says which parts it could not read, and that blank here is not the same as nothing recorded', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+      mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, unreadable: ['steps', 'sleep'] });
+      await renderLog();
+
+      expect(await screen.findByText(note('steps and sleep'))).toBeTruthy();
+      expect(screen.getByText(/not because nothing was recorded/)).toBeTruthy();
+      expect(screen.queryByText(/Couldn.t load this day/)).toBeNull();
+    });
+
+    it('still fills what it could read, and labels it', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+      mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, weightLb: 227.6, unreadable: ['steps'] });
+      await renderLog();
+
+      expect(await screen.findByText(note('steps'))).toBeTruthy();
+      expect(screen.getByLabelText('Weight in lb').props.value).toBe('227.6');
+      expect(screen.getAllByText('From Health')).toHaveLength(1);
+    });
+
+    it('lists three or more the way a sentence does', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+      mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, unreadable: ['weight', 'steps', 'sleep'] });
+      await renderLog();
+
+      expect(await screen.findByText(note('weight, steps and sleep'))).toBeTruthy();
+    });
+
+    it('says nothing when every read worked, or when there was simply nothing', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+      mockedHealth.readHealthDay.mockResolvedValue(NO_HEALTH);
+      await renderLog();
+
+      await waitFor(() => expect(mockedHealth.readHealthDay).toHaveBeenCalled());
+      expect(screen.queryByText(/from Health/)).toBeNull();
+    });
+
+    it('says nothing when Health sync is off, since it is not asked', async () => {
+      mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, unreadable: ['steps'] });
+      await renderLog();
+
+      expect(mockedHealth.readHealthDay).not.toHaveBeenCalled();
+      expect(screen.queryByText(note('steps'))).toBeNull();
+    });
+
+    it('goes away on a day it could read, rather than staying over the wrong day', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+      mockedHealth.readHealthDay
+        .mockResolvedValueOnce({ ...NO_HEALTH, unreadable: ['steps'] })
+        .mockResolvedValue(NO_HEALTH);
+      await renderLog();
+      expect(await screen.findByText(note('steps'))).toBeTruthy();
+
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+
+      await waitFor(() => expect(screen.queryByText(note('steps'))).toBeNull());
+    });
+
+    it('does not count as something you typed, so stepping away does not ask', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+      mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, unreadable: ['steps'] });
+      await renderLog();
+      await screen.findByText(note('steps'));
+
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+
+      expect(Alert.alert).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not report a failure when Health is the only thing that failed', async () => {
     // Health is an optional extra; a day that loaded from the database is a real day.
     mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });

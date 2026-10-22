@@ -31,6 +31,7 @@ import { hasLoggedRun } from '@/lib/session';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import type { DailyEntryPatch } from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
+import { describeUnreadable, type HealthPart } from '@/lib/health';
 import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
 import {
   ENERGY_RATING_OPTIONS,
@@ -130,6 +131,7 @@ export default function LogScreen() {
   const [notes, setNotes] = useState('');
   /** Fields filled from Health rather than typed, so the screen can say where they came from. */
   const [fromHealth, setFromHealth] = useState<Set<HealthKey>>(new Set());
+  const [unreadable, setUnreadable] = useState<HealthPart[]>([]);
   const [saved, setSaved] = useState(false);
   const { isBusy: isSaving, run } = useAsyncAction();
   // Tracks whether values/workoutType/notes have caught up to the current `date`.
@@ -212,10 +214,12 @@ export default function LogScreen() {
         // Health only ever fills blanks, so a value you typed is never replaced.
         let entry = stored;
         const filled = new Set<HealthKey>();
+        let notRead: HealthPart[] = [];
         if (settings.healthSyncEnabled) {
           const health = await readHealthDay(date);
           if (signal.cancelled) return;
           entry = mergeHealthIntoEntry(stored, health);
+          notRead = health.unreadable ?? [];
           for (const key of FIELD_KEYS) {
             if (stored[STORED_KEY[key]] == null && entry[STORED_KEY[key]] != null) filled.add(key);
           }
@@ -233,6 +237,7 @@ export default function LogScreen() {
           steps: entry.steps?.toString() ?? '',
         });
         setFromHealth(filled);
+        setUnreadable(notRead);
         setWorkoutType(entry.workoutType ?? workoutTypeForDate(date, settings.trainingDays, settings.runDays));
         setEnergy(entry.energyRating?.toString() ?? '');
         setSleepQuality(entry.sleepQuality?.toString() ?? '');
@@ -419,6 +424,12 @@ export default function LogScreen() {
         />
       }>
       {loadFailed ? <LoadFailure what="this day" onRetry={() => load({ cancelled: false })} /> : null}
+      {unreadable.length > 0 ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Couldn&apos;t read {describeUnreadable(unreadable)} from Health just now. Blank fields below are blank
+          because of that, not because nothing was recorded. It tries again next time you open this screen.
+        </ThemedText>
+      ) : null}
 
       <Card style={styles.groupCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">

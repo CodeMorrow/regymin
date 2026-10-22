@@ -1,5 +1,6 @@
 import {
   buildAuthRequest,
+  describeUnreadable,
   distanceInMiles,
   durationInSeconds,
   HEALTH_READ_TYPES,
@@ -610,5 +611,24 @@ describe('durationInSeconds', () => {
     expect(durationInSeconds({ unit: 'fortnights', quantity: 1 })).toBeNull();
     expect(durationInSeconds(undefined)).toBeNull();
     expect(durationInSeconds({ unit: 's', quantity: NaN })).toBeNull();
+  });
+});
+
+describe('describeUnreadable', () => {
+  it('names one part', () => {
+    expect(describeUnreadable(['steps'])).toBe('steps');
+  });
+
+  it('joins two with "and"', () => {
+    expect(describeUnreadable(['steps', 'sleep'])).toBe('steps and sleep');
+  });
+
+  it('lists three or more with commas and a last "and"', () => {
+    expect(describeUnreadable(['weight', 'steps', 'sleep'])).toBe('weight, steps and sleep');
+    expect(describeUnreadable(['weight', 'steps', 'calories', 'sleep'])).toBe('weight, steps, calories and sleep');
+  });
+
+  it('is empty for nothing, so there is nothing to say', () => {
+    expect(describeUnreadable([])).toBe('');
   });
 });

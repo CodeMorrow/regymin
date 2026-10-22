@@ -560,6 +560,47 @@ describe('Apple Health', () => {
     expect(await screen.findByText('Today: run mi 3.1, run sec 1620')).toBeTruthy();
   });
 
+  it('says what it could not read, alongside what it found', async () => {
+    health.readHealthDay.mockResolvedValue({
+      weightLb: null,
+      steps: 8410,
+      sleepHours: null,
+      calories: null,
+      proteinG: null,
+      waterOz: null,
+      runDistanceMi: null,
+      runDurationSec: null,
+      unreadable: ['sleep'],
+    });
+    await availableAndLoaded();
+
+    await fireEvent.press(screen.getByLabelText('Check Health now'));
+
+    expect(await screen.findByText('Today: steps 8410. Could not read sleep.')).toBeTruthy();
+  });
+
+  it('says it could not read, rather than that Health returned nothing, when that is what happened', async () => {
+    // Nothing came back because something failed, which is not the same as nothing being there, and
+    // not the same as a refused permission either.
+    health.readHealthDay.mockResolvedValue({
+      weightLb: null,
+      steps: null,
+      sleepHours: null,
+      calories: null,
+      proteinG: null,
+      waterOz: null,
+      runDistanceMi: null,
+      runDurationSec: null,
+      unreadable: ['steps', 'sleep'],
+    });
+    await availableAndLoaded();
+
+    await fireEvent.press(screen.getByLabelText('Check Health now'));
+
+    expect(await screen.findByText('Today: could not read steps and sleep')).toBeTruthy();
+    expect(screen.queryByText(/returned nothing/)).toBeNull();
+  });
+
   it('says Health returned nothing, which is how a refused permission looks', async () => {
     // iOS never reveals a denied read, so empty is the only signal there is.
     health.readHealthDay.mockResolvedValue({
