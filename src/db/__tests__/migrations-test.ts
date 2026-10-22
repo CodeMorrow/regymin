@@ -18,7 +18,7 @@ import {
   upsertDailyEntry,
   upsertLiftEntry,
 } from '@/db/queries';
-import { DATABASE_VERSION, migrateDbIfNeeded } from '@/db/schema';
+import { DATABASE_VERSION, MIGRATIONS, migrateDbIfNeeded } from '@/db/schema';
 import { variationFor } from '@/constants/exercises';
 import { DELOAD_EVERY_WEEKS, HARD_WEEK_MIN_LIFT_DAYS, deloadStatus } from '@/lib/deload';
 import { workoutCompletion } from '@/lib/calculations';
@@ -31,6 +31,81 @@ import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seed
 
 const CURRENT_VERSION = 14;
 
+/**
+ * The head schema as a database must have it: every column's type, whether it may be null, its
+ * default, and whether it is the key. Names alone are not enough -- a changed default or a lost
+ * NOT NULL in a step is invisible to a check of names, and in a migration it is silent damage to
+ * every install that runs it. Sorted by name, because an upgraded database adds columns in the
+ * order the steps ran and a fresh one in the order they were written, and neither matters.
+ */
+const HEAD_SCHEMA: Record<string, [name: string, type: string, notNull: number, defaultValue: string | null, primaryKey: number][]> = {
+  daily_entries: [
+    ['calories', 'INTEGER', 0, null, 0],
+    ['date', 'TEXT', 0, null, 1],
+    ['energy_rating', 'INTEGER', 0, null, 0],
+    ['finisher', 'TEXT', 0, null, 0],
+    ['life_happened', 'INTEGER', 1, '0', 0],
+    ['notes', 'TEXT', 0, null, 0],
+    ['protein', 'INTEGER', 0, null, 0],
+    ['run_distance_mi', 'REAL', 0, null, 0],
+    ['run_duration_sec', 'INTEGER', 0, null, 0],
+    ['sleep_hours', 'REAL', 0, null, 0],
+    ['sleep_quality', 'INTEGER', 0, null, 0],
+    ['steps', 'INTEGER', 0, null, 0],
+    ['waist_inches', 'REAL', 0, null, 0],
+    ['water', 'REAL', 0, null, 0],
+    ['weight', 'REAL', 0, null, 0],
+    ['workout_type', 'TEXT', 0, null, 0],
+  ],
+  lift_entries: [
+    ['assisted', 'INTEGER', 1, '0', 0],
+    ['date', 'TEXT', 1, null, 0],
+    ['day_type', 'TEXT', 1, null, 0],
+    ['exercise_name', 'TEXT', 1, null, 0],
+    ['id', 'INTEGER', 0, null, 1],
+    ['load_label', 'TEXT', 0, null, 0],
+    ['reps', 'TEXT', 0, null, 0],
+    ['rir', 'INTEGER', 0, null, 0],
+    ['variation', 'TEXT', 0, null, 0],
+    ['weight', 'REAL', 0, null, 0],
+  ],
+  settings: [
+    ['age', 'INTEGER', 0, null, 0],
+    ['daily_reminder_min', 'INTEGER', 0, null, 0],
+    ['deficit_target', 'INTEGER', 0, null, 0],
+    ['equipment', 'TEXT', 1, "'barbell,dumbbells,bench,bands,med ball,pull-up bar'", 0],
+    ['goal_weight', 'REAL', 0, null, 0],
+    ['health_sync_enabled', 'INTEGER', 1, '0', 0],
+    ['height_inches', 'REAL', 0, null, 0],
+    ['id', 'INTEGER', 0, null, 1],
+    ['run_days', 'TEXT', 1, "''", 0],
+    ['start_weight', 'REAL', 0, null, 0],
+    ['training_days', 'TEXT', 1, "'1,3,5'", 0],
+    ['training_place', 'TEXT', 0, null, 0],
+    ['training_time', 'TEXT', 0, null, 0],
+    ['variations', 'TEXT', 1, "''", 0],
+    ['weekly_reminder_min', 'INTEGER', 0, null, 0],
+  ],
+};
+
+/** What `HEAD_SCHEMA` describes, read back from a database. */
+function definitionsOf(db: ReturnType<typeof createTestDb>) {
+  return Object.fromEntries(
+    Object.keys(HEAD_SCHEMA).map((table) => [
+      table,
+      (db.__raw.prepare(`PRAGMA table_info(${table})`).all() as {
+        name: string;
+        type: string;
+        notnull: number;
+        dflt_value: string | null;
+        pk: number;
+      }[])
+        .map((c) => [c.name, c.type, c.notnull, c.dflt_value, c.pk])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    ])
+  );
+}
+
 describe('migrateDbIfNeeded — a crash part way through', () => {
   // The app opens its database before anything else, and a migration that fails on launch fails on
   // every launch after it. The failure to rule out is a step that is part applied: a column added,
@@ -39,7 +114,6 @@ describe('migrateDbIfNeeded — a crash part way through', () => {
   // statement the upgrade runs, in turn, and require that the next launch comes up cleanly on the
   // same schema a fresh install has.
   type TestDb = ReturnType<typeof createTestDb>;
-  const TABLES = ['daily_entries', 'lift_entries', 'settings'];
 
   /** A view of `db` that dies, as a killed process would, just before its Nth statement runs.
    *  Multi-statement strings are run one statement at a time, so the death can land between the
@@ -68,14 +142,6 @@ describe('migrateDbIfNeeded — a crash part way through', () => {
     return { db: view as unknown as SQLiteDatabase, state };
   }
 
-  const shapeOf = (db: TestDb) => Object.fromEntries(TABLES.map((table) => [table, columnsOf(db, table).slice().sort()]));
-
-  async function fresh() {
-    const db = createTestDb();
-    await migrateDbIfNeeded(db);
-    return db;
-  }
-
   async function statementsRun(seed: (db: TestDb) => void) {
     const db = createTestDb();
     seed(db);
@@ -87,7 +153,7 @@ describe('migrateDbIfNeeded — a crash part way through', () => {
   async function crashAtEveryStatement(seed: (db: TestDb) => void, check: (db: TestDb) => Promise<void> | void) {
     const total = await statementsRun(seed);
     expect(total).toBeGreaterThan(1);
-    const expected = shapeOf(await fresh());
+    const expected = HEAD_SCHEMA;
 
     for (let n = 1; n <= total; n++) {
       const db = createTestDb();
@@ -99,7 +165,7 @@ describe('migrateDbIfNeeded — a crash part way through', () => {
       await expect(migrateDbIfNeeded(db)).resolves.toBeUndefined();
 
       expect({ crashedAt: n, version: userVersion(db) }).toEqual({ crashedAt: n, version: DATABASE_VERSION });
-      expect({ crashedAt: n, ...shapeOf(db) }).toEqual({ crashedAt: n, ...expected });
+      expect({ crashedAt: n, ...definitionsOf(db) }).toEqual({ crashedAt: n, ...expected });
       await check(db);
     }
   }
@@ -172,6 +238,18 @@ describe('migrateDbIfNeeded — fresh install', () => {
     await migrateDbIfNeeded(db);
     expect(columnsOf(db, 'settings')).not.toContain('calorie_target');
     expect(columnsOf(db, 'settings')).not.toContain('protein_target');
+  });
+
+  it('has exactly the schema the app is written against, column by column', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+
+    expect(definitionsOf(db)).toEqual(HEAD_SCHEMA);
+  });
+
+  it('has a step for every version it moves through', () => {
+    // A step added without moving DATABASE_VERSION would never run, and nothing else would say.
+    expect(MIGRATIONS).toHaveLength(DATABASE_VERSION);
   });
 
   it('seeds exactly one settings row', async () => {

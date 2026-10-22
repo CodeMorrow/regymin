@@ -137,7 +137,7 @@ export const DATABASE_VERSION = 14;
  * `migrateDbIfNeeded`). So a step either happened or it did not: nothing here may be written to
  * assume a half-applied state, and nothing here needs to be re-runnable.
  */
-const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
+export const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
   // v0 -> v1
   async (db) => {
     await db.execAsync(`
