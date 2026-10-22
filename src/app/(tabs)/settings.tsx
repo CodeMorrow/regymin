@@ -301,7 +301,7 @@ export default function SettingsScreen() {
         const result = await exportDatabaseFile(backupFileName(today), await serializeDatabase(db));
         setExportNote(
           result.status === 'shared'
-            ? 'Backup exported. Keep it somewhere that is not this phone.'
+            ? 'Backup handed to the share sheet. Check that it saved somewhere that is not this phone.'
             : `Sharing is unavailable here. File written to ${result.uri}`
         );
       },
@@ -337,7 +337,7 @@ export default function SettingsScreen() {
   const handleReset = () => {
     Alert.alert(
       'Reset all data?',
-      'This permanently deletes every logged entry, lift, and setting. This cannot be undone. Choose Back up first to save a copy you can restore from.',
+      'This permanently deletes every logged entry, lift, and setting. This cannot be undone. Choose Back up first to export a copy of the database. Only the cloud backup can be restored from inside the app.',
       [
         { text: 'Cancel', style: 'cancel' },
         // Not a step towards the wipe: it exports and stops, and Reset is pressed again after.
@@ -702,12 +702,12 @@ export default function SettingsScreen() {
 
       <Pressable
         onPress={handleReset}
-        disabled={isBusy || isLoading}
+        disabled={isBusy || isLoading || isExporting}
         style={({ pressed }) => [styles.resetPressable, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel="Reset all data"
         accessibilityHint="Permanently deletes every logged entry, lift and setting"
-        accessibilityState={{ disabled: isBusy || isLoading }}>
+        accessibilityState={{ disabled: isBusy || isLoading || isExporting }}>
         <ThemedText themeColor="danger" type="defaultBold">
           Reset all data
         </ThemedText>

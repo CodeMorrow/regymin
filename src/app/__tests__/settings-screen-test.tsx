@@ -386,6 +386,27 @@ describe('the Settings screen', () => {
       expect((Alert.alert as jest.Mock).mock.calls[0][1]).toMatch(/back up/i);
     });
 
+    it('does not promise a restore the app cannot do from that file', async () => {
+      // The file backup cannot be restored inside the app; only the cloud backup can.
+      await pressReset();
+
+      const message = (Alert.alert as jest.Mock).mock.calls[0][1] as string;
+      expect(message).not.toMatch(/restore from/i);
+      expect(message).toMatch(/cloud backup/i);
+    });
+
+    it('cannot be started while a backup is still being written', async () => {
+      let finish!: () => void;
+      exporting.exportDatabaseFile.mockReturnValue(new Promise((resolve) => (finish = () => resolve({ status: 'shared' }))));
+      await renderSettings();
+
+      await fireEvent.press(screen.getByLabelText('Back up database'));
+      await waitFor(() => expect(screen.getByLabelText('Reset all data').props.accessibilityState.disabled).toBe(true));
+
+      await act(async () => finish());
+      await waitFor(() => expect(screen.getByLabelText('Reset all data').props.accessibilityState.disabled).toBe(false));
+    });
+
     it('exports the database and wipes nothing when Back up first is chosen', async () => {
       const buttons = await pressReset();
 
@@ -400,6 +421,7 @@ describe('the Settings screen', () => {
       const buttons = await pressReset();
 
       expect(buttons.find((b) => b.text === 'Reset')).toMatchObject({ style: 'destructive' });
+      expect(buttons.find((b) => b.text === 'Reset')!).not.toHaveProperty('isPreferred', true);
       expect(buttons.find((b) => b.text === 'Cancel')).toMatchObject({ style: 'cancel' });
     });
   });
@@ -428,13 +450,13 @@ describe('the Settings screen', () => {
     expect(screen.getByText(/The backup is the one that can restore/)).toBeTruthy();
   });
 
-  it('confirms a backup was written without claiming it was saved anywhere', async () => {
+  it('says the backup was handed over, without claiming it was saved anywhere', async () => {
     // The share sheet never reports which target you picked, or whether you cancelled at all.
     await renderSettings();
 
     await fireEvent.press(screen.getByLabelText('Back up database'));
 
-    expect(await screen.findByText(/Keep it somewhere that is not this phone/)).toBeTruthy();
+    expect(await screen.findByText(/Check that it saved somewhere that is not this phone/)).toBeTruthy();
   });
 });
 
@@ -729,7 +751,9 @@ describe('exporting', () => {
     await fireEvent.press(screen.getByLabelText('Back up database'));
 
     await waitFor(() => expect(exporting.exportDatabaseFile).toHaveBeenCalledWith('regymin.db', expect.any(Uint8Array)));
-    expect(await screen.findByText(/Backup exported/)).toBeTruthy();
+    // Handed over, not saved: the share sheet never says whether it was kept or cancelled.
+    expect(await screen.findByText(/Backup handed to the share sheet\. Check that it saved/)).toBeTruthy();
+    expect(screen.queryByText(/Backup exported/)).toBeNull();
   });
 
   it('says where the database backup is when there is no share sheet', async () => {
@@ -739,7 +763,7 @@ describe('exporting', () => {
     await fireEvent.press(screen.getByLabelText('Back up database'));
 
     expect(await screen.findByText('Sharing is unavailable here. File written to file:///cache/regymin.db')).toBeTruthy();
-    expect(screen.queryByText(/Backup exported/)).toBeNull();
+    expect(screen.queryByText(/Backup handed/)).toBeNull();
   });
 
   it('alerts when the database backup fails', async () => {
