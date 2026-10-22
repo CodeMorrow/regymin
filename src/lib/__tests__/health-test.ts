@@ -514,8 +514,9 @@ describe('runFromWorkouts', () => {
   });
 
   it('gives no totals when a run could not be read at all, rather than treating it as no run', () => {
-    // Neither value came through (an unrecognised duration unit, say): that is a run we cannot see,
-    // not a run that recorded nothing, and the other run's figures alone would be the day's short total.
+    // Neither value came through: a run we cannot see, not one that recorded nothing, and the other
+    // run's figures alone would be the day's short total. HealthKit always sends a duration in seconds,
+    // so no real read gets here today; this is the guard if one ever does.
     expect(runFromWorkouts([run(3, 1500, 7, 8), run(null, null, 18, 19)])).toEqual({
       distanceMi: null,
       durationSec: null,
@@ -524,6 +525,20 @@ describe('runFromWorkouts', () => {
       distanceMi: null,
       durationSec: null,
     });
+  });
+
+  it('keeps a run with a time and a distance of zero, which an indoor run can report', () => {
+    // A statistic that sums to 0 is still a run with a time. Dropping it would show the other run's
+    // figures alone as the day, short, and Save would keep them.
+    expect(runFromWorkouts([run(3, 1500, 7, 8), run(0, 1800, 18, 19)])).toEqual({
+      distanceMi: null,
+      durationSec: 3300,
+    });
+    expect(runFromWorkouts([run(0, 1800, 7, 8)])).toEqual({ distanceMi: null, durationSec: 1800 });
+  });
+
+  it('keeps a run with a distance and a time of zero', () => {
+    expect(runFromWorkouts([run(3, 1500, 7, 8), run(2, 0, 18, 19)])).toEqual({ distanceMi: 5, durationSec: null });
   });
 
   it('still drops a run that recorded a zero, with the time unmeasured', () => {
