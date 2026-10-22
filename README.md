@@ -149,6 +149,10 @@ The suite covers the domain rules in `src/lib/`, the SQLite migrations, every sc
 - The mocked `useFocusEffect` in screen tests re-runs when its callback changes, as the real one does. Run once only, it hides every reload.
 - Migration tests run the real `migrateDbIfNeeded` against an in-memory `node:sqlite` database (Node 22+), including upgrades from every prior schema version. The `seedV1Schema` / `seedV2Schema` helpers in `src/db/__tests__/test-db.ts` are historical records of shipped schemas. Do not "tidy" them toward the current one, which would leave the upgrade path untested while still passing.
 
+## Known issues
+
+Defects, risks and unverified claims that have been found and not fixed are written down in [docs/known-issues.md](docs/known-issues.md), each with how it is known and why it was left. Product gaps are in [GOALS.md](GOALS.md#known-gaps).
+
 ## Dependencies
 
 Expo SDK 57 pins `react`, `react-dom`, `react-native`, `react-native-reanimated`, `react-native-worklets` and `react-native-svg` to exact versions, so Dependabot ignores them (`.github/dependabot.yml`). Move them with `npx expo install --fix`, then confirm with `npx expo-doctor`. Majors move together at the next SDK upgrade. `npm audit` findings are build tooling (Expo CLI, Metro), not code that ships in the app, and the only fixes offered are breaking downgrades.

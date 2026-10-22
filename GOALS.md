@@ -170,6 +170,8 @@ the wheel does in either phase.
 
 ## Known gaps
 
+Defects and unverified claims in the code are in [docs/known-issues.md](docs/known-issues.md); what follows is what the app does not yet do.
+
 Written down so they are decisions rather than oversights, and kept current: the three that
 were here — no reminders, no progressive overload tracking, no deload — are all built now.
 What is left, from the same training and behavioural review:
