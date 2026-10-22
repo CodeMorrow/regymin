@@ -24,6 +24,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 8 | Step totals dropped a whole sample for overlapping a preferred one at all | #23 |
 | 9 | A failed Health read looked like an empty day; it now says what it could not read, and blanks a run total that would be short | #25 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
+| 19 | CSV export ran a note or exercise name starting with `=`, `+`, `-` or `@` as a spreadsheet formula | #28 |
 | 24 | A run total could be short with no failure (a GPS run plus a treadmill run with no distance); a total is now given only when every run has that measurement | #26 |
 
 ## Open: defects and risks
@@ -43,8 +44,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **17. *Reset all data* asks once and does not offer to export first.** The confirmation says it cannot be undone, and the file export is one screen away, but nothing suggests using it. *Known: read.*
 
 **18. The daily "Log today" reminder fires even when today is already logged.** It is a fixed repeating local notification and cannot be made conditional. *Known: review.* This is also consistent with the no-guilt rule: it says what is waiting, never what was missed.
-
-**19. CSV export does not neutralise formulas.** `csv.ts` escapes quotes only, so a note starting with `=`, `+`, `-` or `@` is a formula when the file is opened in a spreadsheet. Low risk for a one-user app that exports its own data. *Known: read.*
 
 **20. Dependencies nothing references.** `expo-device`, `expo-font`, `expo-linking` and `expo-system-ui` have no import in `src` and no mention in `app.json`. `react-native-gesture-handler`, `react-native-screens` and `react-native-nitro-modules` are also unreferenced but are plausibly peer or native requirements of other packages and should not be removed without checking. *Known: read.*
 
