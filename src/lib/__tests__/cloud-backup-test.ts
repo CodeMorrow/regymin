@@ -209,6 +209,28 @@ describe('parseBackup rejects what it cannot safely restore', () => {
     expect(reasonFor({ ...payload, liftEntries: [{ ...payload.liftEntries[0], date: '' }] })).toMatch(/lift 1\b/i);
   });
 
+  it.each(['banana', '2026-02-30', '0000-01-01', '1999-12-31', '2026-08-09T10:00:00', '=HYPERLINK("x")'])(
+    'refuses a date that is not a real day: %s',
+    (date) => {
+      // The restore writes straight into the database and the dates reach the export. An invalid one
+      // is refused, like a missing one, rather than stored under that name.
+      const payload = build();
+      expect(reasonFor({ ...payload, dailyEntries: [{ ...payload.dailyEntries[0], date }] })).toMatch(
+        /daily entry 1\b.*real day/i
+      );
+      expect(reasonFor({ ...payload, liftEntries: [{ ...payload.liftEntries[0], date }] })).toMatch(
+        /lift 1\b.*real day/i
+      );
+    }
+  );
+
+  it('accepts a real day, including one after today (a day logged in another timezone)', () => {
+    const payload = build();
+    expect(parsed({ ...payload, dailyEntries: [{ ...payload.dailyEntries[0], date: '2099-01-01' }] }).dailyEntries[0].date).toBe(
+      '2099-01-01'
+    );
+  });
+
   it('refuses a lift with no exercise name', () => {
     const payload = build();
     const { exerciseName: _drop, ...noName } = payload.liftEntries[0];
@@ -315,6 +337,11 @@ describe('parseBackup normalizes what it accepts', () => {
       for (const value of [null, 'barbell,bench', 7, {}]) {
         expect(without({ equipment: value })).toEqual([...ALL_EQUIPMENT]);
       }
+    });
+
+    it('treats a list of only names it does not know as unreadable, not as bodyweight only', () => {
+      // A future rename must not silently strip a person of their kit on a restore.
+      expect(without({ equipment: ['resistance bands'] })).toEqual([...ALL_EQUIPMENT]);
     });
 
     it('keeps an empty list empty: bodyweight only is a real answer', () => {

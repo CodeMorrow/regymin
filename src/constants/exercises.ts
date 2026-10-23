@@ -1251,10 +1251,12 @@ export function serializeEquipment(available: readonly Equipment[]): string {
 /**
  * Parses the stored column.
  *
- * An empty result stays empty, unlike the training-day schedule, which falls back to a
+ * An empty column stays empty, unlike the training-day schedule, which falls back to a
  * default. "I have no equipment" is a real answer -- the bodyweight variations exist to
  * serve exactly it -- so inventing a barbell for someone who owns none would be worse than
- * useless.
+ * useless. A column with words in it that are none of the kit the app knows (a name from a later
+ * version, say) is not that answer: it is unreadable, and takes the default rather than stripping
+ * someone of their kit.
  */
 export function parseEquipment(stored: string | null): Equipment[] {
   const named = new Set(
@@ -1265,7 +1267,8 @@ export function parseEquipment(stored: string | null): Equipment[] {
   );
   // Filtered through EQUIPMENT rather than sorted afterwards, so the result is always in
   // the canonical order however it was stored.
-  return EQUIPMENT.filter((kit) => named.has(kit));
+  const known = EQUIPMENT.filter((kit) => named.has(kit));
+  return named.size > 0 && known.length === 0 ? [...ALL_EQUIPMENT] : known;
 }
 
 /** Serializes the chosen variations as `program:letter` pairs -- readable in the database

@@ -110,7 +110,7 @@ export async function backupNow(
   }
 
   // Skipped only when the caller has already been told what it would replace and said yes.
-  if (!options.replace) await refuseToLose(config, session, summarizeBackup(payload));
+  if (!options.replace) await refuseToLose(config, session, payload);
 
   await writeBackupDocument(config, session, {
     json,
@@ -132,7 +132,8 @@ export async function backupNow(
  * not empty. A failure to fetch it at all is not swallowed: the backup fails, and nothing is
  * written, rather than overwriting what could not be looked at.
  */
-async function refuseToLose(config: FirebaseConfig, session: CloudSession, local: BackupSummary): Promise<void> {
+async function refuseToLose(config: FirebaseConfig, session: CloudSession, payload: BackupPayload): Promise<void> {
+  const local = summarizeBackup(payload);
   const stored = await fetchBackupDocument(config, session);
   if (!stored) return;
 
@@ -148,6 +149,20 @@ async function refuseToLose(config: FirebaseConfig, session: CloudSession, local
   const was = summarizeBackup(result.payload);
   if (local.days < was.days || local.lifts < was.lifts) {
     throw new BackupNeedsConfirmation('smaller', local, was, 'This phone holds less than the backup in the cloud.');
+  }
+  // Counts alone miss a reset phone that has since logged more, or a second device on the account:
+  // more days, but not the days the backup holds. Any day in the backup that this phone lacks is a
+  // day a replace would lose.
+  const here = new Set(payload.dailyEntries.map((e) => e.date));
+  const missing = result.payload.dailyEntries.map((e) => e.date).filter((d) => !here.has(d)).sort();
+  if (missing.length > 0) {
+    throw new BackupNeedsConfirmation(
+      'different',
+      local,
+      was,
+      'The backup in the cloud holds days this phone does not have.',
+      missing
+    );
   }
 }
 

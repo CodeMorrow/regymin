@@ -1,6 +1,7 @@
 import { isValid, parseISO } from 'date-fns';
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const EARLIEST_DAY = '2000-01-01';
 
 /**
  * The day a link names, or null if it does not name one a screen can show.
@@ -17,5 +18,7 @@ export function linkedDay(param: unknown): string | null {
   if (typeof param !== 'string' || !DATE_KEY.test(param)) return null;
   // `parseISO` refuses a day that does not exist (February 30th); the pattern above refuses the
   // other forms it accepts, a time on the end or no dashes, which are not keys the database holds.
-  return isValid(parseISO(param)) ? param : null;
+  // Not before 2000: the app did not exist, and a year-zero date is a typo or a corrupt row rather
+  // than a day anyone logged.
+  return isValid(parseISO(param)) && param >= EARLIEST_DAY ? param : null;
 }

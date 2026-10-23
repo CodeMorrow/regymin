@@ -223,6 +223,16 @@ function describeReplace(error: BackupNeedsConfirmation): [title: string, messag
   }
   const { stored, local } = error;
   const span = stored.firstDate && stored.lastDate ? ` covering ${stored.firstDate} to ${stored.lastDate}` : '';
+  if (error.reason === 'different') {
+    const n = error.missingDays.length;
+    const shown = error.missingDays.slice(0, 3).join(', ') + (n > 3 ? ', ...' : '');
+    return [
+      'Replace your backup with different days?',
+      `The backup in the cloud holds ${counts(stored)}${span}, including ${n} ${n === 1 ? 'day' : 'days'} this phone does not have (${shown}). This phone has ${counts(local)}.\n\n` +
+        'Backing up now replaces it with what is on this phone, and the older backup cannot be recovered. ' +
+        'If those days are on another device or an earlier install, restore first -- that replaces anything logged on this phone since.',
+    ];
+  }
   return [
     'Replace your backup with less?',
     `The backup in the cloud holds ${counts(stored)}${span}. This phone has ${counts(local)}.\n\n` +

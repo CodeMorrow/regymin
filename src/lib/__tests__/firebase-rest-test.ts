@@ -8,6 +8,7 @@ import {
   encodeBackupDocument,
   fetchBackupDocument,
   REQUEST_TIMEOUT_MS,
+  UPLOAD_TIMEOUT_MS,
   isSessionExpired,
   refreshRequest,
   sessionFromRefresh,
@@ -264,15 +265,47 @@ describe('writeBackupDocument', () => {
       global.fetch = jest.fn(NEVER_ANSWERS) as unknown as typeof fetch;
       const pending = writeBackupDocument(CONFIG, SESSION, BACKUP_TO_WRITE).catch((e) => e);
 
-      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+      await jest.advanceTimersByTimeAsync(UPLOAD_TIMEOUT_MS);
 
       expect((await pending).message).toMatch(/may not have finished/i);
+    });
+
+    it('gives the upload longer than everything else, since it carries the whole database', async () => {
+      // About a megabyte near the ceiling is roughly 25 s at 400 kbit/s up, and a limit that fails it every
+      // time on a weak signal is worse than one that waits a little longer on a real stall.
+      global.fetch = jest.fn(NEVER_ANSWERS) as unknown as typeof fetch;
+      let settled = false;
+      const pending = writeBackupDocument(CONFIG, SESSION, BACKUP_TO_WRITE)
+        .catch((e) => e)
+        .finally(() => (settled = true));
+
+      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+      expect(settled).toBe(false);
+      await jest.advanceTimersByTimeAsync(UPLOAD_TIMEOUT_MS - REQUEST_TIMEOUT_MS - 1);
+      expect(settled).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+
+      expect((await pending).code).toBe('network');
+      expect(UPLOAD_TIMEOUT_MS).toBe(60_000);
+    });
+
+    it('keeps the shorter limit for reading and everything else', async () => {
+      global.fetch = jest.fn(NEVER_ANSWERS) as unknown as typeof fetch;
+      let settled = false;
+      const pending = fetchBackupDocument(CONFIG, SESSION)
+        .catch((e) => e)
+        .finally(() => (settled = true));
+
+      await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+      await pending;
+
+      expect(settled).toBe(true);
     });
 
     it('does not give up early', async () => {
       global.fetch = jest.fn(NEVER_ANSWERS) as unknown as typeof fetch;
       let settled = false;
-      const pending = writeBackupDocument(CONFIG, SESSION, BACKUP_TO_WRITE).catch((e) => e).finally(() => (settled = true));
+      const pending = fetchBackupDocument(CONFIG, SESSION).catch((e) => e).finally(() => (settled = true));
 
       await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS - 1);
       expect(settled).toBe(false);

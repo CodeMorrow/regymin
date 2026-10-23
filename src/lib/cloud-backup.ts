@@ -1,6 +1,7 @@
 import { DATABASE_VERSION } from '@/db/schema';
 import type { DailyEntry, LiftEntry, Settings } from '@/db/schema';
 import { ALL_EQUIPMENT, VARIATIONS, parseEquipment, parseVariations, type Variation } from '@/constants/exercises';
+import { linkedDay } from '@/lib/linked-day';
 import { DEFAULT_TRAINING_DAYS, toFiniteOrNull } from '@/lib/calculations';
 
 /**
@@ -101,12 +102,14 @@ export interface BackupSummary {
  */
 export class BackupNeedsConfirmation extends Error {
   constructor(
-    readonly reason: 'smaller' | 'unreadable',
+    readonly reason: 'smaller' | 'different' | 'unreadable',
     /** What this phone would upload. */
     readonly local: BackupSummary,
     /** What is stored now; null when it could not be read. */
     readonly stored: BackupSummary | null,
-    message: string
+    message: string,
+    /** For 'different': the days the stored backup holds that this phone does not, oldest first. */
+    readonly missingDays: readonly string[] = []
   ) {
     super(message);
     this.name = 'BackupNeedsConfirmation';
@@ -155,6 +158,9 @@ export function parseBackup(raw: unknown): ParseResult {
     if (!isRecord(row) || typeof row.date !== 'string' || row.date === '') {
       return fail(`Daily entry ${index + 1} has no date, so this backup cannot be restored.`);
     }
+    if (linkedDay(row.date) === null) {
+      return fail(`Daily entry ${index + 1} has a date that is not a real day, so this backup cannot be restored.`);
+    }
     dailyEntries.push(dailyEntryFields(row));
   }
 
@@ -162,6 +168,9 @@ export function parseBackup(raw: unknown): ParseResult {
   for (const [index, row] of raw.liftEntries.entries()) {
     if (!isRecord(row) || typeof row.date !== 'string' || row.date === '') {
       return fail(`Lift ${index + 1} has no date, so this backup cannot be restored.`);
+    }
+    if (linkedDay(row.date) === null) {
+      return fail(`Lift ${index + 1} has a date that is not a real day, so this backup cannot be restored.`);
     }
     if (typeof row.exerciseName !== 'string' || row.exerciseName === '') {
       return fail(`Lift ${index + 1} has no exercise name, so this backup cannot be restored.`);

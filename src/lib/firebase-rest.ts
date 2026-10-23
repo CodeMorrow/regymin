@@ -37,6 +37,11 @@ export interface CloudSession {
  *  never settles, and the backup card sits in its busy state with nothing to press. */
 export const REQUEST_TIMEOUT_MS = 30_000;
 
+/** The upload carries the whole database (about a megabyte near the ceiling, roughly 25 s at 400 kbit/s
+ *  up), so it gets longer than a read: a limit that fails it every time on a weak signal is worse than
+ *  one that waits a little longer on a real stall. */
+export const UPLOAD_TIMEOUT_MS = 60_000;
+
 /** Refresh this long before the token actually expires, so a token cannot lapse partway
  *  through the upload it was fetched for. */
 export const EXPIRY_SKEW_MS = 5 * 60 * 1000;
@@ -223,7 +228,7 @@ export async function writeBackupDocument(
       Authorization: `Bearer ${session.idToken}`,
     },
     body: JSON.stringify(encodeBackupDocument(backup)),
-  });
+  }, { timeoutMs: UPLOAD_TIMEOUT_MS });
 }
 
 export async function fetchBackupDocument(
@@ -256,13 +261,13 @@ export async function fetchBackupDocument(
 async function send(
   url: string,
   init: RequestInit,
-  options: { treat404AsMissing?: boolean } = {}
+  options: { treat404AsMissing?: boolean; timeoutMs?: number } = {}
 ): Promise<unknown> {
   const injected = injectedFailure();
   if (injected) throw injected;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? REQUEST_TIMEOUT_MS);
   try {
     let response: Response;
     try {

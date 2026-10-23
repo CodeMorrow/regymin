@@ -241,6 +241,41 @@ describe('backing up over a backup it would shrink', () => {
     expect(screen.queryByText(/^Backed up/)).toBeNull();
   });
 
+  it('says in its own words when the phone has the same number of days but not the same days', async () => {
+    mockedSync.backupNow.mockRejectedValue(
+      new BackupNeedsConfirmation('different', LOCAL, STORED, 'Days differ.', ['2026-02-01', '2026-02-02'])
+    );
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+    const { title, message } = confirmation();
+    expect(title).toBe('Replace your backup with different days?');
+    expect(message).toContain('2 days this phone does not have');
+    expect(message).toContain('2026-02-01');
+    expect(message).toMatch(/cannot be recovered|can't be recovered/);
+    expect(message).not.toMatch(/with less/i);
+  });
+
+  it('says "1 day" for a single day the phone lacks, and names no more than three', async () => {
+    mockedSync.backupNow.mockRejectedValueOnce(
+      new BackupNeedsConfirmation('different', LOCAL, STORED, 'Days differ.', ['2026-02-01'])
+    );
+    await renderSignedIn();
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+    expect(confirmation().message).toContain('1 day this phone does not have (2026-02-01)');
+
+    (Alert.alert as jest.Mock).mockClear();
+    mockedSync.backupNow.mockRejectedValueOnce(
+      new BackupNeedsConfirmation('different', LOCAL, STORED, 'Days differ.', ['2026-02-01', '2026-02-02', '2026-02-03', '2026-02-04'])
+    );
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+    expect(confirmation().message).toContain('4 days this phone does not have (2026-02-01, 2026-02-02, 2026-02-03, ...)');
+  });
+
   it('makes leaving the backup alone the safe answer, and replacing it the destructive one', async () => {
     mockedSync.backupNow.mockRejectedValue(wouldShrink());
     await renderSignedIn();

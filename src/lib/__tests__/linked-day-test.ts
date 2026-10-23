@@ -6,6 +6,12 @@ describe('linkedDay', () => {
     expect(linkedDay('2028-02-29')).toBe('2028-02-29');
   });
 
+  it('refuses a day before the app existed, so 0000-01-01 is not a date', () => {
+    expect(linkedDay('0000-01-01')).toBeNull();
+    expect(linkedDay('1999-12-31')).toBeNull();
+    expect(linkedDay('2000-01-01')).toBe('2000-01-01');
+  });
+
   it('accepts a day after today, since a stored day can be ahead in another timezone', () => {
     expect(linkedDay('2099-01-01')).toBe('2099-01-01');
   });

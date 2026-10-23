@@ -33,6 +33,10 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 10d | The exercise screen showed a mixed-rating window by its ratings, painting an artefact as a warning, hiding a real fall, and disagreeing with the dashboard; in such a window the number, headline, colour and best-in-window line now all go by the sets as logged (the same rule as the warning), with the rated reading offered in a line of its own | #40 |
 | 25, 27 | A dropped duplicate copy of a run could blank a good run's distance or the day's totals, and which of two same-window copies was kept depended on the order Health returned them; only a kept run's failure counts now, and ties go to the copy with a distance, then the longer, then the further | #42 |
 | — | Health weight was shown unrounded and saved to a tenth; it is rounded to a tenth on read, as the other four values are | #42 |
+| 29, 0000-01-01 | A restored backup's dates were checked only for being non-empty, and `0000-01-01` was accepted as a date; a restore now refuses any date that is not a real day from 2000 on, in daily entries and lifts alike | #43 |
+| 13a | An equipment list of only names the app does not know read as bodyweight only; it is now unreadable and takes the default (an empty list is still bodyweight only) | #43 |
+| — | The backup guard compared counts only; it also asks now when the stored backup holds a day the phone does not have | #43 |
+| 28 | A near-limit upload could fail every time on a weak signal at the 30 s limit; the upload gets 60 s | #43 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (steps, calories, protein and water in #23; weight in #42) | #23, #42 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -52,8 +56,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 
 **12. The cloud backup has a hard size ceiling.** One document, refused above `MAX_BACKUP_BYTES` (900,000) with a pointer to the file export. How many years of logging that is has **not been measured**; the review estimated roughly 130-200 KB a year, which would be about four years. *Known: read (the limit); the growth rate is unverified.*
 
-**13a. An equipment list that parses to nothing is read as empty.** A list that is there but holds only names the app does not know (a future kit rename, say `['resistance bands']`) parses to `[]`, which means "bodyweight only", in the restore parser and in the local column read alike. Under "unreadable is not empty" it arguably should take the default too. Not part of the decision made for #37. *Known: review (#37).*
-
 **18. The daily "Log today" reminder fires even when today is already logged.** It is a fixed repeating local notification and cannot be made conditional. *Known: review.* This is also consistent with the no-guilt rule: it says what is waiting, never what was missed.
 
 **20. Dependencies nothing references.** `expo-device`, `expo-font`, `expo-linking` and `expo-system-ui` have no import in `src` and no mention in `app.json`. `react-native-gesture-handler`, `react-native-screens` and `react-native-nitro-modules` are also unreferenced but are plausibly peer or native requirements of other packages and should not be removed without checking. *Known: read.*
@@ -69,14 +71,12 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 - On the Settings screen: the cloud *Restore* button is not disabled while a *Save* runs; `applyReminder` sets its state before its database write; *Save* never re-syncs the reminder schedule. *review.*
 - On the Log screen, the button reads *Saved ✓* only until the next load: switching tabs and coming back reloads the day and it reads *Save* again though nothing is unsaved (the verb is not a claim, and saving again rewrites the same row). Staying on the screen after Save (#39) makes this more common. *review.*
 - On the Log screen, the finisher link and the wheel's buttons stay enabled during a save (nothing cuts them off any more now that Save stays on the screen, #39). Separately, saving an unedited form and returning to the tab inside the write can run the focus reload before the write lands, so a Health fill can show as saved when the database holds the older snapshot. Needs a tab round-trip within a sub-second write. *review.*
-- Following a link while the "Discard what you typed?" prompt is already up would stack a second alert; no code path in the app produces that link. `0000-01-01` is accepted as a date. `lifting.tsx` still re-syncs its date link without clearing it (it validates it since #30). *review.*
+- Following a link while the "Discard what you typed?" prompt is already up would stack a second alert; no code path in the app produces that link. `lifting.tsx` still re-syncs its date link without clearing it (it validates it since #30). *review.*
 - When the database cannot be opened the error boundary offers only *Try Again*: no detail and no export, and each retry opens another connection that is never closed. *review.*
 
 **26. Three Health failures still read as an empty day, and there is no retry button.** A failed access check (`ensureAccess`, logged and cached for the app run), Health unavailable with sync on, and the `health-empty` developer fault (on purpose) come back empty with no `unreadable` note. GOALS.md says a failed read offers a retry; there is only the reload on coming back to the Log screen or changing day (the note now says it does not happen while there are unsaved changes, #42), and the note blinks off briefly during that reload. *Known: review.*
 
-**28. The cloud timeout is per request, and a large backup can exceed it.** The 30 s limit (`REQUEST_TIMEOUT_MS`) applies to each request, so *Back up now* (token refresh, the guard's read, the write) can stay busy for about 90 s. The upload is roughly 1 MB near the size ceiling, which would time out below about 300 kbit/s upload; it fails cleanly with a retry message. A longer limit for the write alone would help. `send` also replaces any signal a future caller passes. *Known: review (the arithmetic is an estimate).*
-
-**29. A restored backup's dates are checked only for being non-empty.** `cloud-backup.ts` accepts any non-empty string as a daily or lift `date`, and the lifts and daily CSVs write `date` as it stands (not through `csvText`), so a restored bad date would reach the database and the export, and History's *See the session* link for that row would open today. Needs a crafted or corrupted backup in the owner's own account. A check with `linkedDay` on restore would close it. *Known: review.*
+**28. The cloud timeout is per request.** The 30 s limit (and 60 s for the upload, #43) applies to each request, so *Back up now* (token refresh, the guard's read, the write) can stay busy for a minute and a half in the worst case. A backup near the ceiling needs about 25 s at 400 kbit/s up and fits; below about 200 kbit/s it would still fail. `send` also replaces any signal a future caller passes. *Known: review (the arithmetic is an estimate).*
 
 ## Open: unverified, and untested on a device
 
@@ -95,7 +95,6 @@ None of this has run on a real phone or against real services. What has run is t
 - **A second backup generation.** The real safety net against a confirmed-but-mistaken replace. It changes the Firestore layout and its security rules.
 - **A safety copy of the database file before an upgrade.** Where, how large, when pruned. #20 makes a failed upgrade roll back, so this guards against a different failure.
 - **Reminders are not reconciled at launch** (details in GOALS.md under *Known gaps*), and a restore that iOS blocked notifications for leaves the switches on with a note that lasts one screen.
-- **The guard on backups tests counts, not content.** A phone with *more* days or lifts than the stored backup but different data (a reset phone that has since logged more, or two devices on one account) is not caught, nor is same-size different data. Any deletion that lowers a count asks once.
 - **`fetchBackupDocument` returns empty JSON as the sentinel for "exists but unreadable".** It works because `JSON.parse('')` throws; a discriminated result type would be harder to misuse.
 - **Weekly-suggestion choices.** Two weeks at exactly -0.5 lb each still read as a stall to cut on (the existing definition of flat, documented at the constant); offsetting swings are classed by their net drift; a week needs at least three weigh-ins (`MIN_WEIGH_INS_PER_WEEK`) and the protective fast-loss rule sits behind that too.
 - **CI.** Only Node 24 runs; there is no manual trigger (`workflow_dispatch`), and one master push (the #18 merge) never got a CI run for reasons not found.

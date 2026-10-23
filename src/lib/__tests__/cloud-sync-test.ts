@@ -253,10 +253,12 @@ describe('backupNow', () => {
 });
 
 /** A backup document as the cloud would hold it, with this many days and lifts in it. */
-function stored(days: number, lifts = 0) {
+function stored(days: number, lifts = 0, dates?: string[]) {
   const { id: _id, ...settings } = SETTINGS;
   const payload = buildBackup({
-    dailyEntries: Array.from({ length: days }, (_, i) => makeEntry(`2026-07-${String(i + 1).padStart(2, '0')}`)),
+    dailyEntries: (dates ?? Array.from({ length: days }, (_, i) => `2026-07-${String(i + 1).padStart(2, '0')}`)).map((d) =>
+      makeEntry(d)
+    ),
     liftEntries: Array.from({ length: lifts }, (_, i) => lift({ id: i + 1, exerciseName: `Exercise ${i}` })),
     settings,
     appVersion: '1.0.0',
@@ -270,8 +272,9 @@ describe('backupNow: what it will not overwrite without asking', () => {
   // after Reset all data, would replace a good backup with a nearly empty one, and the old one
   // cannot be recovered. This phone holds 2 days and 1 lift in these tests.
 
-  it('writes over a stored backup that is smaller, or the same size', async () => {
-    for (const existing of [stored(1, 0), stored(2, 1)]) {
+  it('writes over a stored backup whose days are all on this phone, smaller or the same', async () => {
+    // This phone holds 2026-08-09 and 2026-08-10.
+    for (const existing of [stored(1, 0, ['2026-08-09']), stored(2, 1, ['2026-08-09', '2026-08-10'])]) {
       const { sync, rest } = load();
       rest.fetchBackupDocument.mockResolvedValue(existing);
 
@@ -279,6 +282,52 @@ describe('backupNow: what it will not overwrite without asking', () => {
 
       expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it('refuses when the backup holds a day this phone does not have, even if the phone has more days', async () => {
+    // A reset phone that has since logged more, or a second device on the account: the counts say go ahead
+    // and the content says a good backup would be lost.
+    const { sync, rest, auth, queries, BackupNeedsConfirmation } = load();
+    queries.listDailyEntries.mockResolvedValue(['2026-08-09', '2026-08-10', '2026-08-11'].map((d) => makeEntry(d)));
+    rest.fetchBackupDocument.mockResolvedValue(stored(2, 0, ['2026-07-01', '2026-08-10']));
+
+    const error = await sync.backupNow(DB).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BackupNeedsConfirmation);
+    expect(error).toMatchObject({
+      reason: 'different',
+      missingDays: ['2026-07-01'],
+      stored: { days: 2 },
+      local: { days: 3 },
+    });
+    expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+    expect(auth.recordBackupAt).not.toHaveBeenCalled();
+  });
+
+  it('names the days it would lose in order, and counts every one', async () => {
+    const { sync, rest, BackupNeedsConfirmation } = load();
+    rest.fetchBackupDocument.mockResolvedValue(stored(2, 0, ['2026-07-03', '2026-07-01']));
+
+    const error = await sync.backupNow(DB).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BackupNeedsConfirmation);
+    expect((error as { missingDays: string[] }).missingDays).toEqual(['2026-07-01', '2026-07-03']);
+  });
+
+  it('writes after being told to replace, even over days it does not have', async () => {
+    const { sync, rest } = load();
+    rest.fetchBackupDocument.mockResolvedValue(stored(2, 0, ['2026-07-01', '2026-08-10']));
+
+    await sync.backupNow(DB, { replace: true });
+
+    expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps calling it smaller when the phone has fewer days, whatever else differs', async () => {
+    const { sync, rest } = load();
+    rest.fetchBackupDocument.mockResolvedValue(stored(5, 1));
+
+    await expect(sync.backupNow(DB)).rejects.toMatchObject({ reason: 'smaller' });
   });
 
   it('refuses to replace a backup that has more days, and writes nothing', async () => {

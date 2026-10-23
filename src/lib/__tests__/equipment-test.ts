@@ -141,6 +141,15 @@ describe('the equipment setting', () => {
     expect(parseEquipment(null)).toEqual([]);
   });
 
+  it('reads a column of only unknown names as unreadable, not as owning nothing', () => {
+    // A kit that was renamed in a later version leaves a column the app cannot read. "I have no equipment"
+    // is an answer given as an empty column; a column full of words is not that, and taking it as bodyweight
+    // only would silently strip someone of their kit.
+    expect(parseEquipment('rowing machine')).toEqual([...ALL_EQUIPMENT]);
+    expect(parseEquipment('kettlebell, sled')).toEqual([...ALL_EQUIPMENT]);
+    expect(parseEquipment('  ,  ')).toEqual([]);
+  });
+
   it('drops anything it does not recognize', () => {
     expect(parseEquipment('barbell,rowing machine,bands')).toEqual(['barbell', 'bands']);
   });
