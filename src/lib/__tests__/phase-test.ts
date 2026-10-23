@@ -180,6 +180,20 @@ describe('the review follows the phase you are in', () => {
     })!;
     expect(review.suggestion.kind).toBe('cut');
   });
+
+  it('does not tell someone already near the calorie floor to cut further', () => {
+    // 230 lb on a 900 deficit is a target around 2050, under the 2200 floor the Settings screen
+    // warns about. A flat fortnight there is a reason to look elsewhere, not to cut again.
+    const review = buildWeeklyReview(fortnight(0), {
+      asOfDate: '2026-08-10',
+      firstEntryDate: '2026-07-20',
+      ...PROFILE,
+      deficitCalories: 900,
+    })!;
+    expect(review.currentTargets!.calorieTarget).toBeLessThan(2200);
+    expect(review.suggestion.kind).toBe('hold');
+    expect(review.suggestion.headline).toMatch(/floor/i);
+  });
 });
 
 describe('the phase boundary', () => {

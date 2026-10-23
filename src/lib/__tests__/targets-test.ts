@@ -220,6 +220,57 @@ describe('suggestCalorieAdjustment', () => {
     expect(s.deltaRange).toEqual([-150, -100]);
   });
 
+  describe('at the calorie floor', () => {
+    // The Settings screen warns when the target is under CALORIE_FLOOR. A weekly review that then
+    // suggests 100-150 fewer calories from a target already near it would be asking for the result
+    // the plan avoids, so it holds instead of cutting. Adding calories is protective and never held.
+    const at = (calorieTarget: number | null | undefined, weeks = FLAT) =>
+      suggestCalorieAdjustment(weeks, { ...ctx(90), calorieTarget });
+
+    it('still suggests the cut while the largest one would stay at or above the floor', () => {
+      expect(at(CALORIE_FLOOR + 150).kind).toBe('cut');
+      expect(at(CALORIE_FLOOR + 400).kind).toBe('cut');
+    });
+
+    it('holds when the largest suggested cut would take the target under the floor', () => {
+      for (const target of [CALORIE_FLOOR + 140, CALORIE_FLOOR + 100, CALORIE_FLOOR, CALORIE_FLOOR - 300]) {
+        const s = at(target);
+        expect(s.kind).toBe('hold');
+        expect(s.deltaRange).toBeNull();
+      }
+    });
+
+    it('says why, with the target and the floor, and what to do instead of eating less', () => {
+      const s = at(2250);
+      expect(s.headline).toMatch(/floor/i);
+      expect(s.rationale).toContain('2250');
+      expect(s.rationale).toContain(String(CALORIE_FLOOR));
+      expect(s.rationale).not.toMatch(/cut calories|reduce your calories/i);
+    });
+
+    it('holds a rising scale at the floor too, in its own words', () => {
+      const rising = [makeWeek(WEEK_B, 0.6), makeWeek(WEEK_A, 0.7)];
+      const s = at(2250, rising);
+      expect(s.kind).toBe('hold');
+      expect(s.headline).toMatch(/floor/i);
+    });
+
+    it('does nothing when the target is not known', () => {
+      expect(at(null).kind).toBe('cut');
+      expect(at(undefined).kind).toBe('cut');
+    });
+
+    it('never holds back adding calories, however low the target', () => {
+      expect(at(1800, FAST).kind).toBe('add');
+    });
+
+    it('leaves the other holds with their own reasons', () => {
+      // Poor adherence at a low target: the thing to fix first is still adherence, in its words.
+      const s = suggestCalorieAdjustment(FLAT, { ...ctx(57), calorieTarget: 2250 });
+      expect(s.rationale).toMatch(/fewer than 5 of 7/);
+    });
+  });
+
   it('holds instead of cutting when adherence was below 5 of 7 days', () => {
     // 4/7 = 57%. The stall is an adherence problem; cutting would be treating the wrong cause.
     const s = suggestCalorieAdjustment(FLAT, ctx(57));

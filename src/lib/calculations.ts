@@ -119,6 +119,9 @@ const CAL_PER_G_FAT = 9;
  *  would hide the very tradeoff you need to see. */
 export const CALORIE_FLOOR = 2200;
 
+/** The cut the weekly review suggests, as a calorie change per day: the larger first. */
+const CUT_RANGE_CAL = [-150, -100] as const;
+
 export interface MacroTargets {
   bmr: number;
   tdee: number;
@@ -890,6 +893,7 @@ export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInp
       lowEnergyDays,
       lowSleepQualityDays,
       phase: trainingPhase(inputs.deficitCalories),
+      calorieTarget: currentTargets?.calorieTarget ?? null,
     }),
   };
 }
@@ -986,6 +990,9 @@ export interface AdjustmentContext {
   /** Which way you are trying to move. Defaults to cutting, which is what every caller
    *  meant before phases existed. */
   phase?: TrainingPhase;
+  /** The daily calorie target now, or null when it cannot be worked out. Only the cut reads it:
+   *  a cut that would take it under `CALORIE_FLOOR` is held instead. Unknown means no check. */
+  calorieTarget?: number | null;
 }
 
 /**
@@ -1020,7 +1027,7 @@ export interface AdjustmentContext {
  */
 export function suggestCalorieAdjustment(
   weeks: WeeklySummary[],
-  { adherencePct, lowEnergyDays, lowSleepQualityDays, phase = 'cut' }: AdjustmentContext
+  { adherencePct, lowEnergyDays, lowSleepQualityDays, phase = 'cut', calorieTarget = null }: AdjustmentContext
 ): CalorieSuggestion {
   // The last two completed weeks, exactly. Not the last two that happen to have a weight: a
   // suggestion is a statement about the weeks just ended, and reaching back past blank ones for
@@ -1118,9 +1125,21 @@ export function suggestCalorieAdjustment(
         rationale: `${weight}, but you hit protein on fewer than ${SOLID_ADHERENCE_DAYS} of 7 days (${adherencePct}%). Hit the targets you already have for a week before cutting calories further.`,
       };
     }
+    // The largest cut on offer, so no suggestion ends under the floor the Settings screen warns
+    // about. Held rather than shrunk: a smaller cut would be a different suggestion from the one
+    // the rules justify, and the stall has other causes worth looking at first.
+    const largestCut = -CUT_RANGE_CAL[0];
+    if (calorieTarget != null && calorieTarget - largestCut < CALORIE_FLOOR) {
+      return {
+        kind: 'hold',
+        deltaRange: null,
+        headline: 'Hold — you are at your calorie floor',
+        rationale: `${weight}, but your target is ${calorieTarget} cal and a ${-CUT_RANGE_CAL[1]}-${largestCut} cal cut would take it under the ${CALORIE_FLOOR} cal floor this plan avoids. Hold here; if the scale stays put, look at how much is actually being logged, activity and sleep before eating less.`,
+      };
+    }
     return {
       kind: 'cut',
-      deltaRange: [-150, -100],
+      deltaRange: [CUT_RANGE_CAL[0], CUT_RANGE_CAL[1]],
       headline: 'Consider a small cut',
       rationale: isFlat
         ? 'Flat for two straight weeks with solid adherence. A 100-150 cal/day reduction should restart the trend.'
