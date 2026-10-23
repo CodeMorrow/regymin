@@ -236,9 +236,9 @@ function settingsFields(row: Record<string, unknown>): Omit<Settings, 'id'> {
     // absent list falls back to the recommendation rather than to nothing.
     trainingDays: days.length > 0 ? days : DEFAULT_TRAINING_DAYS,
     // A list that is there, empty included, is the answer ("bodyweight only"). A backup with no
-    // list at all (from before schema v10) takes what a fresh install starts on, everything the
-    // catalog assumes, rather than hiding every barbell and dumbbell exercise on a phone that never
-    // said so. Unlike runDays, where an empty schedule is the safe reading of nothing.
+    // list at all (from before schema v11, which is when the column arrived) takes what a fresh
+    // install starts on, everything the catalog assumes, rather than offering only bodyweight swaps on
+    // a phone that never said so. Unlike runDays, where an empty schedule is the safe reading of nothing.
     equipment: Array.isArray(row.equipment) ? parseEquipment(row.equipment.join(',')) : [...ALL_EQUIPMENT],
     // Same line as runDays for variations: absent means unset, never a default invented on the way back in.
     variations: parseVariations(typeof row.variations === 'string' ? row.variations : serializeUnknown(row.variations)),
