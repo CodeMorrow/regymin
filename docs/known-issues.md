@@ -30,6 +30,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 13 | Restoring a backup from before schema v11 left the equipment list empty, so swap suggestions offered only bodyweight alternatives; a backup with no equipment list now takes the fresh-install default (an empty list that is there stays empty) | #37 |
 | 22 | The cloud backup is plaintext; by decision it stays unencrypted, and the cloud card and README now say so plainly before sign-in | #38 |
 | — | Save on the Log screen pushed to the home screen 400 ms after *Saved ✓*, leaving a window where typed text was unsaved and anything opened in it was cut off; Save now stays on the screen | #39 |
+| 10d | The exercise screen showed a mixed-rating window's drop in the warning colour with nothing saying the ratings might be the cause; it now says so and shows what the sets alone read as | #40 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -40,8 +41,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 ## Open: defects and risks
 
 **10a. The reserve still counts toward "5 clean reps".** One set of 3 unassisted reps with 2 in reserve reads 5 and shows "You are off the assistance", so the reserve counts toward a target the screen calls "5 clean reps". That follows from crediting the reserve (#34); the wording or the rule could change if it misleads in practice. *Known: review (#34).*
-
-**10d. The exercise screen still shows a mixed window's drop as a fall.** For three identical sessions with only the first rated, the screen reads "Down 5.0% across 3 sessions" in the warning colour; the basis line says the readings are mixed, but nothing says the drop may come from the ratings and not the lifting. The dashboard warning no longer fires on it (#35). *Known: review (#35).*
 
 **10e. The strength warning depends on how complete the ratings are, and an all-rated window leans on self-report.** Completing the last missing rating, or an unrated session aging out of the five-session window, can switch the warning on or off for the same sets (`[2,2,none]` does not warn, `[2,2,0]` does; `[2,none,0]` does not). And in an all-rated window at one weight, a drop of two in the *reported* reserve at 8 reps is about 5% and fires the cut warning, so it rests on reps-in-reserve reports that are commonly a rep or two off (1,211 of 200k random all-rated windows warned although the sets as logged did not fall). Not new in #35. Revisit the threshold, or require agreement with the sets as logged, if false cut warnings show up in practice. *Known: review (#35), reproduced.*
 

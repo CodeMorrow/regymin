@@ -151,9 +151,24 @@ export default function ExerciseScreen() {
           </ThemedView>
           <ThemedText
             type="defaultBold"
-            themeColor={trend.direction === 'down' ? 'danger' : trend.direction === 'up' ? 'accent' : 'textSecondary'}>
+            themeColor={
+              ratingsMakeItDiffer(trend)
+                ? 'textSecondary'
+                : trend.direction === 'down'
+                  ? 'danger'
+                  : trend.direction === 'up'
+                    ? 'accent'
+                    : 'textSecondary'
+            }>
             {describeTrend(trend)}
           </ThemedText>
+          {ratingsMakeItDiffer(trend) ? (
+            <ThemedText type="small" themeColor="textMuted">
+              Only {trend.rated} of {trend.sessions} sessions were rated, so part of this change may come from the
+              ratings and not the lifting. Judged by the sets as logged alone, it is{' '}
+              {trend.loggedDirection === 'flat' ? 'holding steady' : trend.loggedDirection}.
+            </ThemedText>
+          ) : null}
           {/* The gap between best and current is the number that matters on a cut: it is
               how much has been given back, and it moves before the scale does. */}
           {trend.best > trend.current ? (
@@ -212,6 +227,15 @@ function describeBasis(trend: LiftTrend): string {
   if (trend.rated === 0) return 'Epley estimate from your best set,';
   if (trend.rated === trend.sessions) return 'Epley estimate from your best set, with the reps you had left counted on your last,';
   return 'Epley estimate — from your best set, with the reps you had left counted on your last where you rated the effort —';
+}
+
+/**
+ * Whether the ratings, not the lifting, are what make this trend read as it does: some sessions were
+ * rated and some were not, and the sets as logged alone would read differently. The number is still
+ * what was measured; it is just not painted as good or bad news.
+ */
+function ratingsMakeItDiffer(trend: LiftTrend): boolean {
+  return trend.rated > 0 && trend.rated < trend.sessions && trend.direction !== trend.loggedDirection;
 }
 
 /** "Up 4% over 5 sessions", or the flat case said plainly rather than dressed up. */

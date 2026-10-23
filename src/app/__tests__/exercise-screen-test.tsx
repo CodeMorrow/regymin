@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { subDays } from 'date-fns';
 
 import ExerciseScreen from '@/app/exercise';
 import { exerciseByName } from '@/constants/exercises';
+import { Colors } from '@/constants/theme';
 import * as queries from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
 import { toDateKey } from '@/lib/calculations';
@@ -215,6 +217,68 @@ describe('the exercise screen', () => {
     // Three, not four: the deload session was left out rather than read as a drop.
     expect(screen.getAllByText(/across 3 sessions/)).toHaveLength(2);
     expect(screen.queryByText(/^Down /)).toBeNull();
+  });
+
+  describe('a window where only some sessions were rated', () => {
+    // The trend compares the first session with the last, and a rated session reads higher than the same
+    // sets unrated. Rate only the first of three identical sessions and it reads as a drop. The number
+    // stays, as what was measured, but the screen says where it may come from and does not paint it as
+    // a warning. The dashboard warning already judges such a window by the sets as logged (#35).
+    const colorOf = (text: RegExp) => StyleSheet.flatten(screen.getByText(text).props.style).color;
+    const warningColors = [Colors.light.danger, Colors.dark.danger];
+
+    it('says the drop may come from the ratings, and what the sets alone say', async () => {
+      mocked.listLiftEntriesForExercise.mockResolvedValue([
+        entry({ date: ago(21), weight: 100, reps: '8', rir: 2 }),
+        entry({ date: ago(14), weight: 100, reps: '8', rir: null }),
+        entry({ date: ago(7), weight: 100, reps: '8', rir: null }),
+      ]);
+      await renderExercise();
+
+      expect(await screen.findByText(/Down 5\.0% across 3 sessions/)).toBeTruthy();
+      expect(screen.getByText(/Only 1 of 3 sessions were rated/)).toBeTruthy();
+      expect(screen.getByText(/by the sets as logged alone, it is holding steady/)).toBeTruthy();
+      expect(warningColors).not.toContain(colorOf(/Down 5\.0%/));
+    });
+
+    it('says nothing extra, and keeps the warning colour, when the sets themselves fell', async () => {
+      mocked.listLiftEntriesForExercise.mockResolvedValue([
+        entry({ date: ago(21), weight: 225, reps: '5', rir: 2 }),
+        entry({ date: ago(14), weight: 215, reps: '5', rir: null }),
+        entry({ date: ago(7), weight: 205, reps: '5', rir: null }),
+      ]);
+      await renderExercise();
+
+      expect(await screen.findByText(/^Down /)).toBeTruthy();
+      expect(screen.queryByText(/were rated/)).toBeNull();
+      expect(warningColors).toContain(colorOf(/^Down /));
+    });
+
+    it('trusts a window where every session was rated, even when the ratings alone move it', async () => {
+      // Same weight, less in the tank each time: getting harder, and every session said so. That is
+      // evidence and not an artefact, so no caveat and the warning colour stay.
+      mocked.listLiftEntriesForExercise.mockResolvedValue([
+        entry({ date: ago(21), weight: 100, reps: '8', rir: 4 }),
+        entry({ date: ago(14), weight: 100, reps: '8', rir: 2 }),
+        entry({ date: ago(7), weight: 100, reps: '8', rir: 0 }),
+      ]);
+      await renderExercise();
+
+      expect(await screen.findByText(/^Down /)).toBeTruthy();
+      expect(screen.queryByText(/were rated/)).toBeNull();
+      expect(warningColors).toContain(colorOf(/^Down /));
+    });
+
+    it('leaves a window that is all rated, or none, as it was', async () => {
+      mocked.listLiftEntriesForExercise.mockResolvedValue(
+        [225, 215, 205].map((weight, i) => entry({ date: ago(21 - i * 7), weight, reps: '5', rir: 2 }))
+      );
+      await renderExercise();
+
+      expect(await screen.findByText(/^Down /)).toBeTruthy();
+      expect(screen.queryByText(/were rated/)).toBeNull();
+      expect(warningColors).toContain(colorOf(/^Down /));
+    });
   });
 
   it('shows every set you logged, most recent first', async () => {
