@@ -66,16 +66,67 @@ export interface ReminderTrigger {
    *  instead of adding one beside it. Rescheduling happens on every save; without this the
    *  phone would accumulate one a day and eventually fire them all at once. */
   id: string;
-  kind: 'daily' | 'weekly';
+  kind: 'weekly';
   hour: number;
   minute: number;
-  /** Only on the weekly one. Sunday = 1, matching the OS rather than JavaScript. */
-  weekday?: number;
+  /** Sunday = 1, matching the OS rather than JavaScript. */
+  weekday: number;
   title: string;
   body: string;
 }
 
+/** The daily reminder's id before it was planned a day at a time; kept so an old one is still cleared. */
 export const DAILY_REMINDER_ID = 'regymin-daily-log';
+
+/**
+ * How many days ahead the daily reminder is scheduled.
+ *
+ * A repeating daily trigger cannot skip a day, so "do not remind me about a day I have already
+ * logged" needs one notification per day. The cost is that they run out: if the app is not opened for
+ * this many days the reminders stop until it is. iOS keeps at most 64 pending, so this leaves room.
+ */
+export const DAILY_HORIZON_DAYS = 45;
+
+/** `regymin-daily-log:2026-10-22`: the day it is for, so today's can be dropped on its own. */
+export function dailyReminderId(day: string): string {
+  return `${DAILY_REMINDER_ID}:${day}`;
+}
+
+export interface PlannedReminder {
+  id: string;
+  /** When it fires, in the phone's local time. */
+  at: Date;
+  title: string;
+  body: string;
+}
+
+/**
+ * The daily reminders to have pending right now: one for each of the next `DAILY_HORIZON_DAYS`
+ * days at the chosen time, except any that has already passed, and today's once today is logged.
+ *
+ * Built from the local calendar day rather than by adding 24 hours, so the reminder stays at the
+ * clock time you chose across a daylight-saving change.
+ */
+export function plannedDailyReminders({
+  dailyMin,
+  now,
+  todayLogged,
+}: {
+  dailyMin: TimeOfDay;
+  now: Date;
+  todayLogged: boolean;
+}): PlannedReminder[] {
+  if (!isTimeOfDay(dailyMin)) return [];
+  const planned: PlannedReminder[] = [];
+  for (let offset = 0; offset < DAILY_HORIZON_DAYS; offset++) {
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, Math.floor(dailyMin / 60), dailyMin % 60, 0, 0);
+    if (at.getTime() <= now.getTime()) continue;
+    if (offset === 0 && todayLogged) continue;
+    const day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+    planned.push({ id: dailyReminderId(day), at, ...dailyReminderContent() });
+  }
+  return planned;
+}
 export const WEEKLY_REMINDER_ID = 'regymin-weekly-review';
 
 /** What the evening prompt says. Names the thing waiting, never the thing missed. */
@@ -93,17 +144,9 @@ export function weeklyReminderContent(): { title: string; body: string } {
   };
 }
 
-export function reminderTriggers({ dailyMin, weeklyMin }: { dailyMin: TimeOfDay; weeklyMin: TimeOfDay }): ReminderTrigger[] {
+/** The repeating reminders. The daily one is not here: see `plannedDailyReminders`. */
+export function reminderTriggers({ weeklyMin }: { dailyMin?: TimeOfDay; weeklyMin: TimeOfDay }): ReminderTrigger[] {
   const triggers: ReminderTrigger[] = [];
-  if (isTimeOfDay(dailyMin)) {
-    triggers.push({
-      id: DAILY_REMINDER_ID,
-      kind: 'daily',
-      hour: Math.floor(dailyMin / 60),
-      minute: dailyMin % 60,
-      ...dailyReminderContent(),
-    });
-  }
   if (isTimeOfDay(weeklyMin)) {
     triggers.push({
       id: WEEKLY_REMINDER_ID,

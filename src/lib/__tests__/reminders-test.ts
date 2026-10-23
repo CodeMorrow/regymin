@@ -1,10 +1,13 @@
 import {
   DEFAULT_DAILY_REMINDER_MIN,
+  DAILY_HORIZON_DAYS,
+  DAILY_REMINDER_ID,
   DEFAULT_WEEKLY_REMINDER_MIN,
   REVIEW_WEEKDAY,
   dailyReminderContent,
   formatTimeOfDay,
   parseTimeOfDay,
+  plannedDailyReminders,
   reminderTriggers,
   weeklyReminderContent,
 } from '@/lib/reminders';
@@ -61,9 +64,9 @@ describe('reminderTriggers', () => {
     expect(reminderTriggers({ dailyMin: null, weeklyMin: null })).toEqual([]);
   });
 
-  it('schedules a daily repeat at the chosen time', () => {
-    const [trigger] = reminderTriggers({ dailyMin: 19 * 60 + 30, weeklyMin: null });
-    expect(trigger).toMatchObject({ kind: 'daily', hour: 19, minute: 30 });
+  it('leaves the daily reminder to plannedDailyReminders, which knows about today', () => {
+    // A repeating daily trigger cannot skip one day, so the daily reminder is planned a day at a time.
+    expect(reminderTriggers({ dailyMin: 19 * 60 + 30, weeklyMin: null })).toEqual([]);
   });
 
   it('schedules the weekly one on the day the review actually becomes available', () => {
@@ -73,22 +76,70 @@ describe('reminderTriggers', () => {
     expect(trigger).toMatchObject({ kind: 'weekly', weekday: REVIEW_WEEKDAY, hour: 9, minute: 0 });
   });
 
-  it('schedules both when both are set', () => {
-    const triggers = reminderTriggers({ dailyMin: 1170, weeklyMin: 540 });
-    expect(triggers.map((t) => t.kind)).toEqual(['daily', 'weekly']);
-  });
-
   it('gives each trigger a stable identifier so it can be replaced rather than duplicated', () => {
     // Rescheduling happens on every save. Without stable ids the phone would accumulate a
     // new notification each time and fire a dozen at once.
     const first = reminderTriggers({ dailyMin: 1170, weeklyMin: 540 });
     const second = reminderTriggers({ dailyMin: 600, weeklyMin: 400 });
     expect(first.map((t) => t.id)).toEqual(second.map((t) => t.id));
+    expect(first.map((t) => t.id)).toEqual(['regymin-weekly-review']);
   });
 
   it('refuses a time outside the day rather than scheduling something impossible', () => {
-    expect(reminderTriggers({ dailyMin: 1440, weeklyMin: null })).toEqual([]);
-    expect(reminderTriggers({ dailyMin: -30, weeklyMin: null })).toEqual([]);
+    expect(reminderTriggers({ dailyMin: null, weeklyMin: 1440 })).toEqual([]);
+    expect(reminderTriggers({ dailyMin: null, weeklyMin: -30 })).toEqual([]);
+  });
+});
+
+describe('plannedDailyReminders', () => {
+  // Local time, as the phone's clock is: noon on Thursday 22 October 2026.
+  const NOON = new Date(2026, 9, 22, 12, 0, 0);
+  const plan = (over: Partial<Parameters<typeof plannedDailyReminders>[0]> = {}) =>
+    plannedDailyReminders({ dailyMin: 20 * 60 + 15, now: NOON, todayLogged: false, ...over });
+
+  it('is one reminder for each of the next days at the chosen time, starting today', () => {
+    const planned = plan();
+    expect(planned).toHaveLength(DAILY_HORIZON_DAYS);
+    expect(planned[0]).toMatchObject({ id: `${DAILY_REMINDER_ID}:2026-10-22` });
+    expect(planned[0].at).toEqual(new Date(2026, 9, 22, 20, 15, 0));
+    expect(planned[1].at).toEqual(new Date(2026, 9, 23, 20, 15, 0));
+    expect(planned[DAILY_HORIZON_DAYS - 1].id).toBe(`${DAILY_REMINDER_ID}:2026-12-05`);
+  });
+
+  it('leaves today out once today is logged, and keeps tomorrow on', () => {
+    const planned = plan({ todayLogged: true });
+    expect(planned[0].id).toBe(`${DAILY_REMINDER_ID}:2026-10-23`);
+    expect(planned).toHaveLength(DAILY_HORIZON_DAYS - 1);
+  });
+
+  it('leaves today out when its time has already passed, whether or not it is logged', () => {
+    const late = plan({ now: new Date(2026, 9, 22, 21, 0, 0) });
+    expect(late[0].id).toBe(`${DAILY_REMINDER_ID}:2026-10-23`);
+    // Exactly at the time is not in the future either.
+    expect(plan({ now: new Date(2026, 9, 22, 20, 15, 0) })[0].id).toBe(`${DAILY_REMINDER_ID}:2026-10-23`);
+    expect(plan({ now: new Date(2026, 9, 22, 20, 14, 59) })[0].id).toBe(`${DAILY_REMINDER_ID}:2026-10-22`);
+  });
+
+  it('is empty when reminders are off or the time is not a real time of day', () => {
+    expect(plan({ dailyMin: null })).toEqual([]);
+    expect(plan({ dailyMin: 1440 })).toEqual([]);
+    expect(plan({ dailyMin: -1 })).toEqual([]);
+  });
+
+  it('keeps the chosen clock time across a daylight-saving change', () => {
+    // US clocks go back on 1 November 2026: a day is 25 hours long. Adding 24 hours would drift the
+    // reminder an hour; it is built from the local calendar day instead.
+    const planned = plan({ now: new Date(2026, 9, 30, 12, 0, 0) });
+    const nov2 = planned.find((p) => p.id.endsWith('2026-11-02'))!;
+    expect(nov2.at.getHours()).toBe(20);
+    expect(nov2.at.getMinutes()).toBe(15);
+  });
+
+  it('says what is waiting and never what was missed, on every one', () => {
+    for (const p of plan()) {
+      expect(p.title).toBe(dailyReminderContent().title);
+      expect(p.body).toBe(dailyReminderContent().body);
+    }
   });
 });
 
