@@ -109,15 +109,16 @@ describe('what the backup is', () => {
   it('says before signing in that the backup is not encrypted, and what is in it', async () => {
     await renderCard();
 
-    expect(await screen.findByText(/not encrypted/i)).toBeTruthy();
-    expect(screen.getByText(/notes/i)).toBeTruthy();
+    expect(await screen.findByText(/does not encrypt it/i)).toBeTruthy();
+    // Everything that is in it, not only the free text: the log, the notes, the settings, Health numbers.
+    for (const part of [/your log/, /notes/, /settings/, /Health numbers/]) expect(screen.getByText(part)).toBeTruthy();
     expect(screen.queryByLabelText('Back up now')).toBeNull();
   });
 
   it('keeps saying it once signed in, where the button is', async () => {
     await renderSignedIn();
 
-    expect(screen.getByText(/not encrypted/i)).toBeTruthy();
+    expect(screen.getByText(/does not encrypt it/i)).toBeTruthy();
   });
 });
 
