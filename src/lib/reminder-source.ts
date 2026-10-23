@@ -4,6 +4,7 @@ import { takeFault } from '@/dev/faults';
 import {
   DAILY_REMINDER_ID,
   WEEKLY_REMINDER_ID,
+  plannedDailyReminders,
   reminderTriggers,
   type ReminderTrigger,
   type TimeOfDay,
@@ -59,20 +60,55 @@ export async function ensureReminderPermission(): Promise<boolean> {
   }
 }
 
+/** Whether the OS will deliver notifications now, asked without ever prompting. */
+export async function getReminderPermission(): Promise<boolean> {
+  try {
+    return (await Notifications.getPermissionsAsync()).granted;
+  } catch (error) {
+    console.error('Notification permission check failed:', error);
+    return false;
+  }
+}
+
+/** When "now" is and whether today is already logged: what the daily reminder depends on. */
+export interface ScheduleContext {
+  now?: Date;
+  todayLogged?: boolean;
+}
+
+type Times = { dailyMin: TimeOfDay; weeklyMin: TimeOfDay };
+
+/** An id this app scheduled: the weekly, the old repeating daily, or a dated daily. */
+const isOurs = (id: string) =>
+  id === DAILY_REMINDER_ID || id === WEEKLY_REMINDER_ID || id.startsWith(`${DAILY_REMINDER_ID}:`);
+
+async function pendingOurs(): Promise<string[]> {
+  const all = await Notifications.getAllScheduledNotificationsAsync();
+  return all.map((n) => n.identifier).filter(isOurs);
+}
+
+/** The ids that should be pending for these times, today and clock. */
+function wantedIds(times: Times, { now = new Date(), todayLogged = false }: ScheduleContext): string[] {
+  return [
+    ...reminderTriggers(times).map((t) => t.id),
+    ...plannedDailyReminders({ dailyMin: times.dailyMin, now, todayLogged }).map((p) => p.id),
+  ];
+}
+
 /**
  * Makes the OS match the settings, whatever it currently holds.
  *
- * Cancels first and reschedules from scratch rather than diffing. There are at most two
- * notifications and they are identified by fixed ids, so a full replace is both simpler and
- * immune to the failure that matters -- accumulating a duplicate on every save until the
- * phone fires a dozen at once.
+ * Cancels everything of ours first and reschedules from scratch rather than diffing: the weekly review
+ * under a fixed id, and the daily reminder as one notification for each of the next days, since a
+ * repeating daily one cannot skip a day already logged. A full replace is both simpler and immune to
+ * the failure that matters -- accumulating duplicates on every save until the phone fires a dozen at
+ * once. It lists what is pending and cancels only ours, so it also clears the repeating daily reminder
+ * an earlier version scheduled.
  */
-export async function syncReminders(times: { dailyMin: TimeOfDay; weeklyMin: TimeOfDay }): Promise<void> {
+export async function syncReminders(times: Times, ctx: ScheduleContext = {}): Promise<void> {
+  const { now = new Date(), todayLogged = false } = ctx;
   try {
-    await Promise.all([
-      Notifications.cancelScheduledNotificationAsync(DAILY_REMINDER_ID),
-      Notifications.cancelScheduledNotificationAsync(WEEKLY_REMINDER_ID),
-    ]);
+    await Promise.all((await pendingOurs()).map((id) => Notifications.cancelScheduledNotificationAsync(id)));
     for (const trigger of reminderTriggers(times)) {
       await Notifications.scheduleNotificationAsync({
         identifier: trigger.id,
@@ -80,28 +116,52 @@ export async function syncReminders(times: { dailyMin: TimeOfDay; weeklyMin: Tim
         trigger: triggerFor(trigger),
       });
     }
+    for (const planned of plannedDailyReminders({ dailyMin: times.dailyMin, now, todayLogged })) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: planned.id,
+        content: { title: planned.title, body: planned.body },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: planned.at },
+      });
+    }
   } catch (error) {
-    // A reminder that fails to schedule must not take a settings save down with it.
+    // A reminder that fails to schedule must not take a settings save with it.
     console.error('Failed to sync reminders:', error);
   }
 }
 
-/** Removes both, for turning reminders off entirely. */
+/**
+ * Brings the OS schedule back in line with the settings if it has drifted, without ever prompting.
+ *
+ * Run at launch and when the app returns to the foreground. It covers what nothing else does: a
+ * restore from another device brings the settings back without the pending notifications; the window
+ * of daily reminders rolls forward a day at a time; and today's comes off once today is logged. It
+ * compares ids only, because every change of time goes through `syncReminders`.
+ *
+ * 'blocked' means reminders are wanted but iOS will not deliver them, so nothing was scheduled.
+ */
+export async function reconcileReminders(times: Times, ctx: ScheduleContext = {}): Promise<'ok' | 'synced' | 'blocked'> {
+  try {
+    const wanted = new Set(wantedIds(times, ctx));
+    const pending = new Set(await pendingOurs());
+    if (wanted.size === pending.size && [...wanted].every((id) => pending.has(id))) return 'ok';
+    if (wanted.size > 0 && !(await getReminderPermission())) return 'blocked';
+    await syncReminders(times, ctx);
+    return 'synced';
+  } catch (error) {
+    console.error('Failed to reconcile reminders:', error);
+    return 'ok';
+  }
+}
+
+/** Removes everything of ours, for turning reminders off entirely. */
 export async function clearReminders(): Promise<void> {
   await syncReminders({ dailyMin: null, weeklyMin: null });
 }
 
 function triggerFor(trigger: ReminderTrigger): Notifications.NotificationTriggerInput {
-  if (trigger.kind === 'weekly') {
-    return {
-      type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-      weekday: trigger.weekday!,
-      hour: trigger.hour,
-      minute: trigger.minute,
-    };
-  }
   return {
-    type: Notifications.SchedulableTriggerInputTypes.DAILY,
+    type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+    weekday: trigger.weekday,
     hour: trigger.hour,
     minute: trigger.minute,
   };

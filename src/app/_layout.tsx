@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { ErrorBoundary } from '@/components/error-boundary';
+import { ReminderKeeper } from '@/components/reminder-keeper';
 import { DB_NAME, migrateDbIfNeeded } from '@/db/schema';
 import { installDbFaults } from '@/dev/db-faults';
 import { isFaultMenuEnabled } from '@/dev/faults';
@@ -25,6 +26,7 @@ export default function RootLayout() {
       <SQLiteProvider databaseName={DB_NAME} onInit={migrateDbIfNeeded}>
         <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
           <AnimatedSplashOverlay />
+          <ReminderKeeper />
           {/* A Stack at the root with the tabs as one of its screens. Detail screens sit
               alongside `(tabs)` and push over the whole tab bar -- the documented way to
               reach a screen that is not a tab. */}

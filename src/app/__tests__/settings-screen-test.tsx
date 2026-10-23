@@ -5,6 +5,7 @@ import SettingsScreen from '@/app/(tabs)/settings';
 import * as queries from '@/db/queries';
 import * as exportFile from '@/lib/export-file';
 import * as healthSource from '@/lib/health-source';
+import * as reminderSchedule from '@/lib/reminder-schedule';
 import * as reminderSource from '@/lib/reminder-source';
 
 /**
@@ -59,8 +60,11 @@ jest.mock('@/db/queries', () => ({
 
 jest.mock('@/lib/reminder-source', () => ({
   ensureReminderPermission: jest.fn(),
-  syncReminders: jest.fn(),
+  getReminderPermission: jest.fn(),
   clearReminders: jest.fn(),
+}));
+jest.mock('@/lib/reminder-schedule', () => ({
+  rescheduleReminders: jest.fn(),
 }));
 
 // HealthKit does not exist under jest. Unavailable by default, which is also how the screen
@@ -83,6 +87,7 @@ jest.mock('@/lib/db-backup', () => ({
 
 const mocked = queries as jest.Mocked<typeof queries>;
 const reminders = reminderSource as jest.Mocked<typeof reminderSource>;
+const schedule = reminderSchedule as jest.Mocked<typeof reminderSchedule>;
 const exporting = exportFile as jest.Mocked<typeof exportFile>;
 const health = healthSource as jest.Mocked<typeof healthSource>;
 
@@ -116,7 +121,8 @@ beforeEach(() => {
   mocked.resetAllData.mockResolvedValue(undefined);
   mocked.setReminderTimes.mockResolvedValue(undefined);
   reminders.ensureReminderPermission.mockResolvedValue(true);
-  reminders.syncReminders.mockResolvedValue(undefined);
+  reminders.getReminderPermission.mockResolvedValue(true);
+  schedule.rescheduleReminders.mockResolvedValue(undefined);
   reminders.clearReminders.mockResolvedValue(undefined);
   mocked.setHealthSyncEnabled.mockResolvedValue(undefined);
   exporting.exportCsv.mockResolvedValue({ status: 'shared' });
@@ -241,7 +247,7 @@ describe('the Settings screen', () => {
 
       expect(await screen.findByText(/could not be saved/)).toBeTruthy();
       expect(screen.getByLabelText('Log today').props.value).toBe(false);
-      expect(reminders.syncReminders).not.toHaveBeenCalled();
+      expect(schedule.rescheduleReminders).not.toHaveBeenCalled();
     });
 
     it('holds Save and the other switch while a reminder is being written, so neither can overwrite it', async () => {
@@ -301,23 +307,52 @@ describe('the Settings screen', () => {
     it('tells the phone about the reminders on every Save, so the schedule cannot drift from the settings', async () => {
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60, weeklyReminderMin: null });
       await renderSettings();
-      reminders.syncReminders.mockClear();
+      schedule.rescheduleReminders.mockClear();
 
       await fireEvent.press(screen.getByLabelText('Save'));
 
-      await waitFor(() => expect(reminders.syncReminders).toHaveBeenCalledWith({ dailyMin: 20 * 60, weeklyMin: null }));
+      await waitFor(() => expect(schedule.rescheduleReminders).toHaveBeenCalledWith(mockDb, { dailyMin: 20 * 60, weeklyMin: null }));
     });
 
     it('does not tell the phone anything when the Save itself fails', async () => {
       jest.spyOn(console, 'error').mockImplementation(() => {});
       mocked.updateSettings.mockRejectedValue(new Error('disk full'));
       await renderSettings();
-      reminders.syncReminders.mockClear();
+      schedule.rescheduleReminders.mockClear();
 
       await fireEvent.press(screen.getByLabelText('Save'));
 
       await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
-      expect(reminders.syncReminders).not.toHaveBeenCalled();
+      expect(schedule.rescheduleReminders).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reminders that iOS is blocking', () => {
+    // The note used to last one screen: it was set by the switch or the restore and gone on the next load,
+    // leaving switches on that deliver nothing. It follows the truth now, every time the screen loads.
+    it('says so when reminders are on and iOS will not deliver them', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+      reminders.getReminderPermission.mockResolvedValue(false);
+      await renderSettings();
+
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+    });
+
+    it('says nothing when they are on and delivered', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+      reminders.getReminderPermission.mockResolvedValue(true);
+      await renderSettings();
+
+      await waitFor(() => expect(reminders.getReminderPermission).toHaveBeenCalled());
+      expect(screen.queryByText(/blocking notifications/)).toBeNull();
+    });
+
+    it('does not ask the OS, or say anything, when no reminder is on', async () => {
+      reminders.getReminderPermission.mockResolvedValue(false);
+      await renderSettings();
+
+      expect(reminders.getReminderPermission).not.toHaveBeenCalled();
+      expect(screen.queryByText(/blocking notifications/)).toBeNull();
     });
   });
 
@@ -330,7 +365,7 @@ describe('the Settings screen', () => {
     await waitFor(() => expect(mocked.setReminderTimes).toHaveBeenCalled());
     expect(mocked.setReminderTimes).toHaveBeenCalledWith(mockDb, expect.objectContaining({ dailyMin: expect.any(Number) }));
     // The OS holds its own copy of the schedule, so the column alone is not enough.
-    expect(reminders.syncReminders).toHaveBeenCalled();
+    expect(schedule.rescheduleReminders).toHaveBeenCalled();
   });
 
   describe('after a restore', () => {
@@ -340,7 +375,7 @@ describe('the Settings screen', () => {
     const restoreWith = async (times: { dailyReminderMin: number | null; weeklyReminderMin: number | null }) => {
       await renderSettings();
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, ...times });
-      reminders.syncReminders.mockClear();
+      schedule.rescheduleReminders.mockClear();
       reminders.ensureReminderPermission.mockClear();
       await act(async () => {
         await mockOnRestored!();
@@ -350,7 +385,7 @@ describe('the Settings screen', () => {
     it('schedules the reminders that came back, on the phone as well as in the settings', async () => {
       await restoreWith({ dailyReminderMin: 20 * 60, weeklyReminderMin: 9 * 60 });
 
-      expect(reminders.syncReminders).toHaveBeenCalledWith({ dailyMin: 20 * 60, weeklyMin: 9 * 60 });
+      expect(schedule.rescheduleReminders).toHaveBeenCalledWith(mockDb, { dailyMin: 20 * 60, weeklyMin: 9 * 60 });
     });
 
     it('shows the restored times', async () => {
@@ -364,7 +399,7 @@ describe('the Settings screen', () => {
 
       expect(reminders.ensureReminderPermission).toHaveBeenCalledTimes(1);
       expect(reminders.ensureReminderPermission.mock.invocationCallOrder[0]).toBeLessThan(
-        reminders.syncReminders.mock.invocationCallOrder[0]
+        schedule.rescheduleReminders.mock.invocationCallOrder[0]
       );
     });
 
@@ -385,13 +420,13 @@ describe('the Settings screen', () => {
       // The permission question is still unanswered, and the screen already has the restored times.
       await waitFor(() => expect(reminders.ensureReminderPermission).toHaveBeenCalled());
       expect(screen.getByLabelText('Log today').props.value).toBe(true);
-      expect(reminders.syncReminders).not.toHaveBeenCalled();
+      expect(schedule.rescheduleReminders).not.toHaveBeenCalled();
 
       await act(async () => {
         answer(true);
         await finished;
       });
-      expect(reminders.syncReminders).toHaveBeenCalledWith({ dailyMin: 20 * 60, weeklyMin: null });
+      expect(schedule.rescheduleReminders).toHaveBeenCalledWith(mockDb, { dailyMin: 20 * 60, weeklyMin: null });
     });
 
     it('says when iOS is blocking them, and still leaves the schedule matching the settings', async () => {
@@ -400,13 +435,13 @@ describe('the Settings screen', () => {
       await restoreWith({ dailyReminderMin: 20 * 60, weeklyReminderMin: null });
 
       expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
-      expect(reminders.syncReminders).toHaveBeenCalledWith({ dailyMin: 20 * 60, weeklyMin: null });
+      expect(schedule.rescheduleReminders).toHaveBeenCalledWith(mockDb, { dailyMin: 20 * 60, weeklyMin: null });
     });
 
     it('clears the phone\'s own schedule when the backup has reminders off, without asking for anything', async () => {
       await restoreWith({ dailyReminderMin: null, weeklyReminderMin: null });
 
-      expect(reminders.syncReminders).toHaveBeenCalledWith({ dailyMin: null, weeklyMin: null });
+      expect(schedule.rescheduleReminders).toHaveBeenCalledWith(mockDb, { dailyMin: null, weeklyMin: null });
       expect(reminders.ensureReminderPermission).not.toHaveBeenCalled();
     });
 

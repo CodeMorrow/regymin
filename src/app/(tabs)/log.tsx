@@ -32,6 +32,7 @@ import type { DailyEntryPatch } from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
 import { describeUnreadable, type HealthPart } from '@/lib/health';
 import { linkedDay } from '@/lib/linked-day';
+import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
 import {
   ENERGY_RATING_OPTIONS,
@@ -344,6 +345,8 @@ export default function LogScreen() {
           run(
             async () => {
               await serializeWrite(() => deleteDailyEntry(db, date));
+              // Today has no entry again, so today's reminder comes back.
+              if (date === today) rescheduleReminders(db).catch(() => {});
               setValues(emptyValues);
               setEnergy('');
               setSleepQuality('');
@@ -388,6 +391,9 @@ export default function LogScreen() {
     run(
       async () => {
         await serializeWrite(() => upsertDailyEntry(db, entry));
+        // Today now has an entry, so today's reminder comes off. Not awaited: the save is done, and a
+        // scheduling problem must not undo it.
+        if (entry.date === today) rescheduleReminders(db).catch(() => {});
         dirtyRef.current = false;
         setHasEntry(true);
         // Stays here: leaving is the person's choice. Navigating away after a delay left a window in

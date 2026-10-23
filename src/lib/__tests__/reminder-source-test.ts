@@ -1,4 +1,4 @@
-import { DAILY_REMINDER_ID, WEEKLY_REMINDER_ID, REVIEW_WEEKDAY } from '@/lib/reminders';
+import { DAILY_HORIZON_DAYS, DAILY_REMINDER_ID, WEEKLY_REMINDER_ID, REVIEW_WEEKDAY } from '@/lib/reminders';
 
 /**
  * The thin layer between the reminder decisions and the OS scheduler.
@@ -12,23 +12,40 @@ import { DAILY_REMINDER_ID, WEEKLY_REMINDER_ID, REVIEW_WEEKDAY } from '@/lib/rem
 
 const DAILY = 20 * 60 + 15;
 const WEEKLY = 9 * 60 + 30;
+/** Noon on Thursday 22 October 2026, local time: before the 20:15 reminder. */
+const NOON = new Date(2026, 9, 22, 12, 0, 0);
+const dailyId = (day: string) => `${DAILY_REMINDER_ID}:${day}`;
 
-function load() {
+interface Pending {
+  identifier: string;
+}
+
+function load(initial: Pending[] = []) {
   jest.resetModules();
   const calls: string[] = [];
+  /** What the fake OS holds, kept up to date by schedule and cancel the way the real one is. */
+  const pending: Pending[] = [...initial];
   const notifications = {
-    SchedulableTriggerInputTypes: { DAILY: 'daily', WEEKLY: 'weekly' },
+    SchedulableTriggerInputTypes: { DATE: 'date', WEEKLY: 'weekly' },
     setNotificationHandler: jest.fn(),
     getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),
     requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
-    cancelScheduledNotificationAsync: jest.fn(async (id: string) => void calls.push(`cancel:${id}`)),
-    scheduleNotificationAsync: jest.fn(async (request: { identifier: string }) => void calls.push(`schedule:${request.identifier}`)),
+    getAllScheduledNotificationsAsync: jest.fn(async () => pending.map((p) => ({ ...p }))),
+    cancelScheduledNotificationAsync: jest.fn(async (id: string) => {
+      calls.push(`cancel:${id}`);
+      const at = pending.findIndex((p) => p.identifier === id);
+      if (at >= 0) pending.splice(at, 1);
+    }),
+    scheduleNotificationAsync: jest.fn(async (request: { identifier: string }) => {
+      calls.push(`schedule:${request.identifier}`);
+      pending.push({ identifier: request.identifier });
+    }),
   };
   jest.doMock('expo-notifications', () => notifications);
 
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const source = require('@/lib/reminder-source') as typeof import('@/lib/reminder-source');
-  return { source, notifications, calls };
+  return { source, notifications, calls, pending };
 }
 
 beforeEach(() => {
@@ -98,21 +115,45 @@ describe('ensureReminderPermission', () => {
 });
 
 describe('syncReminders', () => {
-  it('schedules a daily reminder at the chosen time', async () => {
-    const { source, notifications } = load();
-    await source.syncReminders({ dailyMin: DAILY, weeklyMin: null });
+  const sync = (source: ReturnType<typeof load>['source'], times: { dailyMin: number | null; weeklyMin: number | null }, over = {}) =>
+    source.syncReminders(times, { now: NOON, todayLogged: false, ...over });
+  const scheduledIds = (calls: string[]) => calls.filter((c) => c.startsWith('schedule:')).map((c) => c.slice(9));
 
-    expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+  it('schedules the daily reminder a day at a time, at the chosen time, starting today', async () => {
+    const { source, notifications } = load();
+    await sync(source, { dailyMin: DAILY, weeklyMin: null });
+
+    expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(DAILY_HORIZON_DAYS);
     expect(notifications.scheduleNotificationAsync).toHaveBeenCalledWith({
-      identifier: DAILY_REMINDER_ID,
+      identifier: dailyId('2026-10-22'),
       content: { title: expect.any(String), body: expect.any(String) },
-      trigger: { type: 'daily', hour: 20, minute: 15 },
+      trigger: { type: 'date', date: new Date(2026, 9, 22, 20, 15, 0) },
     });
+    expect(notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ identifier: dailyId('2026-10-23'), trigger: { type: 'date', date: new Date(2026, 9, 23, 20, 15, 0) } })
+    );
   });
 
-  it('schedules the weekly review on its weekday at the chosen time', async () => {
+  it('leaves today out once today is logged, so you are not asked for what you have done', async () => {
+    const { source, calls } = load();
+    await sync(source, { dailyMin: DAILY, weeklyMin: null }, { todayLogged: true });
+
+    const ids = scheduledIds(calls);
+    expect(ids).not.toContain(dailyId('2026-10-22'));
+    expect(ids[0]).toBe(dailyId('2026-10-23'));
+    expect(ids).toHaveLength(DAILY_HORIZON_DAYS - 1);
+  });
+
+  it('leaves today out when its time has already passed', async () => {
+    const { source, calls } = load();
+    await sync(source, { dailyMin: DAILY, weeklyMin: null }, { now: new Date(2026, 9, 22, 21, 0, 0) });
+
+    expect(scheduledIds(calls)[0]).toBe(dailyId('2026-10-23'));
+  });
+
+  it('schedules the weekly review as a repeat on its weekday at the chosen time', async () => {
     const { source, notifications } = load();
-    await source.syncReminders({ dailyMin: null, weeklyMin: WEEKLY });
+    await sync(source, { dailyMin: null, weeklyMin: WEEKLY });
 
     expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
     expect(notifications.scheduleNotificationAsync).toHaveBeenCalledWith({
@@ -124,45 +165,75 @@ describe('syncReminders', () => {
 
   it('schedules both when both are set', async () => {
     const { source, calls } = load();
-    await source.syncReminders({ dailyMin: DAILY, weeklyMin: WEEKLY });
+    await sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY });
 
-    expect(calls.filter((c) => c.startsWith('schedule:'))).toEqual([
-      `schedule:${DAILY_REMINDER_ID}`,
-      `schedule:${WEEKLY_REMINDER_ID}`,
-    ]);
+    const ids = scheduledIds(calls);
+    expect(ids).toContain(WEEKLY_REMINDER_ID);
+    expect(ids.filter((id) => id.startsWith(`${DAILY_REMINDER_ID}:`))).toHaveLength(DAILY_HORIZON_DAYS);
   });
 
-  it('cancels both fixed ids before scheduling anything, so a save never stacks duplicates', async () => {
-    const { source, calls } = load();
-    await source.syncReminders({ dailyMin: DAILY, weeklyMin: WEEKLY });
+  it('clears every pending daily reminder, old kind and dated, and the weekly, before scheduling anything', async () => {
+    // The pre-existing repeating id, yesterday's leftover, a future dated one, the weekly, and something
+    // that is not ours and must be left alone.
+    const { source, calls } = load([
+      { identifier: DAILY_REMINDER_ID },
+      { identifier: dailyId('2026-10-21') },
+      { identifier: dailyId('2026-11-30') },
+      { identifier: WEEKLY_REMINDER_ID },
+      { identifier: 'someone-elses' },
+    ]);
+    await sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY });
 
     const firstSchedule = calls.findIndex((c) => c.startsWith('schedule:'));
     expect(calls.slice(0, firstSchedule).sort()).toEqual(
-      [`cancel:${DAILY_REMINDER_ID}`, `cancel:${WEEKLY_REMINDER_ID}`].sort()
+      [
+        `cancel:${DAILY_REMINDER_ID}`,
+        `cancel:${dailyId('2026-10-21')}`,
+        `cancel:${dailyId('2026-11-30')}`,
+        `cancel:${WEEKLY_REMINDER_ID}`,
+      ].sort()
     );
+    expect(calls).not.toContain('cancel:someone-elses');
   });
 
-  it('cancels and schedules nothing more when both are off', async () => {
-    const { source, notifications, calls } = load();
-    await source.syncReminders({ dailyMin: null, weeklyMin: null });
+  it('never stacks: syncing twice leaves one of each', async () => {
+    const { source, pending } = load();
+    await sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY });
+    await sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY });
 
-    expect(calls).toHaveLength(2);
+    expect(pending).toHaveLength(DAILY_HORIZON_DAYS + 1);
+    expect(new Set(pending.map((p) => p.identifier)).size).toBe(pending.length);
+  });
+
+  it('cancels what is pending and schedules nothing when both are off', async () => {
+    const { source, notifications, pending } = load([{ identifier: dailyId('2026-10-23') }, { identifier: WEEKLY_REMINDER_ID }]);
+    await sync(source, { dailyMin: null, weeklyMin: null });
+
+    expect(pending).toEqual([]);
     expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
   it('drops a time that is not a real time of day rather than scheduling hour 24', async () => {
     // Scheduling an out-of-range hour fails silently, not loudly.
     const { source, notifications } = load();
-    await source.syncReminders({ dailyMin: 24 * 60, weeklyMin: -5 });
+    await sync(source, { dailyMin: 24 * 60, weeklyMin: -5 });
 
     expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
   it('does not schedule on top of a cancel that failed', async () => {
-    const { source, notifications } = load();
+    const { source, notifications } = load([{ identifier: WEEKLY_REMINDER_ID }]);
     notifications.cancelScheduledNotificationAsync.mockRejectedValue(new Error('native'));
 
-    await expect(source.syncReminders({ dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBeUndefined();
+    await expect(sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBeUndefined();
+    expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
+  it('does not schedule on top of a list it could not read', async () => {
+    const { source, notifications } = load();
+    notifications.getAllScheduledNotificationsAsync.mockRejectedValue(new Error('native'));
+
+    await expect(sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBeUndefined();
     expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
@@ -170,16 +241,137 @@ describe('syncReminders', () => {
     const { source, notifications } = load();
     notifications.scheduleNotificationAsync.mockRejectedValue(new Error('native'));
 
-    await expect(source.syncReminders({ dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBeUndefined();
+    await expect(sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBeUndefined();
+  });
+});
+
+describe('getReminderPermission', () => {
+  it('reports what the OS already says, without ever prompting', async () => {
+    const { source, notifications } = load();
+    notifications.getPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
+    expect(await source.getReminderPermission()).toBe(true);
+
+    notifications.getPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: true });
+    expect(await source.getReminderPermission()).toBe(false);
+    expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('is false, not a crash, when the permission API throws', async () => {
+    const { source, notifications } = load();
+    notifications.getPermissionsAsync.mockRejectedValue(new Error('native'));
+    expect(await source.getReminderPermission()).toBe(false);
+  });
+});
+
+describe('reconcileReminders', () => {
+  // Run at launch and when the app returns to the foreground. It never asks for permission: a prompt
+  // before you have any reason to want one is the fastest route to a permanent denial.
+  const reconcile = (source: ReturnType<typeof load>['source'], times: { dailyMin: number | null; weeklyMin: number | null }, over = {}) =>
+    source.reconcileReminders(times, { now: NOON, todayLogged: false, ...over });
+  const granted = (n: ReturnType<typeof load>['notifications']) =>
+    n.getPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
+
+  it('schedules what is missing when the phone has nothing, as after a restore from another device', async () => {
+    const { source, notifications, pending } = load();
+    granted(notifications);
+
+    expect(await reconcile(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).toBe('synced');
+
+    expect(pending).toHaveLength(DAILY_HORIZON_DAYS + 1);
+  });
+
+  it('does nothing when what is pending already matches', async () => {
+    const { source, notifications, calls } = load();
+    granted(notifications);
+    await source.syncReminders({ dailyMin: DAILY, weeklyMin: WEEKLY }, { now: NOON, todayLogged: false });
+    calls.length = 0;
+
+    expect(await reconcile(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).toBe('ok');
+
+    expect(calls).toEqual([]);
+  });
+
+  it('rolls the window forward when a day has passed', async () => {
+    const { source, notifications, pending } = load();
+    granted(notifications);
+    await source.syncReminders({ dailyMin: DAILY, weeklyMin: null }, { now: NOON, todayLogged: false });
+
+    const result = await reconcile(source, { dailyMin: DAILY, weeklyMin: null }, { now: new Date(2026, 9, 23, 12, 0, 0) });
+
+    expect(result).toBe('synced');
+    expect(pending.map((p) => p.identifier)).toContain(dailyId('2026-12-06'));
+    expect(pending.map((p) => p.identifier)).not.toContain(dailyId('2026-10-22'));
+  });
+
+  it('takes today off once today has been logged, and puts it back if the day is cleared', async () => {
+    const { source, notifications, pending } = load();
+    granted(notifications);
+    await source.syncReminders({ dailyMin: DAILY, weeklyMin: null }, { now: NOON, todayLogged: false });
+    expect(pending.map((p) => p.identifier)).toContain(dailyId('2026-10-22'));
+
+    await reconcile(source, { dailyMin: DAILY, weeklyMin: null }, { todayLogged: true });
+    expect(pending.map((p) => p.identifier)).not.toContain(dailyId('2026-10-22'));
+
+    await reconcile(source, { dailyMin: DAILY, weeklyMin: null }, { todayLogged: false });
+    expect(pending.map((p) => p.identifier)).toContain(dailyId('2026-10-22'));
+  });
+
+  it('cancels what is pending when the settings say off, as after a restore with reminders off', async () => {
+    const { source, notifications, pending } = load([{ identifier: dailyId('2026-10-23') }, { identifier: WEEKLY_REMINDER_ID }]);
+    granted(notifications);
+
+    expect(await reconcile(source, { dailyMin: null, weeklyMin: null })).toBe('synced');
+
+    expect(pending).toEqual([]);
+  });
+
+  it('says it is blocked, and schedules nothing, when reminders are wanted but iOS has refused', async () => {
+    const { source, notifications, calls } = load();
+    notifications.getPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: false });
+
+    expect(await reconcile(source, { dailyMin: DAILY, weeklyMin: null })).toBe('blocked');
+
+    expect(calls).toEqual([]);
+    expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('does not touch permission, or anything, when nothing is wanted and nothing is pending', async () => {
+    const { source, notifications, calls } = load();
+
+    expect(await reconcile(source, { dailyMin: null, weeklyMin: null })).toBe('ok');
+
+    expect(calls).toEqual([]);
+    expect(notifications.getPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('leaves something that is not ours alone', async () => {
+    const { source, notifications, pending } = load([{ identifier: 'someone-elses' }]);
+    granted(notifications);
+
+    await reconcile(source, { dailyMin: DAILY, weeklyMin: null });
+
+    expect(pending.map((p) => p.identifier)).toContain('someone-elses');
+  });
+
+  it('never throws, and says it did nothing, when the OS fails', async () => {
+    const { source, notifications } = load();
+    granted(notifications);
+    notifications.getAllScheduledNotificationsAsync.mockRejectedValue(new Error('native'));
+
+    await expect(reconcile(source, { dailyMin: DAILY, weeklyMin: null })).resolves.toBe('ok');
   });
 });
 
 describe('clearReminders', () => {
-  it('removes both reminders and schedules none', async () => {
-    const { source, notifications, calls } = load();
+  it('removes every pending reminder of ours and schedules none', async () => {
+    const { source, notifications, pending } = load([
+      { identifier: DAILY_REMINDER_ID },
+      { identifier: dailyId('2026-10-23') },
+      { identifier: WEEKLY_REMINDER_ID },
+    ]);
     await source.clearReminders();
 
-    expect(calls.sort()).toEqual([`cancel:${DAILY_REMINDER_ID}`, `cancel:${WEEKLY_REMINDER_ID}`].sort());
+    expect(pending).toEqual([]);
     expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 });
@@ -212,8 +404,8 @@ describe('injected faults', () => {
     const { source, notifications } = load();
     arm('on');
 
-    await source.syncReminders({ dailyMin: DAILY, weeklyMin: null });
+    await source.syncReminders({ dailyMin: DAILY, weeklyMin: null }, { now: NOON, todayLogged: false });
 
-    expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(DAILY_HORIZON_DAYS);
   });
 });

@@ -12,7 +12,8 @@ import { FaultMenu } from '@/dev/fault-ui';
 import { Field } from '@/components/field';
 import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
-import { clearReminders, ensureReminderPermission, syncReminders } from '@/lib/reminder-source';
+import { rescheduleReminders } from '@/lib/reminder-schedule';
+import { clearReminders, ensureReminderPermission, getReminderPermission } from '@/lib/reminder-source';
 import {
   DEFAULT_DAILY_REMINDER_MIN,
   DEFAULT_WEEKLY_REMINDER_MIN,
@@ -171,6 +172,13 @@ export default function SettingsScreen() {
         setTrainingTime(s.trainingTime ?? '');
         setTrainingPlace(s.trainingPlace ?? '');
         setSaved(false);
+        // The note follows what iOS will actually do, every time the screen loads, not only on the screen
+        // that set a reminder. Asked without blocking the form, and never prompting.
+        if (s.dailyReminderMin != null || s.weeklyReminderMin != null) {
+          getReminderPermission().then((permitted) => {
+            if (!cancelled()) setReminderNote(permitted ? null : REMINDERS_BLOCKED_NOTE);
+          });
+        }
       } catch (error) {
         console.error('Failed to load settings:', error);
         if (!cancelled()) setLoadFailed(true);
@@ -215,7 +223,7 @@ export default function SettingsScreen() {
       // The OS holds its own copy of the schedule, so it has to be told every time the
       // times change. Without this the setting and the notification quietly diverge and
       // the app looks like it is ignoring you.
-      await syncReminders(times);
+      await rescheduleReminders(db, times);
     } catch (error) {
       console.error('Failed to update reminders:', error);
       setReminderNote('That reminder could not be saved. Please try again.');
@@ -244,7 +252,7 @@ export default function SettingsScreen() {
       const times = { dailyMin: restored.dailyReminderMin, weeklyMin: restored.weeklyReminderMin };
       const turningOn = times.dailyMin != null || times.weeklyMin != null;
       const permitted = !turningOn || (await ensureReminderPermission());
-      await syncReminders(times);
+      await rescheduleReminders(db, times);
       setReminderNote(permitted ? null : REMINDERS_BLOCKED_NOTE);
     } catch (error) {
       console.error('Failed to update reminders after a restore:', error);
@@ -275,7 +283,7 @@ export default function SettingsScreen() {
         );
         // The OS holds its own copy of the reminder schedule (see `applyReminder`); telling it on every
         // Save keeps the two from drifting, and it cannot duplicate one, since it replaces the schedule.
-        await syncReminders({ dailyMin: dailyReminder, weeklyMin: weeklyReminder });
+        await rescheduleReminders(db, { dailyMin: dailyReminder, weeklyMin: weeklyReminder });
         // Re-read so the derived targets below reflect what was actually persisted rather
         // than the in-flight text fields.
         setSettings(await getSettings(db));

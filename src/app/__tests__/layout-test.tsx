@@ -48,6 +48,10 @@ function loadLayout({ dev, flag }: { dev: boolean; flag?: string }) {
     SQLiteProvider: ({ children }: { children: unknown }) => children,
   }));
   jest.doMock('@/components/animated-icon', () => ({ AnimatedSplashOverlay: () => null }));
+  jest.doMock('@/components/reminder-keeper', () => {
+    const { Text: Label } = jest.requireActual<typeof import('react-native')>('react-native');
+    return { ReminderKeeper: () => <Label>the reminder keeper</Label> };
+  });
   jest.doMock('@/db/schema', () => ({ DB_NAME: 'regymin.db', migrateDbIfNeeded: jest.fn() }));
   jest.doMock('@/dev/fault-ui', () => {
     const { Text: Label } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -92,6 +96,15 @@ describe('a build with the menu', () => {
     await render(<Layout />);
 
     expect(screen.getByText('the stack')).toBeTruthy();
+  });
+
+  it('keeps the reminders in step from the root, in every build', async () => {
+    for (const build of [{ dev: true }, { dev: false }] as const) {
+      const { Layout } = loadLayout(build);
+      const view = await render(<Layout />);
+      expect(screen.getByText('the reminder keeper')).toBeTruthy();
+      await view.unmount();
+    }
   });
 });
 

@@ -7,6 +7,7 @@ import * as queries from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
 import { toDateKey, workoutTypeForDate } from '@/lib/calculations';
 import * as health from '@/lib/health-source';
+import * as reminderSchedule from '@/lib/reminder-schedule';
 
 /**
  * The Log screen, rendered.
@@ -67,8 +68,12 @@ jest.mock('@/lib/health-source', () => ({
   readHealthDay: jest.fn(),
 }));
 
+// The scheduler has its own tests; this screen only has to say when today's entry appears or goes.
+jest.mock('@/lib/reminder-schedule', () => ({ rescheduleReminders: jest.fn() }));
+
 const mocked = queries as jest.Mocked<typeof queries>;
 const mockedHealth = health as jest.Mocked<typeof health>;
+const schedule = reminderSchedule as jest.Mocked<typeof reminderSchedule>;
 
 const SETTINGS = {
   id: 1 as const,
@@ -129,6 +134,7 @@ beforeEach(() => {
   mocked.upsertDailyEntry.mockResolvedValue(undefined);
   mocked.deleteDailyEntry.mockResolvedValue(undefined);
   mockedHealth.readHealthDay.mockResolvedValue(NO_HEALTH);
+  schedule.rescheduleReminders.mockResolvedValue(undefined);
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 
@@ -469,6 +475,78 @@ describe('the discard prompt', () => {
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '229');
     await fireEvent.press(screen.getByLabelText('Previous day'));
     expect(Alert.alert).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('the daily reminder, and logging today', () => {
+  // The daily reminder is scheduled a day at a time so that today's can come off once today is logged.
+  // This screen is where an entry for today appears or goes, so it says so.
+  it('reschedules after today is saved, so today\'s reminder comes off', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(schedule.rescheduleReminders).toHaveBeenCalledWith(mockDb));
+    expect(schedule.rescheduleReminders).toHaveBeenCalledTimes(1);
+    // After the write, not before: the scheduler reads the database to see whether today is logged.
+    expect(mocked.upsertDailyEntry.mock.invocationCallOrder[0]).toBeLessThan(
+      schedule.rescheduleReminders.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('does not reschedule after saving some other day, which changes nothing about today', async () => {
+    await renderLog();
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenCalledTimes(2));
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(schedule.rescheduleReminders).not.toHaveBeenCalled();
+  });
+
+  it('does not reschedule when the save fails, since nothing was logged', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mocked.upsertDailyEntry.mockRejectedValue(new Error('database is locked'));
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
+    expect(schedule.rescheduleReminders).not.toHaveBeenCalled();
+  });
+
+  it('reschedules after today is cleared, so today\'s reminder comes back', async () => {
+    mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), weight: 228 }));
+    await renderLog();
+    await fireEvent.press(await screen.findByLabelText('Clear this day'));
+    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => buttons.find((b) => b.text === 'Clear')!.onPress!());
+
+    await waitFor(() => expect(schedule.rescheduleReminders).toHaveBeenCalledWith(mockDb));
+  });
+
+  it('does not reschedule after clearing some other day', async () => {
+    mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-12', weight: 228 }));
+    const view = await renderLog();
+    mockParams = { date: '2026-08-12' };
+    await view.rerender(<LogScreen />);
+    await fireEvent.press(await screen.findByLabelText('Clear this day'));
+    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => buttons.find((b) => b.text === 'Clear')!.onPress!());
+
+    await waitFor(() => expect(mocked.deleteDailyEntry).toHaveBeenCalledWith(mockDb, '2026-08-12'));
+    expect(schedule.rescheduleReminders).not.toHaveBeenCalled();
+  });
+
+  it('does not let a scheduling problem undo a save that worked', async () => {
+    schedule.rescheduleReminders.mockRejectedValue(new Error('native'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    expect(await screen.findByText('Saved ✓')).toBeTruthy();
   });
 });
 
