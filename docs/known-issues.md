@@ -28,6 +28,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 10b | Rating only some sessions of a window (or stopping) made the same sets read as a drop and raised a false "drifting down" cut warning; a window that mixes rated and unrated sessions is now judged by the sets as logged for the warning, so, while the window stays mixed, a rating can neither raise it nor hide a real fall (the trend itself still reports what it measured) | #35 |
 | 11 | The weekly cut suggestion ignored the calorie floor; it now holds ("you are at your calorie floor") when the largest suggested cut would take the target under 2200. Adding calories is never held; an unknown target means no check | #36 |
 | 13 | Restoring a backup from before schema v11 left the equipment list empty, so swap suggestions offered only bodyweight alternatives; a backup with no equipment list now takes the fresh-install default (an empty list that is there stays empty) | #37 |
+| 22 | The cloud backup is plaintext; by decision it stays unencrypted, and the cloud card and README now say so plainly before sign-in | #38 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -56,8 +57,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **20. Dependencies nothing references.** `expo-device`, `expo-font`, `expo-linking` and `expo-system-ui` have no import in `src` and no mention in `app.json`. `react-native-gesture-handler`, `react-native-screens` and `react-native-nitro-modules` are also unreferenced but are plausibly peer or native requirements of other packages and should not be removed without checking. *Known: read.*
 
 **21. The Firestore rules are not in the repo.** There is no `firestore.rules` or `firebase.json`, so the rule that keeps `backups/{uid}` private to its owner, the Apple provider setup and the API key's restrictions cannot be checked from here. The Firebase API key and project id are committed in `app.json` and documented as non-secret. *Known: read (absence); the live configuration is unverified.*
-
-**22. The backup is plaintext.** The whole database, including free-text notes and Health-derived values, is uploaded as one JSON string, only on a button press. That matches GOALS ("nothing leaves unless you press a button") but is unencrypted third-party storage of health data. *Known: read.*
 
 **23. The fault menu ships in `preview` builds.** It is enabled by `EXPO_PUBLIC_FAULT_MENU=1`, set only on the `preview` EAS profile and pinned by a test, so it is not reachable in production; a `preview` build does carry the database fault patcher. *Known: read.*
 

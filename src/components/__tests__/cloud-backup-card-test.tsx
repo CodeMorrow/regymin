@@ -103,6 +103,24 @@ describe('a build without Firebase', () => {
   });
 });
 
+describe('what the backup is', () => {
+  // The whole database goes up as readable text -- notes and Health-derived values included -- and the
+  // person decides whether to press the button on that basis, so it is said before they sign in.
+  it('says before signing in that the backup is not encrypted, and what is in it', async () => {
+    await renderCard();
+
+    expect(await screen.findByText(/not encrypted/i)).toBeTruthy();
+    expect(screen.getByText(/notes/i)).toBeTruthy();
+    expect(screen.queryByLabelText('Back up now')).toBeNull();
+  });
+
+  it('keeps saying it once signed in, where the button is', async () => {
+    await renderSignedIn();
+
+    expect(screen.getByText(/not encrypted/i)).toBeTruthy();
+  });
+});
+
 describe('signing in', () => {
   it('explains where Apple sign-in does not work instead of offering a button that cannot', async () => {
     mockedAuth.isAppleSignInAvailable.mockResolvedValue(false);

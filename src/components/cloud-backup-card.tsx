@@ -155,7 +155,9 @@ export function CloudBackupCard({ onRestored }: { onRestored: () => void }) {
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         A copy of everything, kept under your Apple ID. This is the one that survives a lost
-        phone — sign in on the new one and restore.
+        phone — sign in on the new one and restore. It is not encrypted: your notes and any
+        Health numbers saved with each day are stored as readable text in this app's cloud
+        project.
       </ThemedText>
 
       {appleAvailable === false ? (
