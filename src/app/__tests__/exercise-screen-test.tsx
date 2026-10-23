@@ -157,7 +157,9 @@ describe('the exercise screen', () => {
     ]);
     await renderExercise();
 
-    expect(await screen.findByText(/counted on your last where you rated the effort/)).toBeTruthy();
+    // Mixed readings are not compared: the sets as logged are used and the ratings are left out.
+    expect(await screen.findByText(/best set as logged/)).toBeTruthy();
+    expect(screen.getByText(/ratings are left out/)).toBeTruthy();
   });
 
   it('does not estimate a max off a bodyweight movement', async () => {
@@ -221,13 +223,16 @@ describe('the exercise screen', () => {
 
   describe('a window where only some sessions were rated', () => {
     // The trend compares the first session with the last, and a rated session reads higher than the same
-    // sets unrated. Rate only the first of three identical sessions and it reads as a drop. The number
-    // stays, as what was measured, but the screen says where it may come from and does not paint it as
-    // a warning. The dashboard warning already judges such a window by the sets as logged (#35).
+    // sets unrated, so a rating in only some sessions can invent a drop, a rise, or hide a fall. In such a
+    // window the number, the headline, the colour and the "best" line all go by the sets as logged, the
+    // rule the dashboard warning follows (#35), and the rated reading is offered in a line of its own.
     const colorOf = (text: RegExp) => StyleSheet.flatten(screen.getByText(text).props.style).color;
-    const warningColors = [Colors.light.danger, Colors.dark.danger];
+    const red = [Colors.light.danger, Colors.dark.danger];
+    const green = [Colors.light.accent, Colors.dark.accent];
+    const neutral = [Colors.light.textSecondary, Colors.dark.textSecondary];
 
-    it('says the drop may come from the ratings, and what the sets alone say', async () => {
+    it('headlines the sets as logged, and offers what the ratings would say', async () => {
+      // Identical sets, only the first rated: the ratings alone make it read as a drop.
       mocked.listLiftEntriesForExercise.mockResolvedValue([
         entry({ date: ago(21), weight: 100, reps: '8', rir: 2 }),
         entry({ date: ago(14), weight: 100, reps: '8', rir: null }),
@@ -235,29 +240,62 @@ describe('the exercise screen', () => {
       ]);
       await renderExercise();
 
-      expect(await screen.findByText(/Down 5\.0% across 3 sessions/)).toBeTruthy();
+      expect(await screen.findByText('Holding steady across 3 sessions')).toBeTruthy();
+      expect(screen.queryByText(/^Down /)).toBeNull();
+      expect(neutral).toContain(colorOf(/Holding steady/));
       expect(screen.getByText(/Only 1 of 3 sessions was rated/)).toBeTruthy();
-      expect(screen.getByText(/by the sets as logged alone, it is holding steady/)).toBeTruthy();
-      expect(warningColors).not.toContain(colorOf(/Down 5\.0%/));
+      expect(screen.getByText(/With your ratings counted it would read Down 5\.0% across 3 sessions/)).toBeTruthy();
     });
 
-    it('keeps the warning colour when the ratings hide a fall the sets show', async () => {
-      // 100, 97, 94 at the same reps is a fall as logged, and the dashboard warns on it. Rating only the
-      // last session with three left makes the estimate read flat. The screen must not go quiet where
-      // the dashboard speaks: it follows the sets as logged here too.
+    it('does not let ratings hide a fall: the headline says down, in red, as the dashboard does', async () => {
+      // 100, 98, 94 as logged is a fall of 6%. Rating only the last with four left makes the estimate rise.
       mocked.listLiftEntriesForExercise.mockResolvedValue([
         entry({ date: ago(21), weight: 100, reps: '8', rir: null }),
-        entry({ date: ago(14), weight: 97, reps: '8', rir: null }),
-        entry({ date: ago(7), weight: 94, reps: '8', rir: 3 }),
+        entry({ date: ago(14), weight: 98, reps: '8', rir: null }),
+        entry({ date: ago(7), weight: 94, reps: '8', rir: 4 }),
       ]);
       await renderExercise();
 
-      expect(await screen.findByText(/Holding steady across 3 sessions/)).toBeTruthy();
-      expect(screen.getByText(/by the sets as logged alone, it is down/)).toBeTruthy();
-      expect(warningColors).toContain(colorOf(/Holding steady/));
+      expect(await screen.findByText('Down 6.0% across 3 sessions')).toBeTruthy();
+      expect(screen.queryByText(/^Up /)).toBeNull();
+      expect(red).toContain(colorOf(/^Down /));
+      expect(screen.getByText(/With your ratings counted it would read Up 3\.9% across 3 sessions/)).toBeTruthy();
+      // The big number and the best are the sets as logged too: 94 x 8 is 119, not the rated 132, and the
+      // 100 x 8 start (127) is what has been given back.
+      expect(screen.getByText('119')).toBeTruthy();
+      expect(screen.queryByText('132')).toBeNull();
+      expect(screen.getByText(/Best in this window was 127 lb/)).toBeTruthy();
     });
 
-    it('says nothing extra, and keeps the warning colour, when the sets themselves fell', async () => {
+    it('does not let ratings invent a drop: a rise as logged reads as one', async () => {
+      mocked.listLiftEntriesForExercise.mockResolvedValue([
+        entry({ date: ago(21), weight: 100, reps: '8', rir: 3 }),
+        entry({ date: ago(14), weight: 104, reps: '8', rir: null }),
+        entry({ date: ago(7), weight: 104, reps: '8', rir: null }),
+      ]);
+      await renderExercise();
+
+      expect(await screen.findByText('Up 4.0% across 3 sessions')).toBeTruthy();
+      expect(green).toContain(colorOf(/^Up /));
+      expect(screen.getByText(/With your ratings counted it would read Down 3\.6% across 3 sessions/)).toBeTruthy();
+    });
+
+    it('takes the estimated max and the best-in-window line from the sets as logged too', async () => {
+      // 100 x 8 at three left reads as 11 reps for the first session; as logged it is 8. The big number and
+      // the "best" must not carry the rated figure that the headline has just set aside.
+      mocked.listLiftEntriesForExercise.mockResolvedValue([
+        entry({ date: ago(21), weight: 100, reps: '8', rir: 3 }),
+        entry({ date: ago(14), weight: 104, reps: '8', rir: null }),
+        entry({ date: ago(7), weight: 100, reps: '8', rir: null }),
+      ]);
+      await renderExercise();
+
+      await screen.findByText('ESTIMATED MAX');
+      expect(screen.getByText('127')).toBeTruthy(); // 100 x 8 as logged
+      expect(screen.getByText(/Best in this window was 132 lb/)).toBeTruthy(); // 104 x 8, not the rated 137
+    });
+
+    it('says nothing extra when the sets as logged and the ratings agree', async () => {
       mocked.listLiftEntriesForExercise.mockResolvedValue([
         entry({ date: ago(21), weight: 225, reps: '5', rir: 2 }),
         entry({ date: ago(14), weight: 215, reps: '5', rir: null }),
@@ -266,13 +304,13 @@ describe('the exercise screen', () => {
       await renderExercise();
 
       expect(await screen.findByText(/^Down /)).toBeTruthy();
-      expect(screen.queryByText(/were rated/)).toBeNull();
-      expect(warningColors).toContain(colorOf(/^Down /));
+      expect(screen.queryByText(/With your ratings counted/)).toBeNull();
+      expect(red).toContain(colorOf(/^Down /));
     });
 
     it('trusts a window where every session was rated, even when the ratings alone move it', async () => {
       // Same weight, less in the tank each time: getting harder, and every session said so. That is
-      // evidence and not an artefact, so no caveat and the warning colour stay.
+      // evidence and not an artefact, so the rated reading is the headline and nothing is added.
       mocked.listLiftEntriesForExercise.mockResolvedValue([
         entry({ date: ago(21), weight: 100, reps: '8', rir: 4 }),
         entry({ date: ago(14), weight: 100, reps: '8', rir: 2 }),
@@ -281,19 +319,19 @@ describe('the exercise screen', () => {
       await renderExercise();
 
       expect(await screen.findByText(/^Down /)).toBeTruthy();
-      expect(screen.queryByText(/were rated/)).toBeNull();
-      expect(warningColors).toContain(colorOf(/^Down /));
+      expect(screen.queryByText(/sessions was rated|With your ratings counted/)).toBeNull();
+      expect(red).toContain(colorOf(/^Down /));
     });
 
-    it('leaves a window that is all rated, or none, as it was', async () => {
+    it('leaves a window where nothing was rated as it was', async () => {
       mocked.listLiftEntriesForExercise.mockResolvedValue(
-        [225, 215, 205].map((weight, i) => entry({ date: ago(21 - i * 7), weight, reps: '5', rir: 2 }))
+        [225, 215, 205].map((weight, i) => entry({ date: ago(21 - i * 7), weight, reps: '5' }))
       );
       await renderExercise();
 
       expect(await screen.findByText(/^Down /)).toBeTruthy();
-      expect(screen.queryByText(/were rated/)).toBeNull();
-      expect(warningColors).toContain(colorOf(/^Down /));
+      expect(screen.queryByText(/sessions was rated|With your ratings counted/)).toBeNull();
+      expect(red).toContain(colorOf(/^Down /));
     });
   });
 

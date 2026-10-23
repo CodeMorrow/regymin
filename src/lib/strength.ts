@@ -155,6 +155,11 @@ export interface LiftTrend {
   /** The direction judged from the sets as logged, every reserve ignored. What the warning goes
    *  by when the window mixes rated and unrated sessions. See `regressingLifts`. */
   loggedDirection: 'up' | 'flat' | 'down';
+  /** The same window read with every reserve ignored: its latest, its best, and its change. What a
+   *  window that mixes rated and unrated sessions is shown by (`shownTrend`). */
+  loggedCurrent: number;
+  loggedBest: number;
+  loggedChangePct: number;
 }
 
 function directionOf(changePct: number): LiftTrend['direction'] {
@@ -212,6 +217,9 @@ export function strengthTrends(
       rated: estimable.filter((entry) => validRir(entry.rir) != null).length,
       direction: directionOf(changePct),
       loggedDirection: directionOf(loggedChangePct),
+      loggedCurrent: logged[logged.length - 1],
+      loggedBest: Math.max(...logged),
+      loggedChangePct,
     });
   }
 
@@ -243,12 +251,18 @@ export function isMixedWindow(trend: Pick<LiftTrend, 'rated' | 'sessions'>): boo
 }
 
 /**
- * The direction the warning and the screens go by: the sets as logged in a mixed window, the
- * trend's own reading otherwise. One function so the dashboard warning and the exercise screen's
- * colour cannot disagree about the same lift.
+ * What a lift's trend is shown and warned by: the sets as logged in a mixed window, whose rated and
+ * unrated sessions do not compare, and the trend's own reading otherwise. One place, so the dashboard
+ * warning and the exercise screen (number, headline, colour, best) cannot disagree about the same lift.
  */
+export function shownTrend(trend: LiftTrend): Pick<LiftTrend, 'current' | 'best' | 'changePct' | 'direction'> {
+  return isMixedWindow(trend)
+    ? { current: trend.loggedCurrent, best: trend.loggedBest, changePct: trend.loggedChangePct, direction: trend.loggedDirection }
+    : { current: trend.current, best: trend.best, changePct: trend.changePct, direction: trend.direction };
+}
+
 export function warnedDirection(trend: LiftTrend): LiftTrend['direction'] {
-  return isMixedWindow(trend) ? trend.loggedDirection : trend.direction;
+  return shownTrend(trend).direction;
 }
 
 export interface StrengthSignal {

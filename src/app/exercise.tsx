@@ -13,7 +13,7 @@ import { exerciseByName } from '@/constants/exercises';
 import { listAllLiftDates, listLiftEntriesForExercise } from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
 import { describeLiftSession } from '@/lib/lift-format';
-import { isMixedWindow, strengthTrends, warnedDirection, type LiftTrend } from '@/lib/strength';
+import { isMixedWindow, shownTrend, strengthTrends, type LiftTrend } from '@/lib/strength';
 import { deloadDates } from '@/lib/deload';
 import { assistedProgression } from '@/lib/progression';
 
@@ -74,6 +74,9 @@ export default function ExerciseScreen() {
     () => strengthTrends(history, { excludeDates: deloaded })[0] ?? null,
     [history, deloaded]
   );
+  // What the card shows: the sets as logged when only some sessions were rated, the trend's own
+  // reading otherwise. The dashboard warning goes by the same thing.
+  const shown = useMemo(() => (trend ? shownTrend(trend) : null), [trend]);
   // The stated route off the chair, for the movements that have one. Deload sessions are
   // not excluded here: a lighter week is still a rung you were standing on.
   const progression = useMemo(
@@ -138,34 +141,31 @@ export default function ExerciseScreen() {
         </Card>
       ) : null}
 
-      {trend ? (
+      {trend && shown ? (
         <Card style={styles.card}>
           <ThemedText type="sectionTitle" themeColor="textSecondary">
             ESTIMATED MAX
           </ThemedText>
           <ThemedView style={styles.trendRow}>
-            <ThemedText type="metric">{Math.round(trend.current)}</ThemedText>
+            <ThemedText type="metric">{Math.round(shown.current)}</ThemedText>
             <ThemedText type="subtitle" themeColor="textSecondary">
               lb
             </ThemedText>
           </ThemedView>
-          <ThemedText
-            type="defaultBold"
-            themeColor={directionColor(warnedDirection(trend))}>
-            {describeTrend(trend)}
+          <ThemedText type="defaultBold" themeColor={directionColor(shown.direction)}>
+            {describeTrend(shown, trend.sessions)}
           </ThemedText>
           {ratingsMakeItDiffer(trend) ? (
             <ThemedText type="small" themeColor="textMuted">
-              Only {trend.rated} of {trend.sessions} sessions was rated, so the ratings may be moving this number.
-              Judged by the sets as logged alone, it is{' '}
-              {trend.loggedDirection === 'flat' ? 'holding steady' : trend.loggedDirection}.
+              Only {trend.rated} of {trend.sessions} sessions was rated, so this goes by the sets as logged. With
+              your ratings counted it would read {describeTrend(trend, trend.sessions)}.
             </ThemedText>
           ) : null}
           {/* The gap between best and current is the number that matters on a cut: it is
               how much has been given back, and it moves before the scale does. */}
-          {trend.best > trend.current ? (
+          {shown.best > shown.current ? (
             <ThemedText type="small" themeColor="textMuted">
-              Best in this window was {Math.round(trend.best)} lb.
+              Best in this window was {Math.round(shown.best)} lb.
             </ThemedText>
           ) : null}
           <ThemedText type="small" themeColor="textMuted">
@@ -218,7 +218,7 @@ export default function ExerciseScreen() {
 function describeBasis(trend: LiftTrend): string {
   if (trend.rated === 0) return 'Epley estimate from your best set,';
   if (trend.rated === trend.sessions) return 'Epley estimate from your best set, with the reps you had left counted on your last,';
-  return 'Epley estimate — from your best set, with the reps you had left counted on your last where you rated the effort —';
+  return 'Epley estimate from your best set as logged (only some sessions were rated, so the ratings are left out),';
 }
 
 function directionColor(direction: LiftTrend['direction']): 'danger' | 'accent' | 'textSecondary' {
@@ -237,11 +237,11 @@ function ratingsMakeItDiffer(trend: LiftTrend): boolean {
 }
 
 /** "Up 4% over 5 sessions", or the flat case said plainly rather than dressed up. */
-function describeTrend(trend: LiftTrend): string {
+function describeTrend(trend: Pick<LiftTrend, 'changePct' | 'direction'>, sessions: number): string {
   const pct = Math.abs(trend.changePct).toFixed(1);
-  if (trend.direction === 'flat') return `Holding steady across ${trend.sessions} sessions`;
+  if (trend.direction === 'flat') return `Holding steady across ${sessions} sessions`;
   const word = trend.direction === 'up' ? 'Up' : 'Down';
-  return `${word} ${pct}% across ${trend.sessions} sessions`;
+  return `${word} ${pct}% across ${sessions} sessions`;
 }
 
 function formatDate(date: string): string {

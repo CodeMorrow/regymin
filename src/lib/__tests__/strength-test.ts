@@ -7,7 +7,7 @@ import {
   estimate1RM,
   parseRepList,
   regressingLifts,
-  warnedDirection,
+  shownTrend,
   strengthSignal,
   strengthTrends,
 } from '@/lib/strength';
@@ -311,22 +311,16 @@ describe('a window that mixes rated and unrated sessions', () => {
     expect(strengthSignal(strengthTrends(entries), 'cut')).not.toBeNull();
   });
 
-  it('gives the screen and the warning one answer: warned if and only if the colour would be red', () => {
-    // Every pairing of rated/unrated sessions at falling, flat and rising weights. The exercise screen
-    // colours by warnedDirection and the dashboard warns on regressingLifts, so they must agree.
-    const choices: (number | null)[] = [null, 0, 3];
-    let checked = 0;
-    for (const a of choices) for (const b of choices) for (const c of choices) {
-      for (const weights of [[100, 97, 94], [100, 100, 100], [94, 97, 100]]) {
-        const entries = weights.map((weight, i) =>
-          lift({ date: `2026-08-0${i + 1}`, weight, reps: '8', rir: [a, b, c][i] })
-        );
-        const [trend] = strengthTrends(entries);
-        expect(regressingLifts([trend]).length === 1).toBe(warnedDirection(trend) === 'down');
-        checked++;
-      }
-    }
-    expect(checked).toBe(27 * 3);
+  it('shows a mixed window by the sets as logged, and any other by its own reading', () => {
+    const mixed = strengthTrends(three([2, null, null]))[0];
+    expect(shownTrend(mixed)).toMatchObject({ direction: 'flat', changePct: 0, current: mixed.loggedCurrent, best: mixed.loggedBest });
+    // The rated first session reads higher than the same sets as logged, so the best differs.
+    expect(shownTrend(mixed).best).toBeLessThan(mixed.best);
+
+    const allRated = strengthTrends(three([4, 2, 0]))[0];
+    expect(shownTrend(allRated)).toMatchObject({ direction: 'down', current: allRated.current, best: allRated.best });
+    const none = strengthTrends(three([null, null, null]))[0];
+    expect(shownTrend(none)).toMatchObject({ direction: none.direction, current: none.current });
   });
 
   it('keeps reading an all-rated window by its ratings, a zero included', () => {
