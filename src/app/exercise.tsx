@@ -157,8 +157,9 @@ export default function ExerciseScreen() {
           </ThemedText>
           {ratingsMakeItDiffer(trend) ? (
             <ThemedText type="small" themeColor="textMuted">
-              Only {trend.rated} of {trend.sessions} sessions was rated, so this goes by the sets as logged. With
-              your ratings counted it would read {describeTrend(trend, trend.sessions)}.
+              Only {trend.rated} of {trend.sessions} sessions {trend.rated === 1 ? 'was' : 'were'} rated, so this goes by
+              the sets as logged. With your ratings counted it would read{' '}
+              {lowerFirst(describeTrend(trend, trend.sessions))}.
             </ThemedText>
           ) : null}
           {/* The gap between best and current is the number that matters on a cut: it is
@@ -225,12 +226,16 @@ function directionColor(direction: LiftTrend['direction']): 'danger' | 'accent' 
   return direction === 'down' ? 'danger' : direction === 'up' ? 'accent' : 'textSecondary';
 }
 
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
 /**
- * Whether the ratings are moving this trend: some sessions were rated and some were not, and the sets
- * as logged alone would read differently. The number is still what was measured, but it is coloured by
- * the sets as logged, the same rule the dashboard warning follows (`regressingLifts`), so the two
- * never disagree: a fall the ratings hide still reads as one, and a drop the ratings alone produce
- * does not.
+ * Whether the ratings would say something different from what is shown: some sessions were rated and
+ * some were not, and the trend's own reading points another way from the sets as logged. The card shows
+ * the sets as logged (`shownTrend`, the rule the dashboard warning follows), so a fall the ratings hide
+ * still reads as one and a drop the ratings alone produce does not; this is when it also offers the
+ * rated reading, in a line of its own.
  */
 function ratingsMakeItDiffer(trend: LiftTrend): boolean {
   return isMixedWindow(trend) && trend.direction !== trend.loggedDirection;

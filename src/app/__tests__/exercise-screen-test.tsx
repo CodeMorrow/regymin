@@ -244,7 +244,7 @@ describe('the exercise screen', () => {
       expect(screen.queryByText(/^Down /)).toBeNull();
       expect(neutral).toContain(colorOf(/Holding steady/));
       expect(screen.getByText(/Only 1 of 3 sessions was rated/)).toBeTruthy();
-      expect(screen.getByText(/With your ratings counted it would read Down 5\.0% across 3 sessions/)).toBeTruthy();
+      expect(screen.getByText(/With your ratings counted it would read down 5\.0% across 3 sessions/)).toBeTruthy();
     });
 
     it('does not let ratings hide a fall: the headline says down, in red, as the dashboard does', async () => {
@@ -259,7 +259,7 @@ describe('the exercise screen', () => {
       expect(await screen.findByText('Down 6.0% across 3 sessions')).toBeTruthy();
       expect(screen.queryByText(/^Up /)).toBeNull();
       expect(red).toContain(colorOf(/^Down /));
-      expect(screen.getByText(/With your ratings counted it would read Up 3\.9% across 3 sessions/)).toBeTruthy();
+      expect(screen.getByText(/With your ratings counted it would read up 3\.9% across 3 sessions/)).toBeTruthy();
       // The big number and the best are the sets as logged too: 94 x 8 is 119, not the rated 132, and the
       // 100 x 8 start (127) is what has been given back.
       expect(screen.getByText('119')).toBeTruthy();
@@ -277,7 +277,7 @@ describe('the exercise screen', () => {
 
       expect(await screen.findByText('Up 4.0% across 3 sessions')).toBeTruthy();
       expect(green).toContain(colorOf(/^Up /));
-      expect(screen.getByText(/With your ratings counted it would read Down 3\.6% across 3 sessions/)).toBeTruthy();
+      expect(screen.getByText(/With your ratings counted it would read down 3\.6% across 3 sessions/)).toBeTruthy();
     });
 
     it('takes the estimated max and the best-in-window line from the sets as logged too', async () => {
@@ -293,6 +293,28 @@ describe('the exercise screen', () => {
       await screen.findByText('ESTIMATED MAX');
       expect(screen.getByText('127')).toBeTruthy(); // 100 x 8 as logged
       expect(screen.getByText(/Best in this window was 132 lb/)).toBeTruthy(); // 104 x 8, not the rated 137
+    });
+
+    it('says "were" when more than one session was rated, and keeps the reading in the middle of the sentence', async () => {
+      // Two rated at three left, one not: the ratings alone read down, the sets as logged read flat.
+      mocked.listLiftEntriesForExercise.mockResolvedValue([
+        entry({ date: ago(21), weight: 100, reps: '8', rir: 3 }),
+        entry({ date: ago(14), weight: 100, reps: '8', rir: 3 }),
+        entry({ date: ago(7), weight: 100, reps: '8', rir: null }),
+      ]);
+      await renderExercise();
+
+      expect(await screen.findByText(/Only 2 of 3 sessions were rated/)).toBeTruthy();
+      expect(screen.queryByText(/sessions was rated/)).toBeNull();
+    });
+
+    it('counts the sessions in a flat headline rather than saying three', async () => {
+      mocked.listLiftEntriesForExercise.mockResolvedValue(
+        [0, 1, 2, 3].map((i) => entry({ date: ago(28 - i * 7), weight: 100, reps: '8' }))
+      );
+      await renderExercise();
+
+      expect(await screen.findByText('Holding steady across 4 sessions')).toBeTruthy();
     });
 
     it('says nothing extra when the sets as logged and the ratings agree', async () => {
