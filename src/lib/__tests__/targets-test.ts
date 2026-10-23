@@ -457,9 +457,29 @@ describe('suggestCalorieAdjustment', () => {
       expect(s.rationale).toMatch(/Down 1\.1 lb\/week/);
     });
 
-    it('treats a week at exactly half a pound as flat, in either direction', () => {
-      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.5), makeWeek(WEEK_A, -0.5)], ctx(95)).kind).toBe('cut');
+    it('treats a week at exactly half a pound as movement, in either direction, and just inside it as flat', () => {
+      // Flat is within half a pound, not up to and including it: losing exactly a half pound a week is on pace.
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.49), makeWeek(WEEK_A, -0.49)], ctx(95)).kind).toBe('cut');
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.5), makeWeek(WEEK_A, -0.5)], ctx(95)).kind).toBe('hold');
       expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.51), makeWeek(WEEK_A, -0.5)], ctx(95)).kind).toBe('hold');
+    });
+
+    it('calls two weeks at exactly -0.5 on pace, not a stall to cut on', () => {
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, -0.5), makeWeek(WEEK_A, -0.5)], ctx(95));
+      expect(s.kind).toBe('hold');
+      expect(s.headline).toBe('Stay the course');
+      expect(s.rationale).toMatch(/Down 0\.5 lb\/week/);
+    });
+
+    it('still cuts after two weeks just inside the band', () => {
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, -0.49), makeWeek(WEEK_A, -0.49)], ctx(95)).kind).toBe('cut');
+    });
+
+    it('reads two weeks at exactly +0.5 as the scale rising, with its own words', () => {
+      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, 0.5), makeWeek(WEEK_A, 0.5)], ctx(95));
+      expect(s.kind).toBe('cut');
+      expect(s.rationale).toMatch(/Up 0\.5 lb\/week/);
+      expect(s.rationale).not.toMatch(/Flat for two/);
     });
   });
 

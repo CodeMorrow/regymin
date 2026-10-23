@@ -248,6 +248,17 @@ describe('effort, where it is recorded', () => {
     expect(bestSetE1RM(bad)).toBe(bestSetE1RM(lift({ date: '2026-08-10', weight: 185, reps: '8', rir: null })));
   });
 
+  it('reads a rating above the scale as unrated, not as a reserve of eleven reps', () => {
+    // The screen offers 0 to 4. A hand-edited row or a restored backup with 11 left must not turn
+    // 8 reps into an estimate from 12 (1.4 x the weight).
+    const rated = (rir: number) => bestSetE1RM(lift({ date: '2026-08-10', weight: 185, reps: '8', rir }));
+    const unrated = bestSetE1RM(lift({ date: '2026-08-10', weight: 185, reps: '8', rir: null }));
+    expect(rated(5)).toBe(unrated);
+    expect(rated(11)).toBe(unrated);
+    // The top of the scale still counts.
+    expect(rated(4)).toBeCloseTo(estimate1RM(185, 12)!, 5);
+  });
+
   it('still refuses a band or a bodyweight set, however it was rated', () => {
     expect(bestSetE1RM(lift({ date: '2026-08-10', weight: null, loadLabel: 'Green', reps: '15', rir: 1 }))).toBeNull();
     expect(bestSetE1RM(lift({ date: '2026-08-10', weight: null, reps: '12', rir: 1 }))).toBeNull();

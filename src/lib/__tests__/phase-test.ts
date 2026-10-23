@@ -75,6 +75,63 @@ describe('suggestCalorieAdjustment while cutting', () => {
   });
 });
 
+describe('the calorie floor outside the cut phase', () => {
+  // The same rule as while cutting: a trim that would take the target under the floor is held, with the
+  // largest trim on offer here being 200 cal. Adding calories is never held.
+  const at = (calorieTarget: number | null | undefined, phase: 'maintain' | 'surplus', ...changes: number[]) =>
+    suggestCalorieAdjustment(weeks(...changes), { ...CLEAN, phase, calorieTarget });
+
+  it('holds a maintenance trim that would take the target under the floor', () => {
+    for (const target of [2200 + 199, 2250, 2200, 2000]) {
+      const s = at(target, 'maintain', 0.9, 0.8);
+      expect(s.kind).toBe('hold');
+      expect(s.deltaRange).toBeNull();
+      expect(s.headline).toMatch(/calorie floor/i);
+      expect(s.rationale).toContain(String(target));
+    }
+  });
+
+  it('still trims at maintenance when the largest trim keeps the target at or above the floor', () => {
+    expect(at(2400, 'maintain', 0.9, 0.8).kind).toBe('cut');
+    expect(at(2400, 'maintain', 0.9, 0.8).deltaRange).toEqual([-200, -100]);
+    expect(at(null, 'maintain', 0.9, 0.8).kind).toBe('cut');
+    expect(at(undefined, 'maintain', 0.9, 0.8).kind).toBe('cut');
+  });
+
+  it('holds the surplus trim too, in the same words', () => {
+    const s = at(2300, 'surplus', 1.2, 1.3);
+    expect(s.kind).toBe('hold');
+    expect(s.headline).toMatch(/calorie floor/i);
+    expect(at(2500, 'surplus', 1.2, 1.3).kind).toBe('cut');
+  });
+
+  it('never holds back adding calories, however low the target', () => {
+    expect(at(1800, 'maintain', -0.9, -0.8).kind).toBe('add');
+    expect(at(1800, 'surplus', 0, 0.1).kind).toBe('add');
+  });
+
+  it('says why, and does not offer a range', () => {
+    const s = at(2300, 'maintain', 0.9, 0.8);
+    expect(s.rationale).toMatch(/up to 200 cal/);
+    expect(s.rationale).toMatch(/Settings/);
+  });
+
+  it('passes the review its target, so a real maintenance review holds', () => {
+    // 230 lb on a 0 deficit has a target near its TDEE (about 2950), well above the floor; a lighter
+    // frame is under it. Same inputs as the cut test, with the floor out of reach.
+    const light = buildWeeklyReview(
+      Array.from({ length: 21 }, (_, i) => {
+        const date = new Date(Date.UTC(2026, 6, 20 + i)).toISOString().slice(0, 10);
+        return makeEntry(date, { weight: 150 + Math.floor(i / 7) * 0.9, protein: 150 });
+      }),
+      { asOfDate: '2026-08-10', firstEntryDate: '2026-07-20', heightInches: 64, age: 55, startWeight: 150, deficitCalories: 0 }
+    )!;
+    expect(light.currentTargets!.calorieTarget).toBeLessThan(2200);
+    expect(light.suggestion.kind).toBe('hold');
+    expect(light.suggestion.headline).toMatch(/calorie floor/i);
+  });
+});
+
 describe('suggestCalorieAdjustment while maintaining', () => {
   it('calls a flat fortnight a success rather than a stall', () => {
     // The bug this exists to fix: at maintenance a flat scale is the plan working, and the

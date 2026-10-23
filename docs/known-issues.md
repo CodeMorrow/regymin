@@ -37,6 +37,10 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 13a | An equipment list of only names the app does not know read as bodyweight only; it is now unreadable and takes the default (an empty list is still bodyweight only) | #43 |
 | — | The backup guard compared counts only; it also asks now when the stored backup holds a day (a logged day or a lift day) the phone does not have | #43 |
 | 28 | A near-limit upload could fail every time on a weak signal at the 30 s limit; the upload gets 60 s | #43 |
+| 10a | The pull-up ladder said "5 clean reps" though the reserve counts toward it; it now says "about 5 reps, counting what you had left" | #44 |
+| 10c | A rating above the scale (0 to 4) was accepted on read, so a stored 11 turned 8 reps into a 12-rep estimate; ratings above 4 read as unrated | #44 |
+| 11a | The floor hold covers maintenance and surplus trims too (largest trim 200 cal) | #44 |
+| — | Exactly -0.5 lb/week for two weeks read as a stall to cut on; a week at exactly half a pound is movement (on pace, or rising), flat is strictly inside it | #44 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (steps, calories, protein and water in #23; weight in #42) | #23, #42 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -46,13 +50,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 
 ## Open: defects and risks
 
-**10a. The reserve still counts toward "5 clean reps".** One set of 3 unassisted reps with 2 in reserve reads 5 and shows "You are off the assistance", so the reserve counts toward a target the screen calls "5 clean reps". That follows from crediting the reserve (#34); the wording or the rule could change if it misleads in practice. *Known: review (#34).*
-
 **10e. The strength warning depends on how complete the ratings are, and an all-rated window leans on self-report.** Completing the last missing rating, or an unrated session aging out of the five-session window, can switch the warning on or off for the same sets (`[2,2,none]` does not warn, `[2,2,0]` does; `[2,none,0]` does not). And in an all-rated window at one weight, a drop of two in the *reported* reserve at 8 reps is about 5% and fires the cut warning, so it rests on reps-in-reserve reports that are commonly a rep or two off (1,211 of 200k random all-rated windows warned although the sets as logged did not fall). Not new in #35. Revisit the threshold, or require agreement with the sets as logged, if false cut warnings show up in practice. *Known: review (#35), reproduced.*
-
-**10c. Any whole-number rating is accepted on read.** `validRir` takes any integer of 0 or more, so a hand-edited row or restored backup with 11 left reads as 12 reps (1.4 x the weight). The UI offers 0 to 4 only. Same as before #34. *Known: review.*
-
-**11a. The maintain and surplus rules are not checked against the calorie floor.** The floor hold (#36) covers the cut phase only. `steadyStateSuggestion` can still suggest trimming 100 to 200 cal ("Trim it back a little", and the surplus "Gaining faster...") from a target already under 2200, for example someone at maintenance whose TDEE is around 2150. Needs a decision on whether a person at maintenance below the floor should ever be told to trim. *Known: review (#36).*
 
 **12. The cloud backup has a hard size ceiling.** One document, refused above `MAX_BACKUP_BYTES` (900,000) with a pointer to the file export. How many years of logging that is has **not been measured**; the review estimated roughly 130-200 KB a year, which would be about four years. *Known: read (the limit); the growth rate is unverified.*
 
@@ -99,7 +97,7 @@ None of this has run on a real phone or against real services. What has run is t
 - **Reminders are not reconciled at launch** (details in GOALS.md under *Known gaps*), and a restore that iOS blocked notifications for leaves the switches on with a note that lasts one screen.
 - **The guard on backups tests days, not contents.** It asks when the stored backup holds a day the phone lacks, or the phone has fewer days or lifts; the same days with different data (two devices editing the same day) are not caught.
 - **`fetchBackupDocument` returns empty JSON as the sentinel for "exists but unreadable".** It works because `JSON.parse('')` throws; a discriminated result type would be harder to misuse.
-- **Weekly-suggestion choices.** Two weeks at exactly -0.5 lb each still read as a stall to cut on (the existing definition of flat, documented at the constant); offsetting swings are classed by their net drift; a week needs at least three weigh-ins (`MIN_WEIGH_INS_PER_WEEK`) and the protective fast-loss rule sits behind that too.
+- **Weekly-suggestion choices.** Offsetting swings are classed by their net drift (so +0.5 then -0.5 is now "too close to call", not a stall to cut on); a week needs at least three weigh-ins (`MIN_WEIGH_INS_PER_WEEK`) and the protective fast-loss rule sits behind that too.
 - **CI.** Only Node 24 runs; there is no manual trigger (`workflow_dispatch`), and one master push (the #18 merge) never got a CI run for reasons not found.
 
 ## Open: code health

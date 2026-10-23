@@ -92,7 +92,7 @@ export function assistedProgression(
   if (unassisted >= UNASSISTED_TARGET_REPS) {
     return {
       headline: 'You are off the assistance',
-      detail: `${UNASSISTED_TARGET_REPS} clean reps is where the help stops being part of this. Keep adding one rep at a time, and leave Assisted off.`,
+      detail: `About ${UNASSISTED_TARGET_REPS} reps, counting what you had left, is where the help stops being part of this. Keep adding one rep at a time, and leave Assisted off.`,
     };
   }
 

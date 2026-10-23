@@ -128,6 +128,13 @@ describe('assistedProgression', () => {
     expect(step.headline).toMatch(/off the assistance/i);
   });
 
+  it('says what the number is: about five reps, counting what you had left', () => {
+    const step = assistedProgression(sessions(2, { reps: `${UNASSISTED_TARGET_REPS}`, assisted: false }), true)!;
+    // "Clean reps" claimed the reserve was reps done; it counts toward the target, so say so.
+    expect(step.detail).toMatch(/about 5 reps, counting what you had left/i);
+    expect(step.detail).not.toMatch(/clean/i);
+  });
+
   it('is off the assistance at five clean reps, and not at four', () => {
     // Pinned to the number rather than the constant: five is the stated place the help stops,
     // and it is the figure the screen shows. Moving it should be a decision, not a side effect.
