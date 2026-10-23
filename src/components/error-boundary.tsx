@@ -53,6 +53,13 @@ export class ErrorBoundary extends Component<Props, State> {
             <ThemedText themeColor="textSecondary" style={styles.message}>
               Regymin couldn&apos;t load your data.
             </ThemedText>
+            {this.state.error.message ? (
+              // What actually failed, small and plain, so it can be reported. The message is for a
+              // person trying to work out what happened, and says nothing a user needs to act on.
+              <ThemedText type="small" themeColor="textMuted" style={styles.message} testID="error-detail">
+                {this.state.error.message}
+              </ThemedText>
+            ) : null}
             <Button label="Try Again" onPress={this.handleRetry} />
           </SafeAreaView>
         </ThemedView>

@@ -57,6 +57,30 @@ describe('ErrorBoundary', () => {
     expect(screen.queryByText('the app')).toBeNull();
   });
 
+  it('says what went wrong, so it can be reported, under the plain message', async () => {
+    await render(
+      <ErrorBoundary>
+        <Fragile />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByText('database failed to open')).toBeTruthy();
+  });
+
+  it('says nothing technical when the error has no message', async () => {
+    function Silent(): never {
+      throw new Error('');
+    }
+    await render(
+      <ErrorBoundary>
+        <Silent />
+      </ErrorBoundary>
+    );
+
+    expect(screen.getByText('Something went wrong')).toBeTruthy();
+    expect(screen.queryByTestId('error-detail')).toBeNull();
+  });
+
   it('hides the splash screen, which would otherwise stay up over the fallback forever', async () => {
     await render(
       <ErrorBoundary>

@@ -41,6 +41,9 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 10c | A rating above the scale (0 to 4) was accepted on read, so a stored 11 turned 8 reps into a 12-rep estimate; ratings above 4 read as unrated | #44 |
 | 11a | The floor hold covers maintenance and surplus trims too (largest trim 200 cal) | #44 |
 | — | Exactly -0.5 lb/week for two weeks read as a stall to cut on; a fortnight whose weeks are within the band is now a stall only if it is not already averaging a loss of half a pound (so -0.5 and -0.5 is on pace, and every other pair is as it was), and the weekly changes are rounded to the hundredth first so floating-point noise cannot decide it | #44 |
+| — | History listed a day that had a Mobility or Core stretch written after its program as Mobility; a training program now outranks them (whichever was written last), and a day with only those is listed as the last of them | #47 |
+| — | A second link or step while the "Discard what you typed?" prompt was up stacked another alert; one question at a time now | #47 |
+| — | The Lifting screen did not use up the date/program link it followed, so the same link could not be followed again; it clears it as the Log screen does | #47 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (steps, calories, protein and water in #23; weight in #42) | #23, #42 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -67,12 +70,10 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **Boundary values still not pinned by tests** (from the review's mutation run; those it found in the weekly engine, the strength thresholds and the unassisted target were closed in #16): `isBelowFloor` at exactly 2200; `formatDuration`'s rounding; the chart's minimum range; the cloud token expiry comparison; the 429 mapping. *Known: review.*
 
 **Smaller defects**
-- `listLiftDays` takes the `day_type` of the highest-`id` row, so a day with a program *and* a Mobility session can read as "Mobility" in History if that row was written last (predates #19). *read.*
 - On the Settings screen: the cloud *Restore* button is not disabled while a *Save* runs; `applyReminder` sets its state before its database write; *Save* never re-syncs the reminder schedule. *review.*
 - On the Log screen, the button reads *Saved ✓* only until the next load: switching tabs and coming back reloads the day and it reads *Save* again though nothing is unsaved (the verb is not a claim, and saving again rewrites the same row). Staying on the screen after Save (#39) makes this more common. *review.*
 - On the Log screen, the finisher link and the wheel's buttons stay enabled during a save (nothing cuts them off any more now that Save stays on the screen, #39). Separately, saving an unedited form and returning to the tab inside the write can run the focus reload before the write lands, so a Health fill can show as saved when the database holds the older snapshot. Needs a tab round-trip within a sub-second write. *review.*
-- Following a link while the "Discard what you typed?" prompt is already up would stack a second alert; no code path in the app produces that link. `lifting.tsx` still re-syncs its date link without clearing it (it validates it since #30). *review.*
-- When the database cannot be opened the error boundary offers only *Try Again*: no detail and no export, and each retry opens another connection that is never closed. *review.*
+- When the database cannot be opened the error boundary offers only *Try Again* (it now shows what failed, #47) and no export, and each retry may open another connection that is never closed. Neither can be fixed or checked without the native SQLite on a device. *review.*
 
 **26. Three Health failures still read as an empty day, and there is no retry button.** A failed access check (`ensureAccess`, logged and cached for the app run), Health unavailable with sync on, and the `health-empty` developer fault (on purpose) come back empty with no `unreadable` note. GOALS.md says a failed read offers a retry; there is only the reload on coming back to the Log screen or changing day (the note now says it does not happen while there are unsaved changes, #42), and the note blinks off briefly during that reload. *Known: review.*
 

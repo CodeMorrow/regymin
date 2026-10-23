@@ -278,17 +278,28 @@ export default function LogScreen() {
    * new date, and Save then wrote it there, over whatever that day really held. the only answer that cannot lose either day: saving first would write a day you have
    * not finished with, and silently discarding would lose what was typed.
    */
+  const discardPromptOpen = useRef(false);
   const changeDate = useCallback((next: string) => {
     if (!dirtyRef.current) {
       setDate(next);
       return;
     }
+    // One question at a time: a second link or step while this is up would stack another alert on it.
+    if (discardPromptOpen.current) return;
+    discardPromptOpen.current = true;
     Alert.alert('Discard what you typed?', 'This day has changes that are not saved. Moving to another day discards them.', [
-      { text: 'Keep editing', style: 'cancel' },
+      {
+        text: 'Keep editing',
+        style: 'cancel',
+        onPress: () => {
+          discardPromptOpen.current = false;
+        },
+      },
       {
         text: 'Discard',
         style: 'destructive',
         onPress: () => {
+          discardPromptOpen.current = false;
           // Cleared so the reload for the new date is not skipped as "half-typed".
           dirtyRef.current = false;
           setDate(next);

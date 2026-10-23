@@ -1584,6 +1584,67 @@ describe('queries round-trip on the migrated schema', () => {
     ]);
   });
 
+  describe('the program a day is listed under when it also carries a Mobility or Core session', () => {
+    // The row written last used to win, so a Full Body day with a Mobility stretch logged afterwards was
+    // listed as Mobility in History, and opening it landed on the stretch instead of the lifts.
+    const set = (date: string, dayType: 'Full Body' | 'Posterior' | 'Mobility' | 'Core', exerciseName: string) => ({
+      date,
+      dayType,
+      exerciseName,
+      weight: null,
+      loadLabel: null,
+      reps: '10',
+      variation: 'A' as const,
+      assisted: false,
+      rir: null,
+    });
+
+    it('lists the program, not the stretch that was written after it', async () => {
+      const db = createTestDb();
+      await migrateDbIfNeeded(db);
+      await upsertLiftEntry(db, set('2026-08-05', 'Full Body', 'Barbell Squat'));
+      await upsertLiftEntry(db, set('2026-08-05', 'Mobility', 'Cat-Cow'));
+
+      expect(await listLiftDays(db)).toEqual([{ date: '2026-08-05', dayType: 'Full Body' }]);
+    });
+
+    it('lists the program whichever order the rows were written in', async () => {
+      const db = createTestDb();
+      await migrateDbIfNeeded(db);
+      await upsertLiftEntry(db, set('2026-08-05', 'Mobility', 'Cat-Cow'));
+      await upsertLiftEntry(db, set('2026-08-05', 'Full Body', 'Barbell Squat'));
+      await upsertLiftEntry(db, set('2026-08-06', 'Core', 'Plank'));
+      await upsertLiftEntry(db, set('2026-08-06', 'Posterior', 'Barbell Deadlift'));
+
+      expect(await listLiftDays(db)).toEqual([
+        { date: '2026-08-06', dayType: 'Posterior' },
+        { date: '2026-08-05', dayType: 'Full Body' },
+      ]);
+    });
+
+    it('still lists a day that is only Mobility, or only Core, as that', async () => {
+      const db = createTestDb();
+      await migrateDbIfNeeded(db);
+      await upsertLiftEntry(db, set('2026-08-05', 'Mobility', 'Cat-Cow'));
+      await upsertLiftEntry(db, set('2026-08-05', 'Core', 'Plank'));
+      await upsertLiftEntry(db, set('2026-08-04', 'Mobility', 'Cat-Cow'));
+
+      expect(await listLiftDays(db)).toEqual([
+        { date: '2026-08-05', dayType: 'Core' },
+        { date: '2026-08-04', dayType: 'Mobility' },
+      ]);
+    });
+
+    it('keeps the most recently written program when a day carries two', async () => {
+      const db = createTestDb();
+      await migrateDbIfNeeded(db);
+      await upsertLiftEntry(db, set('2026-08-05', 'Full Body', 'Barbell Squat'));
+      await upsertLiftEntry(db, set('2026-08-05', 'Posterior', 'Barbell Deadlift'));
+
+      expect(await listLiftDays(db)).toEqual([{ date: '2026-08-05', dayType: 'Posterior' }]);
+    });
+  });
+
   it('coerces a non-finite number to null instead of writing NaN', async () => {
     const db = createTestDb();
     await migrateDbIfNeeded(db);

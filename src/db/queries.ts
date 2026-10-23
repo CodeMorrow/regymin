@@ -463,11 +463,19 @@ export async function listAllLiftDates(db: SQLiteDatabase): Promise<string[]> {
  * showed a weight and a workout label, and the sets were unreachable from there.
  *
  * One row per date even if a day carries two programs, which the schema allows: the most
- * recently written wins, because the alternative is a History row that forks.
+ * recently written wins, because the alternative is a History row that forks. A Mobility or Core
+ * session never outranks a training program, whichever was written last (a Full Body day with a
+ * stretch logged afterwards is a Full Body day); a day with only those is listed as the last of them.
  */
 export async function listLiftDays(db: SQLiteDatabase): Promise<{ date: string; dayType: DayType }[]> {
   const rows = await db.getAllAsync<{ date: string; day_type: DayType }>(
-    'SELECT date, day_type, MAX(id) FROM lift_entries GROUP BY date ORDER BY date DESC'
+    `SELECT date, day_type FROM lift_entries AS l
+     WHERE l.id = (
+       SELECT id FROM lift_entries WHERE date = l.date
+       ORDER BY (${TRAINING_SESSION}) DESC, id DESC LIMIT 1
+     )
+     ORDER BY date DESC`,
+    [...EXTRA_PROGRAMS]
   );
   return rows.map((r) => ({ date: r.date, dayType: r.day_type }));
 }

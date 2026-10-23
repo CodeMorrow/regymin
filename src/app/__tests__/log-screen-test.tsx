@@ -439,6 +439,39 @@ describe('a link to another day', () => {
   });
 });
 
+describe('the discard prompt', () => {
+  // Following a second link while the first prompt is still up used to stack another alert on top of it.
+  it('asks once, however many times it is asked while it is up', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await fireEvent.press(screen.getByLabelText('Next day'));
+
+    expect(Alert.alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again after it has been answered, either way', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    const first = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => first.find((b) => b.text === 'Keep editing')!.onPress?.());
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    expect(Alert.alert).toHaveBeenCalledTimes(2);
+
+    // Discarding goes to the day, and the next unsaved change is a new question.
+    const second = (Alert.alert as jest.Mock).mock.calls[1][2] as { text: string; onPress?: () => void }[];
+    await act(async () => second.find((b) => b.text === 'Discard')!.onPress!());
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenCalledTimes(2));
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '229');
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    expect(Alert.alert).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('after a successful save', () => {
   // Save used to push to the home screen 400 ms after "Saved". That left a window in which text typed
   // was in the form, dirty and unsaved, with the screen already on its way elsewhere, and it cut off

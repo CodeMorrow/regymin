@@ -144,6 +144,8 @@ export default function LiftingScreen() {
   // rather than only seeding the initial state. Adjusted during render against the last
   // link seen, which is React's own answer to "reset state when a prop changes" -- an
   // effect would set state a render too late and cascade.
+  // The link is used up once acted on (below): two taps on one day's Edit are two identical sets of params,
+  // and an unchanged param is not a change a screen can see.
   const link = `${linkedDate ?? ''}|${linkedProgram ?? ''}`;
   const [lastLink, setLastLink] = useState(link);
   if (link !== lastLink) {
@@ -151,6 +153,10 @@ export default function LiftingScreen() {
     if (linkedDate) setDate(linkedDate);
     if (linkedProgram) setDayType(linkedProgram);
   }
+
+  useEffect(() => {
+    if (dateParam !== undefined || programParam !== undefined) router.setParams({ date: undefined, program: undefined });
+  }, [dateParam, programParam, router]);
 
   // Read against the date on screen rather than today, so date-stepping back into a past
   // week shows the week as it actually was.

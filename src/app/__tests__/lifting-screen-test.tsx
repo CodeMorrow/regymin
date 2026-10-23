@@ -23,6 +23,7 @@ import { toDateKey } from '@/lib/calculations';
  */
 
 const mockPush = jest.fn();
+const mockSetParams = jest.fn();
 /** What `useLocalSearchParams` returns: the link History followed, if any. */
 let mockParams: { date?: string; program?: string } = {};
 
@@ -38,7 +39,7 @@ const mockDb = {
   // The screen wraps its save in a transaction; the mock context has to honour that much.
   withTransactionAsync: (task: () => Promise<unknown>) => task(),
 };
-const mockRouter = { push: mockPush };
+const mockRouter = { push: mockPush, setParams: mockSetParams };
 
 jest.mock('expo-sqlite', () => ({
   useSQLiteContext: () => mockDb,
@@ -129,6 +130,40 @@ describe('the Lifting screen', () => {
     // Links come from outside the screen. A `date` that is not a real day would be saved as the
     // date of a lift, and then written into the lifts export as it stands.
     const datesRead = () => mocked.listLiftEntriesForDate.mock.calls.map(([, date]) => date);
+
+    it('uses the link up once it has acted on it, so the same link can be followed again', async () => {
+      // Two taps on one day's Edit are two identical sets of params, and an unchanged param is not a change
+      // a screen can see. Clearing it once acted on makes the next tap new, as the Log screen does.
+      const view = await render(<LiftingScreen />);
+      await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenCalled());
+
+      mockParams = { date: '2026-03-10', program: 'Core' };
+      await view.rerender(<LiftingScreen />);
+
+      await waitFor(() => expect(mockSetParams).toHaveBeenCalledWith({ date: undefined, program: undefined }));
+      expect(mockSetParams).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears a link that was there from the start too, and a bad one', async () => {
+      mockParams = { date: 'banana' };
+      await render(<LiftingScreen />);
+
+      await waitFor(() => expect(mockSetParams).toHaveBeenCalledWith({ date: undefined, program: undefined }));
+    });
+
+    it('uses up a link that names only a program', async () => {
+      mockParams = { program: 'Core' };
+      await render(<LiftingScreen />);
+
+      await waitFor(() => expect(mockSetParams).toHaveBeenCalledWith({ date: undefined, program: undefined }));
+    });
+
+    it('does not touch the params when there is no link', async () => {
+      await render(<LiftingScreen />);
+      await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenCalled());
+
+      expect(mockSetParams).not.toHaveBeenCalled();
+    });
 
     it('opens on the day a link names', async () => {
       mockParams = { date: '2026-03-10' };
