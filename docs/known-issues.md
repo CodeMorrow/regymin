@@ -33,9 +33,9 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 10d | The exercise screen showed a mixed-rating window by its ratings, painting an artefact as a warning, hiding a real fall, and disagreeing with the dashboard; in such a window the number, headline, colour and best-in-window line now all go by the sets as logged (the same rule as the warning), with the rated reading offered in a line of its own | #40 |
 | 25, 27 | A dropped duplicate copy of a run could blank a good run's distance or the day's totals, and which of two same-window copies was kept depended on the order Health returned them; only a kept run's failure counts now, and ties go to the copy with a distance, then the longer, then the further | #42 |
 | — | Health weight was shown unrounded and saved to a tenth; it is rounded to a tenth on read, as the other four values are | #42 |
-| 29, 0000-01-01 | A restored backup's dates were checked only for being non-empty, and `0000-01-01` was accepted as a date; a restore now refuses any date that is not a real day from 2000 on, in daily entries and lifts alike | #43 |
+| 29, 0000-01-01 | A restored backup's dates were checked only for being non-empty, and `0000-01-01` was accepted as a date; a restore now refuses any date that is not a real day from 1900 on, in daily entries and lifts alike (low enough that a reset phone clock, which logs 1970-01-01, still restores) | #43 |
 | 13a | An equipment list of only names the app does not know read as bodyweight only; it is now unreadable and takes the default (an empty list is still bodyweight only) | #43 |
-| — | The backup guard compared counts only; it also asks now when the stored backup holds a day the phone does not have | #43 |
+| — | The backup guard compared counts only; it also asks now when the stored backup holds a day (a logged day or a lift day) the phone does not have | #43 |
 | 28 | A near-limit upload could fail every time on a weak signal at the 30 s limit; the upload gets 60 s | #43 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (steps, calories, protein and water in #23; weight in #42) | #23, #42 |
@@ -95,6 +95,7 @@ None of this has run on a real phone or against real services. What has run is t
 - **A second backup generation.** The real safety net against a confirmed-but-mistaken replace. It changes the Firestore layout and its security rules.
 - **A safety copy of the database file before an upgrade.** Where, how large, when pruned. #20 makes a failed upgrade roll back, so this guards against a different failure.
 - **Reminders are not reconciled at launch** (details in GOALS.md under *Known gaps*), and a restore that iOS blocked notifications for leaves the switches on with a note that lasts one screen.
+- **The guard on backups tests days, not contents.** It asks when the stored backup holds a day the phone lacks, or the phone has fewer days or lifts; the same days with different data (two devices editing the same day) are not caught.
 - **`fetchBackupDocument` returns empty JSON as the sentinel for "exists but unreadable".** It works because `JSON.parse('')` throws; a discriminated result type would be harder to misuse.
 - **Weekly-suggestion choices.** Two weeks at exactly -0.5 lb each still read as a stall to cut on (the existing definition of flat, documented at the constant); offsetting swings are classed by their net drift; a week needs at least three weigh-ins (`MIN_WEIGH_INS_PER_WEEK`) and the protective fast-loss rule sits behind that too.
 - **CI.** Only Node 24 runs; there is no manual trigger (`workflow_dispatch`), and one master push (the #18 merge) never got a CI run for reasons not found.

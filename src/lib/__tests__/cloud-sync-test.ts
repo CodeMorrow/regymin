@@ -304,6 +304,37 @@ describe('backupNow: what it will not overwrite without asking', () => {
     expect(auth.recordBackupAt).not.toHaveBeenCalled();
   });
 
+  it('counts a day that has only lifts, since lifting writes no daily row', async () => {
+    // The stored backup has a lift on 07-15 and no daily entry that day; this phone has more days and more
+    // lifts but nothing on 07-15. The counts pass and no daily day is missing, but that lift would be lost.
+    const { sync, rest, queries, BackupNeedsConfirmation } = load();
+    queries.listDailyEntries.mockResolvedValue([makeEntry('2026-08-09'), makeEntry('2026-08-10')]);
+    queries.listAllLiftEntries.mockResolvedValue([
+      lift({ id: 1, date: '2026-08-10', exerciseName: 'A' }),
+      lift({ id: 2, date: '2026-08-10', exerciseName: 'B' }),
+    ]);
+    const existing = stored(1, 0, ['2026-08-09']);
+    const withLift = JSON.parse(existing.json);
+    withLift.liftEntries = [{ ...withLift.liftEntries?.[0], date: '2026-07-15', exerciseName: 'Squat', dayType: 'Lower', weight: 200, loadLabel: null, reps: '5', variation: null, assisted: false, rir: null }];
+    rest.fetchBackupDocument.mockResolvedValue({ json: JSON.stringify(withLift) });
+
+    const error = await sync.backupNow(DB).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BackupNeedsConfirmation);
+    expect(error).toMatchObject({ reason: 'different', missingDays: ['2026-07-15'] });
+  });
+
+  it('counts a missing day once, however many entries the backup holds for it', async () => {
+    const { sync, rest, BackupNeedsConfirmation } = load();
+    const existing = stored(2, 0, ['2026-07-01', '2026-07-01']);
+    rest.fetchBackupDocument.mockResolvedValue(existing);
+
+    const error = await sync.backupNow(DB).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BackupNeedsConfirmation);
+    expect((error as { missingDays: string[] }).missingDays).toEqual(['2026-07-01']);
+  });
+
   it('names the days it would lose in order, and counts every one', async () => {
     const { sync, rest, BackupNeedsConfirmation } = load();
     rest.fetchBackupDocument.mockResolvedValue(stored(2, 0, ['2026-07-03', '2026-07-01']));

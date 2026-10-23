@@ -153,8 +153,10 @@ async function refuseToLose(config: FirebaseConfig, session: CloudSession, paylo
   // Counts alone miss a reset phone that has since logged more, or a second device on the account:
   // more days, but not the days the backup holds. Any day in the backup that this phone lacks is a
   // day a replace would lose.
-  const here = new Set(payload.dailyEntries.map((e) => e.date));
-  const missing = result.payload.dailyEntries.map((e) => e.date).filter((d) => !here.has(d)).sort();
+  // A day counts if anything was logged on it, a lift included: lifting writes no daily row.
+  const daysOf = (p: BackupPayload) => new Set([...p.dailyEntries, ...p.liftEntries].map((e) => e.date));
+  const here = daysOf(payload);
+  const missing = [...daysOf(result.payload)].filter((d) => !here.has(d)).sort();
   if (missing.length > 0) {
     throw new BackupNeedsConfirmation(
       'different',

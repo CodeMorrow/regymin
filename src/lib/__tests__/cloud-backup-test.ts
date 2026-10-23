@@ -1,6 +1,7 @@
 import { ALL_EQUIPMENT } from '@/constants/exercises';
 import { DATABASE_VERSION } from '@/db/schema';
 import type { LiftEntry, Settings } from '@/db/schema';
+import { toDateKey } from '@/lib/calculations';
 import {
   BACKUP_FORMAT,
   MAX_BACKUP_BYTES,
@@ -209,7 +210,36 @@ describe('parseBackup rejects what it cannot safely restore', () => {
     expect(reasonFor({ ...payload, liftEntries: [{ ...payload.liftEntries[0], date: '' }] })).toMatch(/lift 1\b/i);
   });
 
-  it.each(['banana', '2026-02-30', '0000-01-01', '1999-12-31', '2026-08-09T10:00:00', '=HYPERLINK("x")'])(
+  it('restores a backup whose days the app itself could have written, including a reset clock', () => {
+    // A phone whose clock went back to 1970 logs 1970-01-01 (1969-12-31 in the Americas). The app wrote
+    // that day into the backup, so the restore must take it: a restore stricter than the writer would
+    // leave a lost phone with nothing recoverable.
+    for (const date of ['1969-12-31', '1970-01-01', '2000-02-29', '2099-12-31']) {
+      const payload = build();
+      const restored = parsed({
+        ...payload,
+        dailyEntries: [{ ...payload.dailyEntries[0], date }],
+        liftEntries: [{ ...payload.liftEntries[0], date }],
+      });
+      expect(restored.dailyEntries[0].date).toBe(date);
+      expect(restored.liftEntries[0].date).toBe(date);
+    }
+  });
+
+  it('round-trips every day the clock can give, from the epoch to far ahead', () => {
+    for (const date of [toDateKey(new Date(0)), toDateKey(new Date(86_399_999)), '2100-01-01']) {
+      const payload = buildBackup({
+        dailyEntries: [makeEntry(date)],
+        liftEntries: [],
+        settings: makeSettings(),
+        appVersion: '1.0.0',
+        createdAt: '2026-08-01T00:00:00.000Z',
+      });
+      expect(parseBackup(JSON.parse(encodeBackup(payload))).ok).toBe(true);
+    }
+  });
+
+  it.each(['banana', '2026-02-30', '0000-01-01', '1899-12-31', '2026-08-09T10:00:00', '=HYPERLINK("x")'])(
     'refuses a date that is not a real day: %s',
     (date) => {
       // The restore writes straight into the database and the dates reach the export. An invalid one

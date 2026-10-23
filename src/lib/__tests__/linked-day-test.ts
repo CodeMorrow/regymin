@@ -6,10 +6,14 @@ describe('linkedDay', () => {
     expect(linkedDay('2028-02-29')).toBe('2028-02-29');
   });
 
-  it('refuses a day before the app existed, so 0000-01-01 is not a date', () => {
+  it('refuses a year-zero date, but accepts any day a phone clock can actually produce', () => {
+    // A clock reset to 1970 (a dead battery) logs 1970-01-01, or 1969-12-31 west of Greenwich. The app
+    // wrote that row, so a link to it and a restore of it must work.
     expect(linkedDay('0000-01-01')).toBeNull();
-    expect(linkedDay('1999-12-31')).toBeNull();
-    expect(linkedDay('2000-01-01')).toBe('2000-01-01');
+    expect(linkedDay('1899-12-31')).toBeNull();
+    expect(linkedDay('1900-01-01')).toBe('1900-01-01');
+    expect(linkedDay('1969-12-31')).toBe('1969-12-31');
+    expect(linkedDay('1970-01-01')).toBe('1970-01-01');
   });
 
   it('accepts a day after today, since a stored day can be ahead in another timezone', () => {
