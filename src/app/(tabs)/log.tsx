@@ -275,9 +275,8 @@ export default function LogScreen() {
    * Typing marks the screen as holding unsaved work, and the reload a new date triggers is
    * skipped while it does -- a reload would overwrite what you were in the middle of
    * entering. So stepping with a half-typed day left that day's text on screen under the
-   * new date, and Save then wrote it there, over whatever that day really held. Asking is
-   * the only answer that cannot lose either day: stepping and saving here would navigate
-   * away after the save, and silently discarding would lose what was typed.
+   * new date, and Save then wrote it there, over whatever that day really held. the only answer that cannot lose either day: saving first would write a day you have
+   * not finished with, and silently discarding would lose what was typed.
    */
   const changeDate = useCallback((next: string) => {
     if (!dirtyRef.current) {

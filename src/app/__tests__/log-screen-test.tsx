@@ -400,94 +400,6 @@ describe('a link to another day', () => {
     expect(written().date).toBe(toDateKey(new Date()));
   });
 
-  describe('after a successful save', () => {
-  // Save used to push to the home screen 400 ms after "Saved". That left a window in which text typed
-  // was in the form, dirty and unsaved, with the screen already on its way elsewhere, and it cut off
-  // anything opened in the meantime. Saving now stays where it is; leaving is the person's choice.
-  it('stays on the Log screen, however long you wait', async () => {
-    await renderLog();
-    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
-    await fireEvent.press(screen.getByLabelText('Save'));
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
-
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
-
-    expect(mockPush).not.toHaveBeenCalled();
-    expect(screen.getByText('Saved ✓')).toBeTruthy();
-  });
-
-  it('keeps what was saved on screen, and lets you keep going', async () => {
-    await renderLog();
-    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
-    await fireEvent.press(screen.getByLabelText('Save'));
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
-
-    expect(screen.getByLabelText('Weight in lb').props.value).toBe('228.4');
-    expect(screen.getByLabelText('Weight in lb').props.editable).toBe(true);
-    // Changing something after is a new, unsaved edit and the button says so.
-    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.0');
-    expect(screen.queryByText('Saved ✓')).toBeNull();
-    await fireEvent.press(screen.getByLabelText('Save'));
-    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalledTimes(2));
-  });
-
-  it('opens a finisher link pressed right after saving, and is not taken away from it', async () => {
-    mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), finisher: 'Core Circuit' }));
-    await renderLog();
-    await fireEvent.press(screen.getByLabelText('Save'));
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
-
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
-
-    expect(mockPush).not.toHaveBeenCalledWith('/');
-  });
-});
-
-describe('typing while a save is in flight', () => {
-    // A save writes what was on screen when it was pressed, then marks the form as saved. Anything
-    // typed in between would show on screen, be missing from the database, and be called saved.
-    let finish!: () => void;
-    beforeEach(() => {
-      mocked.upsertDailyEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
-    });
-
-    it('locks every text field until the write is done, then frees them', async () => {
-      mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), runDistanceMi: 3, runDurationSec: 1500 }));
-      await renderLog();
-      await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.editable).toBe(true));
-      const inputs = () => [
-        screen.getByLabelText('Weight in lb'),
-        screen.getByLabelText('Notes for today'),
-        screen.getByLabelText(/Distance/),
-        screen.getByLabelText(/Time/),
-      ];
-      expect(inputs().map((i) => i.props.editable)).toEqual([true, true, true, true]);
-
-      await fireEvent.press(screen.getByLabelText('Save'));
-      await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy());
-
-      expect(inputs().map((i) => i.props.editable)).toEqual([false, false, false, false]);
-
-      await act(async () => finish());
-      await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
-      expect(inputs().map((i) => i.props.editable)).toEqual([true, true, true, true]);
-    });
-  });
-
-  it('stops saying Saved once something is changed after the save', async () => {
-    // After "Saved" the fields are free again. What is typed then is not in the database, so the
-    // button must not go on claiming it is.
-    await renderLog();
-    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
-    await fireEvent.press(screen.getByLabelText('Save'));
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
-
-    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '999');
-
-    expect(screen.queryByText('Saved ✓')).toBeNull();
-    expect(screen.getByLabelText('Save')).toBeTruthy();
-  });
-
   it('waits for a save to finish before following a link, then follows it', async () => {
     // The fields are locked and the stepper disabled while a write is in flight, so a link that
     // landed on the new day in the middle of one would set "Saved" on the wrong day.
@@ -524,6 +436,97 @@ describe('typing while a save is in flight', () => {
 
     await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
     await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('229.5'));
+  });
+});
+
+describe('after a successful save', () => {
+  // Save used to push to the home screen 400 ms after "Saved". That left a window in which text typed
+  // was in the form, dirty and unsaved, with the screen already on its way elsewhere, and it cut off
+  // anything opened in the meantime. Saving now stays where it is; leaving is the person's choice.
+  it('stays on the Log screen, however long you wait', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(screen.getByText('Saved ✓')).toBeTruthy();
+  });
+
+  it('keeps what was saved on screen, and lets you keep going', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+
+    expect(screen.getByLabelText('Weight in lb').props.value).toBe('228.4');
+    expect(screen.getByLabelText('Weight in lb').props.editable).toBe(true);
+    // Changing something after is a new, unsaved edit and the button says so.
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.0');
+    expect(screen.queryByText('Saved ✓')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalledTimes(2));
+  });
+
+  it('opens a finisher circuit pressed right after saving, and is not taken away from it', async () => {
+    mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), finisher: 'Core Circuit' }));
+    await renderLog();
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+
+    await fireEvent.press(screen.getByLabelText('Core Circuit, see the circuit'));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
+
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/finisher', params: { name: 'Core Circuit' } });
+    expect(mockPush).not.toHaveBeenCalledWith('/');
+  });
+
+  it('stops saying Saved once something is changed after the save', async () => {
+    // After "Saved" the fields are free again. What is typed then is not in the database, so the
+    // button must not go on claiming it is.
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '999');
+
+    expect(screen.queryByText('Saved ✓')).toBeNull();
+    expect(screen.getByLabelText('Save')).toBeTruthy();
+  });
+});
+
+describe('typing while a save is in flight', () => {
+  // A save writes what was on screen when it was pressed, then marks the form as saved. Anything
+  // typed in between would show on screen, be missing from the database, and be called saved.
+  let finish!: () => void;
+  beforeEach(() => {
+    mocked.upsertDailyEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+  });
+
+  it('locks every text field until the write is done, then frees them', async () => {
+    mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), runDistanceMi: 3, runDurationSec: 1500 }));
+    await renderLog();
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.editable).toBe(true));
+    const inputs = () => [
+      screen.getByLabelText('Weight in lb'),
+      screen.getByLabelText('Notes for today'),
+      screen.getByLabelText(/Distance/),
+      screen.getByLabelText(/Time/),
+    ];
+    expect(inputs().map((i) => i.props.editable)).toEqual([true, true, true, true]);
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy());
+
+    expect(inputs().map((i) => i.props.editable)).toEqual([false, false, false, false]);
+
+    await act(async () => finish());
+    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+    expect(inputs().map((i) => i.props.editable)).toEqual([true, true, true, true]);
   });
 });
 
@@ -1271,7 +1274,7 @@ describe('when a save fails', () => {
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
     await fireEvent.press(screen.getByLabelText('Save'));
     await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
-    // Past the delay a successful save waits before navigating home.
+    // Long enough that a delayed navigation, were there one, would have fired.
     await act(async () => new Promise((resolve) => setTimeout(resolve, 500)));
 
     expect(mockPush).not.toHaveBeenCalled();
