@@ -135,7 +135,7 @@ describe('assistedProgression', () => {
     expect(step.detail).not.toMatch(/clean/i);
   });
 
-  it('is off the assistance at five clean reps, and not at four', () => {
+  it('is off the assistance at five reps, and not at four', () => {
     // Pinned to the number rather than the constant: five is the stated place the help stops,
     // and it is the figure the screen shows. Moving it should be a decision, not a side effect.
     expect(UNASSISTED_TARGET_REPS).toBe(5);

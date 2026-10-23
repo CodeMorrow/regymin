@@ -1,6 +1,7 @@
 import type { Metric } from '@/constants/exercises';
 import type { LiftEntry } from '@/db/schema';
 import { formatLiftWeight } from '@/lib/calculations';
+import { validRir } from '@/lib/strength';
 
 /**
  * One logged set, as a line you can read between sets: "185 lb × 8,8,7".
@@ -30,7 +31,9 @@ export function describeLiftSession(entry: LiftEntry, metric?: Metric): string {
 
 /** "2 left" / "to failure", or nothing at all for a session that was never rated. Written
  *  out rather than "RIR 2", which is jargon in a line meant to be read at a glance. */
-export function describeEffort(rir: number | null): string | null {
-  if (rir == null || !Number.isInteger(rir) || rir < 0) return null;
+export function describeEffort(stored: number | null): string | null {
+  // The same reading the trend and the ladder take: a rating off the 0 to 4 scale is no rating.
+  const rir = validRir(stored);
+  if (rir == null) return null;
   return rir === 0 ? 'to failure' : `${rir} left`;
 }

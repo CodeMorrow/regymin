@@ -64,6 +64,14 @@ describe('effort', () => {
     expect(describeLiftSession(lift({ weight: 185, reps: '8', rir: 2 }))).toBe('185 lb × 8 (2 left)');
   });
 
+  it('says nothing about a rating the scale does not have, as the trend reads it as unrated', () => {
+    // The screen offers 0 to 4. A stored 7 is read as unrated by the trend and the ladder, so the history
+    // line must not report "7 left" as though it were a reserve.
+    expect(describeLiftSession(lift({ weight: 185, reps: '8', rir: 7 }))).toBe('185 lb × 8');
+    expect(describeLiftSession(lift({ weight: 185, reps: '8', rir: 5 }))).toBe('185 lb × 8');
+    expect(describeLiftSession(lift({ weight: 185, reps: '8', rir: 4 }))).toBe('185 lb × 8 (4 left)');
+  });
+
   it('says when there was nothing left', () => {
     // "0 left" reads like a typo. Failure is the thing that word means.
     expect(describeLiftSession(lift({ weight: 185, reps: '8', rir: 0 }))).toBe('185 lb × 8 (to failure)');

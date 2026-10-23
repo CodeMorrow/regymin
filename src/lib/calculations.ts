@@ -133,19 +133,20 @@ function floorHold(
   calorieTarget: number | null,
   range: readonly [number, number],
   lead: string,
-  next: string
+  next: string,
+  verb = 'a cut'
 ): CalorieSuggestion | null {
   if (calorieTarget == null || calorieTarget + range[0] >= CALORIE_FLOOR) return null;
   const largest = -range[0];
   const under = calorieTarget < CALORIE_FLOOR;
   const reason = under
     ? `your target is ${calorieTarget} cal, already under the ${CALORIE_FLOOR} cal floor this plan avoids`
-    : `your target is ${calorieTarget} cal, and a cut of up to ${largest} cal would take it under the ${CALORIE_FLOOR} cal floor this plan avoids`;
+    : `your target is ${calorieTarget} cal, and ${verb} of up to ${largest} cal would take it under the ${CALORIE_FLOOR} cal floor this plan avoids`;
   return {
     kind: 'hold',
     deltaRange: null,
     headline: under ? 'Hold — you are under your calorie floor' : 'Hold — near your calorie floor',
-    rationale: `${lead}, but ${reason}. Hold here; ${next}, check that your logging is complete and look at activity and sleep before eating less. The review will keep holding while the target is this close to the floor; the deficit is yours to change in Settings.`,
+    rationale: `${lead}, but ${reason}. Hold here; ${next}, check that your logging is complete and look at activity and sleep before eating less. The review will keep holding while the target is this close to the floor; the target follows the deficit you set in Settings.`,
   };
 }
 
@@ -697,9 +698,10 @@ export function workoutCompletion(
  */
 const MIN_WEIGH_INS_PER_WEEK = 3;
 
-/** A week's change counts as "flat" strictly within this much noise, in lb. A fortnight of weeks that
- *  are each inside it is a stall in the cut phase, whichever way they lean. A week at exactly this much
- *  is movement, so two weeks of exactly -0.5 are losing at pace and two of +0.5 are the scale rising. */
+/** A week's change counts as "flat" within this much noise, in lb. A fortnight of weeks that are each
+ *  inside it is a stall in the cut phase, whichever way they lean -- unless the two average a loss of
+ *  this much, which is losing at pace (so two weeks of exactly -0.5 are on pace, and a week at -0.5
+ *  beside one at 0 is still a stall). The band's edge is a definition, and this is where it bites. */
 const FLAT_WEEK_LB = 0.5;
 /** Losing faster than this per week risks muscle loss, per the tracking system's rules. */
 const FAST_LOSS_LB_PER_WEEK = 1.5;
@@ -947,7 +949,7 @@ function steadyStateSuggestion(
       };
     }
     if (avgChange >= FLAT_WEEK_LB) {
-      const held = floorHold(calorieTarget, TRIM_RANGE_CAL, `Up ${avgChange.toFixed(1)} lb/week`, 'if the scale keeps rising');
+      const held = floorHold(calorieTarget, TRIM_RANGE_CAL, `Up ${avgChange.toFixed(1)} lb/week`, 'if the scale keeps rising', 'a trim');
       if (held) return held;
       return {
         kind: 'cut',
@@ -967,7 +969,7 @@ function steadyStateSuggestion(
   // Surplus. Past about a pound a week the extra is mostly fat whatever the training looks
   // like, and nothing at all means the surplus is not real.
   if (avgChange >= SURPLUS_CEILING_LB_PER_WEEK) {
-    const held = floorHold(calorieTarget, TRIM_RANGE_CAL, `Up ${avgChange.toFixed(1)} lb/week`, 'if the scale keeps rising');
+    const held = floorHold(calorieTarget, TRIM_RANGE_CAL, `Up ${avgChange.toFixed(1)} lb/week`, 'if the scale keeps rising', 'a trim');
     if (held) return held;
     return {
       kind: 'cut',
@@ -1024,8 +1026,9 @@ export interface AdjustmentContext {
   /** Which way you are trying to move. Defaults to cutting, which is what every caller
    *  meant before phases existed. */
   phase?: TrainingPhase;
-  /** The daily calorie target now, or null when it cannot be worked out. Only the cut reads it:
-   *  a cut that would take it under `CALORIE_FLOOR` is held instead. Unknown means no check. */
+  /** The daily calorie target now, or null when it cannot be worked out. The cut, and the maintenance
+   *  and surplus trims, read it: one that would take it under `CALORIE_FLOOR` is held instead. Unknown
+   *  means no check. */
   calorieTarget?: number | null;
 }
 
@@ -1096,7 +1099,10 @@ export function suggestCalorieAdjustment(
     };
   }
 
-  const changes = recent.map((w) => w.changeFromPriorWeek as number);
+  // A change is a difference of two averages, so what History shows as -0.5 arrives as
+  // -0.4999999999999716 or -0.5000000000000284. Rounded to the hundredth first, so the boundaries below
+  // are decided by the weigh-ins and not by floating-point noise.
+  const changes = recent.map((w) => Math.round((w.changeFromPriorWeek as number) * 100) / 100);
   const avgChange = changes.reduce((sum, c) => sum + c, 0) / changes.length;
 
   if (avgChange <= -FAST_LOSS_LB_PER_WEEK) {
@@ -1128,7 +1134,9 @@ export function suggestCalorieAdjustment(
 
   if (phase !== 'cut') return steadyStateSuggestion(phase, avgChange, calorieTarget);
 
-  const isFlat = changes.every((c) => Math.abs(c) < FLAT_WEEK_LB);
+  // A stall: every week within the band, and not already losing at pace on average. Two weeks at exactly
+  // -0.5 are losing half a pound a week and are on pace, however the band's edge is drawn for one week.
+  const isFlat = changes.every((c) => Math.abs(c) <= FLAT_WEEK_LB) && avgChange > -FLAT_WEEK_LB;
   // Up by half a pound a week or more on average is not flat and not noise: the deficit is not
   // showing on the scale. It goes through the same gates as a stall -- the tape, then adherence
   // -- and gets its own words, because "flat" would be untrue and "on track" worse.
@@ -1162,9 +1170,6 @@ export function suggestCalorieAdjustment(
         rationale: `${weight}, but you hit protein on fewer than ${SOLID_ADHERENCE_DAYS} of 7 days (${adherencePct}%). Hit the targets you already have for a week${atFloor ? '.' : ' before cutting calories further.'}`,
       };
     }
-    // Held rather than shrunk: a smaller cut would be a different suggestion from the one the rules
-    // justify, and the stall has other causes worth looking at first. Only the cut phase: the
-    // maintain and surplus rules (`steadyStateSuggestion`) are not checked against the floor.
     const held = floorHold(calorieTarget, CUT_RANGE_CAL, weight, isFlat ? 'if the scale stays put' : 'if the scale keeps rising');
     if (held) return held;
     return {

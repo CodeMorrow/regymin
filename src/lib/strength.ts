@@ -128,7 +128,7 @@ export function bestSetE1RM(entry: StrengthSet): number | null {
 }
 
 /** The top of the scale the screen offers (0 to 4). Past it the set was a warm-up, and a stored 11 would turn 8 reps into a 12-rep estimate. */
-const MAX_RIR = 4;
+export const MAX_RIR = 4;
 
 /** A rating that is actually a count of reps. Anything else degrades to unrated rather than
  *  moving the estimate by a nonsense amount -- nothing in the app writes these, but a

@@ -112,13 +112,18 @@ describe('the calorie floor outside the cut phase', () => {
 
   it('says why, and does not offer a range', () => {
     const s = at(2300, 'maintain', 0.9, 0.8);
-    expect(s.rationale).toMatch(/up to 200 cal/);
+    expect(s.rationale).toMatch(/a trim of up to 200 cal/);
+    expect(s.rationale).not.toMatch(/a cut of/);
+    // The cut phase still talks about a cut.
+    expect(suggestCalorieAdjustment(weeks(-0.2, -0.1), { ...CLEAN, phase: 'cut', calorieTarget: 2300 }).rationale).toMatch(
+      /a cut of up to 150 cal/
+    );
     expect(s.rationale).toMatch(/Settings/);
   });
 
   it('passes the review its target, so a real maintenance review holds', () => {
-    // 230 lb on a 0 deficit has a target near its TDEE (about 2950), well above the floor; a lighter
-    // frame is under it. Same inputs as the cut test, with the floor out of reach.
+    // A small frame at maintenance (150 lb, 64 in, age 55) has a target under the floor, unlike the 230 lb
+    // used elsewhere in this file, whose maintenance target is near 2950.
     const light = buildWeeklyReview(
       Array.from({ length: 21 }, (_, i) => {
         const date = new Date(Date.UTC(2026, 6, 20 + i)).toISOString().slice(0, 10);
@@ -266,5 +271,36 @@ describe('the phase boundary', () => {
     for (const deficit of [-100, -1, 0, 1, 100]) {
       expect(trainingPhase(deficit)).toBe('maintain');
     }
+  });
+});
+
+describe('exactly -0.5 lb a week, from real weigh-ins', () => {
+  // Three weeks of one-decimal weigh-ins whose weekly averages each fall by exactly 0.50 lb, which History
+  // shows as -0.5 twice. The change is a difference of two floating-point averages and came out as
+  // -0.4999999999999716, so the review read it as a stall and suggested a cut.
+  const WEEKS = [
+    ['2026-07-20', [183.7, 181.9, 183.2, 183.8, 183.6, 183, 181.7]],
+    ['2026-07-27', [183.4, 181.2, 182.5, 183.5, 183.4, 182.2, 181.2]],
+    ['2026-08-03', [182.6, 181, 181.8, 183.2, 182.6, 182, 180.7]],
+  ] as const;
+  const entries = WEEKS.flatMap(([monday, weights]) =>
+    weights.map((weight, i) => {
+      const date = new Date(Date.UTC(+monday.slice(0, 4), +monday.slice(5, 7) - 1, +monday.slice(8, 10) + i))
+        .toISOString()
+        .slice(0, 10);
+      return makeEntry(date, { weight, protein: 210 });
+    })
+  );
+
+  it('is on pace, not a stall to cut on', () => {
+    const review = buildWeeklyReview(entries, {
+      asOfDate: '2026-08-10',
+      firstEntryDate: '2026-07-20',
+      heightInches: 74,
+      age: 37,
+      startWeight: 183,
+      deficitCalories: 200,
+    })!;
+    expect(review.suggestion.headline).toBe('Stay the course');
   });
 });

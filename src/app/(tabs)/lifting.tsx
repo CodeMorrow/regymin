@@ -55,6 +55,7 @@ import { progressAgainst } from '@/lib/session';
 import { deloadPlan, deloadStatus, deloadedExercises } from '@/lib/deload';
 import { DEFAULT_TRAINING_DAYS, parseIntInput, parseNumberInput, programForDate } from '@/lib/calculations';
 import { linkedDay } from '@/lib/linked-day';
+import { MAX_RIR } from '@/lib/strength';
 
 type ExerciseInput = { weight: string; reps: string; assisted: boolean; rir: string };
 type ExerciseInputs = Record<string, ExerciseInput>;
@@ -646,7 +647,7 @@ export default function LiftingScreen() {
  * and the estimate stops crediting reps past about twelve. Chips rather than a
  * keyboard: this gets answered standing over a bar with the set still in your arms.
  */
-const RIR_OPTIONS = ['0', '1', '2', '3', '4'] as const;
+const RIR_OPTIONS = Array.from({ length: MAX_RIR + 1 }, (_, i) => String(i));
 
 /** Spoken label for one chip. "2" alone means nothing read out of context. */
 function describeRirOption(value: string): string {

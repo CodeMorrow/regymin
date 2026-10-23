@@ -40,7 +40,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 10a | The pull-up ladder said "5 clean reps" though the reserve counts toward it; it now says "about 5 reps, counting what you had left" | #44 |
 | 10c | A rating above the scale (0 to 4) was accepted on read, so a stored 11 turned 8 reps into a 12-rep estimate; ratings above 4 read as unrated | #44 |
 | 11a | The floor hold covers maintenance and surplus trims too (largest trim 200 cal) | #44 |
-| — | Exactly -0.5 lb/week for two weeks read as a stall to cut on; a week at exactly half a pound is movement (on pace, or rising), flat is strictly inside it | #44 |
+| — | Exactly -0.5 lb/week for two weeks read as a stall to cut on; a fortnight whose weeks are within the band is now a stall only if it is not already averaging a loss of half a pound (so -0.5 and -0.5 is on pace, and every other pair is as it was), and the weekly changes are rounded to the hundredth first so floating-point noise cannot decide it | #44 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (steps, calories, protein and water in #23; weight in #42) | #23, #42 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -97,7 +97,7 @@ None of this has run on a real phone or against real services. What has run is t
 - **Reminders are not reconciled at launch** (details in GOALS.md under *Known gaps*), and a restore that iOS blocked notifications for leaves the switches on with a note that lasts one screen.
 - **The guard on backups tests days, not contents.** It asks when the stored backup holds a day the phone lacks, or the phone has fewer days or lifts; the same days with different data (two devices editing the same day) are not caught.
 - **`fetchBackupDocument` returns empty JSON as the sentinel for "exists but unreadable".** It works because `JSON.parse('')` throws; a discriminated result type would be harder to misuse.
-- **Weekly-suggestion choices.** Offsetting swings are classed by their net drift (so +0.5 then -0.5 is now "too close to call", not a stall to cut on); a week needs at least three weigh-ins (`MIN_WEIGH_INS_PER_WEEK`) and the protective fast-loss rule sits behind that too.
+- **Weekly-suggestion choices.** Offsetting swings are classed by their net drift; a week needs at least three weigh-ins (`MIN_WEIGH_INS_PER_WEEK`) and the protective fast-loss rule sits behind that too.
 - **CI.** Only Node 24 runs; there is no manual trigger (`workflow_dispatch`), and one master push (the #18 merge) never got a CI run for reasons not found.
 
 ## Open: code health

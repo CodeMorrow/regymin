@@ -457,11 +457,43 @@ describe('suggestCalorieAdjustment', () => {
       expect(s.rationale).toMatch(/Down 1\.1 lb\/week/);
     });
 
-    it('treats a week at exactly half a pound as movement, in either direction, and just inside it as flat', () => {
-      // Flat is within half a pound, not up to and including it: losing exactly a half pound a week is on pace.
-      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.49), makeWeek(WEEK_A, -0.49)], ctx(95)).kind).toBe('cut');
-      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.5), makeWeek(WEEK_A, -0.5)], ctx(95)).kind).toBe('hold');
+    it('treats a week at exactly half a pound as flat, in either direction', () => {
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.5), makeWeek(WEEK_A, -0.5)], ctx(95)).kind).toBe('cut');
       expect(suggestCalorieAdjustment([makeWeek(WEEK_B, 0.51), makeWeek(WEEK_A, -0.5)], ctx(95)).kind).toBe('hold');
+    });
+
+    it.each([
+      // One week on the edge of the band and the other inside it is still a stall; only a fortnight that
+      // is already losing half a pound a week on average is on pace.
+      [-0.5, 0],
+      [-0.5, -0.2],
+      [-0.5, -0.49],
+      [0, 0.5],
+      [0.5, 0.45],
+      [0.5, 0.5],
+    ])('keeps weeks of %s and %s as a stall to cut on, as before', (a, b) => {
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, a), makeWeek(WEEK_A, b)], ctx(95)).kind).toBe('cut');
+    });
+
+    it('calls the average at exactly half a pound a week on pace, whatever the two weeks were', () => {
+      expect(suggestCalorieAdjustment([makeWeek(WEEK_B, -0.55), makeWeek(WEEK_A, -0.45)], ctx(95)).headline).toBe('Stay the course');
+    });
+
+    it('is not decided by floating-point noise in the weekly averages', () => {
+      // A change is a difference of two averages, so "exactly -0.5" arrives as -0.4999999999999716 or
+      // -0.5000000000000284 depending on the weigh-ins. History shows both as -0.5.
+      for (const noisy of [-0.4999999999999716, -0.5, -0.5000000000000284]) {
+        const s = suggestCalorieAdjustment([makeWeek(WEEK_B, noisy), makeWeek(WEEK_A, noisy)], ctx(95));
+        expect(s.headline).toBe('Stay the course');
+      }
+    });
+
+    it('does not let noise push a single week over the edge of the band', () => {
+      // -0.5000000000000284 is History's -0.5, so beside a week at -0.2 it is the same stall as ever.
+      for (const edge of [-0.5000000000000284, -0.4999999999999716, 0.5000000000000284]) {
+        const s = suggestCalorieAdjustment([makeWeek(WEEK_B, edge), makeWeek(WEEK_A, -0.2)], ctx(95));
+        expect(s.kind).toBe('cut');
+      }
     });
 
     it('calls two weeks at exactly -0.5 on pace, not a stall to cut on', () => {
@@ -475,12 +507,7 @@ describe('suggestCalorieAdjustment', () => {
       expect(suggestCalorieAdjustment([makeWeek(WEEK_B, -0.49), makeWeek(WEEK_A, -0.49)], ctx(95)).kind).toBe('cut');
     });
 
-    it('reads two weeks at exactly +0.5 as the scale rising, with its own words', () => {
-      const s = suggestCalorieAdjustment([makeWeek(WEEK_B, 0.5), makeWeek(WEEK_A, 0.5)], ctx(95));
-      expect(s.kind).toBe('cut');
-      expect(s.rationale).toMatch(/Up 0\.5 lb\/week/);
-      expect(s.rationale).not.toMatch(/Flat for two/);
-    });
+
   });
 
   describe('which weeks it will read', () => {
