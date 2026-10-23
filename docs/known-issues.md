@@ -44,6 +44,8 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 
 **10c. Any whole-number rating is accepted on read.** `validRir` takes any integer of 0 or more, so a hand-edited row or restored backup with 11 left reads as 12 reps (1.4 x the weight). The UI offers 0 to 4 only. Same as before #34. *Known: review.*
 
+**11a. The maintain and surplus rules are not checked against the calorie floor.** The floor hold (#36) covers the cut phase only. `steadyStateSuggestion` can still suggest trimming 100 to 200 cal ("Trim it back a little", and the surplus "Gaining faster...") from a target already under 2200, for example someone at maintenance whose TDEE is around 2150. Needs a decision on whether a person at maintenance below the floor should ever be told to trim. *Known: review (#36).*
+
 **12. The cloud backup has a hard size ceiling.** One document, refused above `MAX_BACKUP_BYTES` (900,000) with a pointer to the file export. How many years of logging that is has **not been measured**; the review estimated roughly 130-200 KB a year, which would be about four years. *Known: read (the limit); the growth rate is unverified.*
 
 **13. Restoring a backup from before schema v10 leaves `equipment` empty**, where the migration default is "everything the catalog assumes" (`cloud-backup.ts`). The code treats this as intentional. Only reachable through an old backup. *Known: read.*

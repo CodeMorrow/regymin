@@ -248,6 +248,42 @@ describe('suggestCalorieAdjustment', () => {
       expect(s.rationale).not.toMatch(/cut calories|reduce your calories/i);
     });
 
+    it('only claims what is true of the target it is talking about', () => {
+      // 2340: a 100 cut lands at 2240, above the floor; only the larger end of the range breaches it.
+      const near = at(2340);
+      expect(near.headline).toMatch(/near your calorie floor/i);
+      expect(near.rationale).toMatch(/up to 150 cal/);
+      expect(near.rationale).not.toMatch(/100-150/);
+      expect(near.rationale).not.toMatch(/already under/i);
+
+      // 2050: already under the floor, which is what the Settings warning says too.
+      const under = at(2050);
+      expect(under.headline).toMatch(/under your calorie floor/i);
+      expect(under.rationale).toMatch(/already under the 2200 cal floor/);
+      expect(under.rationale).not.toMatch(/up to 150/);
+    });
+
+    it('does not say the scale is staying put when it is rising', () => {
+      const rising = at(2250, [makeWeek(WEEK_B, 0.6), makeWeek(WEEK_A, 0.7)]);
+      expect(rising.rationale).toMatch(/keeps rising/);
+      expect(rising.rationale).not.toMatch(/stays put/);
+      expect(at(2250).rationale).toMatch(/stays put/);
+    });
+
+    it('says the review will keep holding, and that the deficit is yours to change', () => {
+      expect(at(2250).rationale).toMatch(/keep holding/i);
+      expect(at(2250).rationale).toMatch(/Settings/);
+    });
+
+    it('does not promise a cut later when the floor means there will not be one', () => {
+      // Low adherence at the floor: the adherence advice stands, but "before cutting calories further"
+      // would promise a cut the next review will hold anyway.
+      const s = suggestCalorieAdjustment(FLAT, { ...ctx(57), calorieTarget: 2250 });
+      expect(s.rationale).toMatch(/fewer than 5 of 7/);
+      expect(s.rationale).not.toMatch(/before cutting/);
+      expect(suggestCalorieAdjustment(FLAT, { ...ctx(57), calorieTarget: 2600 }).rationale).toMatch(/before cutting/);
+    });
+
     it('holds a rising scale at the floor too, in its own words', () => {
       const rising = [makeWeek(WEEK_B, 0.6), makeWeek(WEEK_A, 0.7)];
       const s = at(2250, rising);

@@ -1099,6 +1099,9 @@ export function suggestCalorieAdjustment(
   // showing on the scale. It goes through the same gates as a stall -- the tape, then adherence
   // -- and gets its own words, because "flat" would be untrue and "on track" worse.
   const isRising = !isFlat && avgChange >= FLAT_WEEK_LB;
+  // The largest cut on offer would take the target under the floor the Settings screen warns about.
+  // Known here so the holds ahead of it do not promise a cut the next review will hold anyway.
+  const atFloor = calorieTarget != null && calorieTarget + CUT_RANGE_CAL[0] < CALORIE_FLOOR;
 
   if (isFlat || isRising) {
     const weight = isFlat ? 'Weight is flat' : `Weight is up ${avgChange.toFixed(1)} lb/week`;
@@ -1122,19 +1125,24 @@ export function suggestCalorieAdjustment(
         kind: 'hold',
         deltaRange: null,
         headline: 'Hold — tighten adherence first',
-        rationale: `${weight}, but you hit protein on fewer than ${SOLID_ADHERENCE_DAYS} of 7 days (${adherencePct}%). Hit the targets you already have for a week before cutting calories further.`,
+        rationale: `${weight}, but you hit protein on fewer than ${SOLID_ADHERENCE_DAYS} of 7 days (${adherencePct}%). Hit the targets you already have for a week${atFloor ? '.' : ' before cutting calories further.'}`,
       };
     }
-    // The largest cut on offer, so no suggestion ends under the floor the Settings screen warns
-    // about. Held rather than shrunk: a smaller cut would be a different suggestion from the one
-    // the rules justify, and the stall has other causes worth looking at first.
-    const largestCut = -CUT_RANGE_CAL[0];
-    if (calorieTarget != null && calorieTarget - largestCut < CALORIE_FLOOR) {
+    // Held rather than shrunk: a smaller cut would be a different suggestion from the one the rules
+    // justify, and the stall has other causes worth looking at first. Only the cut phase: the
+    // maintain and surplus rules (`steadyStateSuggestion`) are not checked against the floor.
+    if (atFloor) {
+      const largestCut = -CUT_RANGE_CAL[0];
+      const under = (calorieTarget as number) < CALORIE_FLOOR;
+      const reason = under
+        ? `your target is ${calorieTarget} cal, already under the ${CALORIE_FLOOR} cal floor this plan avoids`
+        : `your target is ${calorieTarget} cal, and a cut of up to ${largestCut} cal would take it under the ${CALORIE_FLOOR} cal floor this plan avoids`;
+      const next = isFlat ? 'if the scale stays put' : 'if the scale keeps rising';
       return {
         kind: 'hold',
         deltaRange: null,
-        headline: 'Hold — you are at your calorie floor',
-        rationale: `${weight}, but your target is ${calorieTarget} cal and a ${-CUT_RANGE_CAL[1]}-${largestCut} cal cut would take it under the ${CALORIE_FLOOR} cal floor this plan avoids. Hold here; if the scale stays put, look at how much is actually being logged, activity and sleep before eating less.`,
+        headline: under ? 'Hold — you are under your calorie floor' : 'Hold — near your calorie floor',
+        rationale: `${weight}, but ${reason}. Hold here; ${next}, check that your logging is complete and look at activity and sleep before eating less. The review will keep holding while the target is this close to the floor; the deficit is yours to change in Settings.`,
       };
     }
     return {
