@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
@@ -140,24 +140,6 @@ export default function LiftingScreen() {
    *  a window: a windowed count would truncate a long streak and drift out of step. */
   const [liftDates, setLiftDates] = useState<string[]>([]);
 
-  // The Lifting tab stays mounted, so a second link from History has to move the screen
-  // rather than only seeding the initial state. Adjusted during render against the last
-  // link seen, which is React's own answer to "reset state when a prop changes" -- an
-  // effect would set state a render too late and cascade.
-  // The link is used up once acted on (below): two taps on one day's Edit are two identical sets of params,
-  // and an unchanged param is not a change a screen can see.
-  const link = `${linkedDate ?? ''}|${linkedProgram ?? ''}`;
-  const [lastLink, setLastLink] = useState(link);
-  if (link !== lastLink) {
-    setLastLink(link);
-    if (linkedDate) setDate(linkedDate);
-    if (linkedProgram) setDayType(linkedProgram);
-  }
-
-  useEffect(() => {
-    if (dateParam !== undefined || programParam !== undefined) router.setParams({ date: undefined, program: undefined });
-  }, [dateParam, programParam, router]);
-
   // Read against the date on screen rather than today, so date-stepping back into a past
   // week shows the week as it actually was.
   const deload = useMemo(() => deloadStatus(liftDates, date), [liftDates, date]);
@@ -292,16 +274,62 @@ export default function LiftingScreen() {
    * position would put a bench-press weight on a push-up, so they are discarded -- but that
    * is an argument for asking, not for doing it silently.
    */
-  const confirmDiscard = (change: () => void) => {
-    if (!dirty) {
-      change();
+  const discardPromptOpen = useRef(false);
+  const confirmDiscard = useCallback(
+    (change: () => void) => {
+      if (!dirty) {
+        change();
+        return;
+      }
+      // One question at a time: a second step or link while this is up would stack another alert on it.
+      if (discardPromptOpen.current) return;
+      discardPromptOpen.current = true;
+      Alert.alert('Discard what you typed?', 'This session has sets that have not been saved.', [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+          onPress: () => {
+            discardPromptOpen.current = false;
+          },
+        },
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => {
+            discardPromptOpen.current = false;
+            change();
+          },
+        },
+      ]);
+    },
+    [dirty]
+  );
+
+  /** Stepping the date throws away what was typed against the day you were on, so it asks too. */
+  const changeDate = (next: string) => confirmDiscard(() => setDate(next));
+
+  // The Lifting tab stays mounted, so a link from History arrives while it is open and has to move the
+  // screen, not only seed the initial state. It goes through the same question as the stepper, since
+  // following it throws away anything typed. The link is used up once acted on: two taps on one day's Edit
+  // are two identical sets of params, and an unchanged param is not a change a screen can see. A link
+  // that names no real day or program is cleared too. `handledLink` stops one that has been acted on but
+  // not yet cleared from being acted on twice, and it waits for a write to finish, as the Log screen does.
+  const handledLink = useRef('');
+  useEffect(() => {
+    if (dateParam === undefined && programParam === undefined) {
+      handledLink.current = '';
       return;
     }
-    Alert.alert('Discard what you typed?', 'This session has sets that have not been saved.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: change },
-    ]);
-  };
+    const key = `${dateParam ?? ''}|${programParam ?? ''}`;
+    if (isSaving || key === handledLink.current) return;
+    handledLink.current = key;
+    router.setParams({ date: undefined, program: undefined });
+    if (!linkedDate && !linkedProgram) return;
+    confirmDiscard(() => {
+      if (linkedDate) setDate(linkedDate);
+      if (linkedProgram) setDayType(linkedProgram);
+    });
+  }, [dateParam, programParam, isSaving, linkedDate, linkedProgram, router, confirmDiscard]);
 
   const openWheel = () => {
     // Drawn once when the wheel opens rather than per spin, so pressing Spin again does
@@ -376,7 +404,7 @@ export default function LiftingScreen() {
         <ThemedView style={styles.header}>
           {/* Date first: the floating settings button overlays the top-right corner, and
               the program names are long enough that the third chip lands underneath it. */}
-          <DateStepper date={date} onChange={setDate} disabled={isSaving} />
+          <DateStepper date={date} onChange={changeDate} disabled={isSaving} />
           {/* Every program, including the extras -- they are pickable any day but never
               scheduled, so they appear here and never in programForDate. `wrap` because five
               chips do not fit one row on a phone. */}

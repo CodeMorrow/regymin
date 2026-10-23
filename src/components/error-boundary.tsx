@@ -56,7 +56,7 @@ export class ErrorBoundary extends Component<Props, State> {
             {this.state.error.message ? (
               // What actually failed, small and plain, so it can be reported. The message is for a
               // person trying to work out what happened, and says nothing a user needs to act on.
-              <ThemedText type="small" themeColor="textMuted" style={styles.message} testID="error-detail">
+              <ThemedText type="small" themeColor="textMuted" style={styles.message} testID="error-detail" numberOfLines={6} selectable>
                 {this.state.error.message}
               </ThemedText>
             ) : null}

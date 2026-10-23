@@ -5,6 +5,7 @@ import LiftingScreen from '@/app/(tabs)/lifting';
 import { WARM_UPS, exerciseByName, exercisesFor } from '@/constants/exercises';
 import * as queries from '@/db/queries';
 import { toDateKey } from '@/lib/calculations';
+import { subDays } from 'date-fns';
 
 /**
  * The Lifting screen, rendered.
@@ -262,6 +263,132 @@ describe('the Lifting screen', () => {
     );
     // Still on A: nothing changes until the alert is answered.
     expect(screen.getByText(firstOf('A'))).toBeTruthy();
+  });
+
+  describe('moving to another day with sets typed', () => {
+    // The Log screen asks before a half-typed day is thrown away. This one used to move on silently, whether
+    // you stepped the date or followed a link, and reloading the new day wiped what was typed.
+    const yesterday = () => toDateKey(subDays(new Date(), 1));
+    const type = async () => {
+      const view = await renderLifting();
+      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, weight in pounds`), '135');
+      return view;
+    };
+    const answers = () => (Alert.alert as jest.Mock).mock.calls.map((c) => c[2] as { text: string; onPress?: () => void }[]);
+    const datesRead = () => mocked.listLiftEntriesForDate.mock.calls.map(([, date]) => date);
+
+    it('asks before stepping to another day, and stays put until it is answered', async () => {
+      await type();
+
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+
+      expect(Alert.alert).toHaveBeenCalledWith(
+        expect.stringMatching(/discard/i),
+        expect.any(String),
+        expect.arrayContaining([expect.objectContaining({ text: 'Cancel' })])
+      );
+      expect(datesRead()).not.toContain(yesterday());
+      expect(screen.getByLabelText(`${firstOf('A')}, weight in pounds`).props.value).toBe('135');
+    });
+
+    it('goes to the day once you discard, and keeps what you typed if you cancel', async () => {
+      await type();
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await act(async () => answers()[0].find((b) => b.text === 'Cancel')!.onPress?.());
+      expect(screen.getByLabelText(`${firstOf('A')}, weight in pounds`).props.value).toBe('135');
+      expect(datesRead()).not.toContain(yesterday());
+
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await act(async () => answers()[1].find((b) => b.text === 'Discard')!.onPress!());
+
+      await waitFor(() => expect(datesRead()).toContain(yesterday()));
+    });
+
+    it('does not ask when nothing was typed', async () => {
+      await renderLifting();
+
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+
+      expect(Alert.alert).not.toHaveBeenCalled();
+      await waitFor(() => expect(datesRead()).toContain(yesterday()));
+    });
+
+    it('asks once, however many times it is asked while the question is up', async () => {
+      await type();
+
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+
+      expect(Alert.alert).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks before following a link too, and follows it only once you discard', async () => {
+      const view = await type();
+
+      mockParams = { date: '2026-03-10' };
+      await view.rerender(<LiftingScreen />);
+
+      await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+      expect(datesRead()).not.toContain('2026-03-10');
+      // Used up either way, so the same link can be followed again.
+      expect(mockSetParams).toHaveBeenCalledWith({ date: undefined, program: undefined });
+
+      await act(async () => answers()[0].find((b) => b.text === 'Discard')!.onPress!());
+      await waitFor(() => expect(datesRead()).toContain('2026-03-10'));
+    });
+
+    it('asks again after a discard, when there is something new to lose', async () => {
+      await type();
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await act(async () => answers()[0].find((b) => b.text === 'Discard')!.onPress!());
+      await waitFor(() => expect(datesRead()).toContain(yesterday()));
+
+      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, weight in pounds`), '140');
+      await fireEvent.press(screen.getByLabelText('Next day'));
+
+      expect(Alert.alert).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ask about a link that names no real day or program', async () => {
+      const view = await type();
+
+      mockParams = { date: 'banana' };
+      await view.rerender(<LiftingScreen />);
+
+      await waitFor(() => expect(mockSetParams).toHaveBeenCalled());
+      expect(Alert.alert).not.toHaveBeenCalled();
+      expect(screen.getByLabelText(`${firstOf('A')}, weight in pounds`).props.value).toBe('135');
+    });
+
+    it('waits for a save to finish before following a link', async () => {
+      // Following one mid-write would move the screen to the new day while the old day is being saved.
+      let finish!: () => void;
+      mocked.upsertLiftEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+      const view = await type();
+      await fireEvent.press(screen.getByLabelText('Save'));
+      await waitFor(() => expect(mocked.upsertLiftEntry).toHaveBeenCalled());
+
+      mockParams = { date: '2026-03-10' };
+      await view.rerender(<LiftingScreen />);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(datesRead()).not.toContain('2026-03-10');
+      expect(mockSetParams).not.toHaveBeenCalled();
+
+      await act(async () => finish());
+      await waitFor(() => expect(datesRead()).toContain('2026-03-10'));
+    });
+
+    it('keeps the day and the sets when you cancel a link', async () => {
+      const view = await type();
+      mockParams = { date: '2026-03-10' };
+      await view.rerender(<LiftingScreen />);
+      await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+
+      await act(async () => answers()[0].find((b) => b.text === 'Cancel')!.onPress?.());
+
+      expect(datesRead()).not.toContain('2026-03-10');
+      expect(screen.getByLabelText(`${firstOf('A')}, weight in pounds`).props.value).toBe('135');
+    });
   });
 
   it('does not ask when there is nothing to lose', async () => {

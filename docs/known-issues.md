@@ -44,6 +44,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | History listed a day that had a Mobility or Core stretch written after its program as Mobility; a training program now outranks them (whichever was written last), and a day with only those is listed as the last of them | #47 |
 | — | A second link or step while the "Discard what you typed?" prompt was up stacked another alert; one question at a time now | #47 |
 | — | The Lifting screen did not use up the date/program link it followed, so the same link could not be followed again; it clears it as the Log screen does | #47 |
+| — | On the Lifting screen, stepping the date or following a History link threw away sets you had typed without asking (the Log screen asks); both ask now, once at a time, and a link that names nothing real does not ask | #47 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (steps, calories, protein and water in #23; weight in #42) | #23, #42 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -71,6 +72,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 
 **Smaller defects**
 - On the Settings screen: the cloud *Restore* button is not disabled while a *Save* runs; `applyReminder` sets its state before its database write; *Save* never re-syncs the reminder schedule. *review.*
+- History can open only one of a day's two sessions (the program, now that it outranks a Mobility or Core stretch, #47); the other is still reachable from Lifting by date and program. A day with a retired program name (`Upper 1`) plus a later stretch lists the program, which History cannot open (`canOpenSession`), so "See the session" does not appear. *review.*
 - On the Log screen, the button reads *Saved ✓* only until the next load: switching tabs and coming back reloads the day and it reads *Save* again though nothing is unsaved (the verb is not a claim, and saving again rewrites the same row). Staying on the screen after Save (#39) makes this more common. *review.*
 - On the Log screen, the finisher link and the wheel's buttons stay enabled during a save (nothing cuts them off any more now that Save stays on the screen, #39). Separately, saving an unedited form and returning to the tab inside the write can run the focus reload before the write lands, so a Health fill can show as saved when the database holds the older snapshot. Needs a tab round-trip within a sub-second write. *review.*
 - When the database cannot be opened the error boundary offers only *Try Again* (it now shows what failed, #47) and no export, and each retry may open another connection that is never closed. Neither can be fixed or checked without the native SQLite on a device. *review.*

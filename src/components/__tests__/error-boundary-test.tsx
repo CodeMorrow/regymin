@@ -67,6 +67,22 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText('database failed to open')).toBeTruthy();
   });
 
+  it('keeps a long error from pushing Try Again off the screen, and lets it be copied', async () => {
+    function Wordy(): never {
+      throw new Error('boom '.repeat(300));
+    }
+    await render(
+      <ErrorBoundary>
+        <Wordy />
+      </ErrorBoundary>
+    );
+
+    const detail = screen.getByTestId('error-detail');
+    expect(detail.props.numberOfLines).toBe(6);
+    expect(detail.props.selectable).toBe(true);
+    expect(screen.getByLabelText('Try Again')).toBeTruthy();
+  });
+
   it('says nothing technical when the error has no message', async () => {
     function Silent(): never {
       throw new Error('');
