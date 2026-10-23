@@ -30,7 +30,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 13 | Restoring a backup from before schema v11 left the equipment list empty, so swap suggestions offered only bodyweight alternatives; a backup with no equipment list now takes the fresh-install default (an empty list that is there stays empty) | #37 |
 | 22 | The cloud backup is plaintext; by decision it stays unencrypted, and the cloud card and README now say so plainly before sign-in | #38 |
 | — | Save on the Log screen pushed to the home screen 400 ms after *Saved ✓*, leaving a window where typed text was unsaved and anything opened in it was cut off; Save now stays on the screen | #39 |
-| 10d | The exercise screen showed a mixed-rating window's drop in the warning colour with nothing saying the ratings might be the cause; it now says so and shows what the sets alone read as | #40 |
+| 10d | The exercise screen coloured a mixed-rating window by its ratings, painting an artefact as a warning (or hiding a real fall) and disagreeing with the dashboard; it now colours by the sets as logged in a mixed window, the same rule as the warning, and says when the ratings may be moving the number | #40 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |

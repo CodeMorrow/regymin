@@ -236,9 +236,25 @@ describe('the exercise screen', () => {
       await renderExercise();
 
       expect(await screen.findByText(/Down 5\.0% across 3 sessions/)).toBeTruthy();
-      expect(screen.getByText(/Only 1 of 3 sessions were rated/)).toBeTruthy();
+      expect(screen.getByText(/Only 1 of 3 sessions was rated/)).toBeTruthy();
       expect(screen.getByText(/by the sets as logged alone, it is holding steady/)).toBeTruthy();
       expect(warningColors).not.toContain(colorOf(/Down 5\.0%/));
+    });
+
+    it('keeps the warning colour when the ratings hide a fall the sets show', async () => {
+      // 100, 97, 94 at the same reps is a fall as logged, and the dashboard warns on it. Rating only the
+      // last session with three left makes the estimate read flat. The screen must not go quiet where
+      // the dashboard speaks: it follows the sets as logged here too.
+      mocked.listLiftEntriesForExercise.mockResolvedValue([
+        entry({ date: ago(21), weight: 100, reps: '8', rir: null }),
+        entry({ date: ago(14), weight: 97, reps: '8', rir: null }),
+        entry({ date: ago(7), weight: 94, reps: '8', rir: 3 }),
+      ]);
+      await renderExercise();
+
+      expect(await screen.findByText(/Holding steady across 3 sessions/)).toBeTruthy();
+      expect(screen.getByText(/by the sets as logged alone, it is down/)).toBeTruthy();
+      expect(warningColors).toContain(colorOf(/Holding steady/));
     });
 
     it('says nothing extra, and keeps the warning colour, when the sets themselves fell', async () => {

@@ -13,7 +13,7 @@ import { exerciseByName } from '@/constants/exercises';
 import { listAllLiftDates, listLiftEntriesForExercise } from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
 import { describeLiftSession } from '@/lib/lift-format';
-import { strengthTrends, type LiftTrend } from '@/lib/strength';
+import { isMixedWindow, strengthTrends, warnedDirection, type LiftTrend } from '@/lib/strength';
 import { deloadDates } from '@/lib/deload';
 import { assistedProgression } from '@/lib/progression';
 
@@ -151,21 +151,13 @@ export default function ExerciseScreen() {
           </ThemedView>
           <ThemedText
             type="defaultBold"
-            themeColor={
-              ratingsMakeItDiffer(trend)
-                ? 'textSecondary'
-                : trend.direction === 'down'
-                  ? 'danger'
-                  : trend.direction === 'up'
-                    ? 'accent'
-                    : 'textSecondary'
-            }>
+            themeColor={directionColor(warnedDirection(trend))}>
             {describeTrend(trend)}
           </ThemedText>
           {ratingsMakeItDiffer(trend) ? (
             <ThemedText type="small" themeColor="textMuted">
-              Only {trend.rated} of {trend.sessions} sessions were rated, so part of this change may come from the
-              ratings and not the lifting. Judged by the sets as logged alone, it is{' '}
+              Only {trend.rated} of {trend.sessions} sessions was rated, so the ratings may be moving this number.
+              Judged by the sets as logged alone, it is{' '}
               {trend.loggedDirection === 'flat' ? 'holding steady' : trend.loggedDirection}.
             </ThemedText>
           ) : null}
@@ -229,13 +221,19 @@ function describeBasis(trend: LiftTrend): string {
   return 'Epley estimate — from your best set, with the reps you had left counted on your last where you rated the effort —';
 }
 
+function directionColor(direction: LiftTrend['direction']): 'danger' | 'accent' | 'textSecondary' {
+  return direction === 'down' ? 'danger' : direction === 'up' ? 'accent' : 'textSecondary';
+}
+
 /**
- * Whether the ratings, not the lifting, are what make this trend read as it does: some sessions were
- * rated and some were not, and the sets as logged alone would read differently. The number is still
- * what was measured; it is just not painted as good or bad news.
+ * Whether the ratings are moving this trend: some sessions were rated and some were not, and the sets
+ * as logged alone would read differently. The number is still what was measured, but it is coloured by
+ * the sets as logged, the same rule the dashboard warning follows (`regressingLifts`), so the two
+ * never disagree: a fall the ratings hide still reads as one, and a drop the ratings alone produce
+ * does not.
  */
 function ratingsMakeItDiffer(trend: LiftTrend): boolean {
-  return trend.rated > 0 && trend.rated < trend.sessions && trend.direction !== trend.loggedDirection;
+  return isMixedWindow(trend) && trend.direction !== trend.loggedDirection;
 }
 
 /** "Up 4% over 5 sessions", or the flat case said plainly rather than dressed up. */

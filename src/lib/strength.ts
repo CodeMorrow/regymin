@@ -234,10 +234,21 @@ export function strengthTrends(
  * is the price of reading a rated window by its ratings. The trend itself still reports what it measured.
  */
 export function regressingLifts(trends: readonly LiftTrend[]): LiftTrend[] {
-  return trends.filter((trend) => {
-    const mixed = trend.rated > 0 && trend.rated < trend.sessions;
-    return (mixed ? trend.loggedDirection : trend.direction) === 'down';
-  });
+  return trends.filter((trend) => warnedDirection(trend) === 'down');
+}
+
+/** Whether some, but not all, of the window's sessions were rated: readings that do not compare. */
+export function isMixedWindow(trend: Pick<LiftTrend, 'rated' | 'sessions'>): boolean {
+  return trend.rated > 0 && trend.rated < trend.sessions;
+}
+
+/**
+ * The direction the warning and the screens go by: the sets as logged in a mixed window, the
+ * trend's own reading otherwise. One function so the dashboard warning and the exercise screen's
+ * colour cannot disagree about the same lift.
+ */
+export function warnedDirection(trend: LiftTrend): LiftTrend['direction'] {
+  return isMixedWindow(trend) ? trend.loggedDirection : trend.direction;
 }
 
 export interface StrengthSignal {
