@@ -34,7 +34,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 25, 27 | A dropped duplicate copy of a run could blank a good run's distance or the day's totals, and which of two same-window copies was kept depended on the order Health returned them; only a kept run's failure counts now, and ties go to the copy with a distance, then the longer, then the further | #42 |
 | — | Health weight was shown unrounded and saved to a tenth; it is rounded to a tenth on read, as the other four values are | #42 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
-| 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
+| 16 | Health values shown unrounded (steps, calories, protein and water in #23; weight in #42) | #23, #42 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
 | 17 | *Reset all data* asked once and did not offer to export first; the confirmation now has a *Back up first* button | #31 |
 | 19 | CSV export ran free text (notes, exercise names, reps and the like) starting with `=`, `+`, `-`, `@`, a tab or a return as a spreadsheet formula | #28 |
@@ -72,7 +72,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 - Following a link while the "Discard what you typed?" prompt is already up would stack a second alert; no code path in the app produces that link. `0000-01-01` is accepted as a date. `lifting.tsx` still re-syncs its date link without clearing it (it validates it since #30). *review.*
 - When the database cannot be opened the error boundary offers only *Try Again*: no detail and no export, and each retry opens another connection that is never closed. *review.*
 
-**26. Three Health failures still read as an empty day, and there is no retry button.** A failed access check (`ensureAccess`, logged and cached for the app run), Health unavailable with sync on, and the `health-empty` developer fault (on purpose) come back empty with no `unreadable` note. GOALS.md says a failed read offers a retry; there is only the reload on coming back to the Log screen or changing day (the note now says it does not happen mid-typing, #42), and the note blinks off briefly during that reload. *Known: review.*
+**26. Three Health failures still read as an empty day, and there is no retry button.** A failed access check (`ensureAccess`, logged and cached for the app run), Health unavailable with sync on, and the `health-empty` developer fault (on purpose) come back empty with no `unreadable` note. GOALS.md says a failed read offers a retry; there is only the reload on coming back to the Log screen or changing day (the note now says it does not happen while there are unsaved changes, #42), and the note blinks off briefly during that reload. *Known: review.*
 
 **28. The cloud timeout is per request, and a large backup can exceed it.** The 30 s limit (`REQUEST_TIMEOUT_MS`) applies to each request, so *Back up now* (token refresh, the guard's read, the write) can stay busy for about 90 s. The upload is roughly 1 MB near the size ceiling, which would time out below about 300 kbit/s upload; it fails cleanly with a retry message. A longer limit for the write alone would help. `send` also replaces any signal a future caller passes. *Known: review (the arithmetic is an estimate).*
 

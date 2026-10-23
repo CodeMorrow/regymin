@@ -7,6 +7,7 @@ import {
   latestQuantity,
   sleepWindowFor,
   mergeHealthIntoEntry,
+  keptRuns,
   runFromWorkouts,
   sumQuantity,
   totalSleepHours,
@@ -519,6 +520,21 @@ describe('runFromWorkouts', () => {
       const [x, y] = both(run(3, 1500, 7, 8, 'strava'), run(3.3, 1600, 7, 8, 'strava'));
       expect(x).toEqual({ distanceMi: 3.3, durationSec: 1600 });
       expect(y).toEqual(x);
+    });
+
+    it('does not let a recorded zero count as having a distance', () => {
+      // A statistic that summed to 0 is not a distance; it must not beat a copy that has 3.1 miles.
+      const [x, y] = both(run(0, 1700, 7, 8, 'strava'), run(3.1, 1500, 7, 8, 'strava'));
+      expect(x).toEqual({ distanceMi: 3.1, durationSec: 1500 });
+      expect(y).toEqual(x);
+    });
+
+    it('settles a tie between a copy whose distance could not be read and one that has none', () => {
+      // Same figures, so the order Health returned them in must not change what the day reports.
+      const unreadable = { ...run(null, 1700, 7, 8, 'strava'), distanceUnreadable: true };
+      const plain = run(null, 1700, 7, 8, 'strava');
+      expect(keptRuns([unreadable, plain])).toEqual(keptRuns([plain, unreadable]));
+      expect(keptRuns([plain, unreadable])[0].distanceUnreadable).toBe(true);
     });
 
     it('puts the longer copy ahead of the further one', () => {

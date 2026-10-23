@@ -403,7 +403,7 @@ export default function LogScreen() {
       {unreadable.length > 0 ? (
         <ThemedText type="small" themeColor="textSecondary">
           Couldn&apos;t read {describeUnreadable(unreadable)} from Health just now. Blank fields below are blank
-          because of that, not because nothing was recorded. It tries again when you come back to this screen or change day, unless you are in the middle of typing.
+          because of that, not because nothing was recorded. It tries again when you come back to this screen or change day, unless you have unsaved changes.
         </ThemedText>
       ) : null}
 

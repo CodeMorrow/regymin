@@ -1136,13 +1136,13 @@ describe('when the day cannot be loaded', () => {
       expect(screen.queryByText(/Couldn.t load this day/)).toBeNull();
     });
 
-    it('does not promise a retry it will not make while you are typing', async () => {
-      // The reload on coming back is skipped while anything on screen is half-typed, so the note says so.
+    it('does not promise a retry it will not make while there are unsaved changes', async () => {
+      // The reload on coming back is skipped while anything on screen is unsaved, so the note says so.
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
       mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, unreadable: ['steps'] });
       await renderLog();
 
-      expect(await screen.findByText(/unless you are in the middle of typing/)).toBeTruthy();
+      expect(await screen.findByText(/unless you have unsaved changes/)).toBeTruthy();
     });
 
     it('still fills what it could read, and labels it', async () => {

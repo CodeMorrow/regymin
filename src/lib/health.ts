@@ -279,6 +279,29 @@ function sumMeasured(values: readonly (number | null)[]): number | null {
 }
 
 /**
+ * Copies of one run that nothing else separates (same source, same window) are told apart by how
+ * much they hold: one with a distance, then the longer, then the further. Without this the order
+ * Health returned them in decided which was kept.
+ */
+const mostCompleteFirst = (a: RunWorkout, b: RunWorkout) =>
+  preferredFirst(a, b) ||
+  Number(isMeasured(b.distanceMi)) - Number(isMeasured(a.distanceMi)) ||
+  (b.durationSec ?? 0) - (a.durationSec ?? 0) ||
+  (b.distanceMi ?? 0) - (a.distanceMi ?? 0) ||
+  // Last, so two otherwise identical copies report the same whatever order they came in: the one whose
+  // distance could not be read goes first, and the day says so.
+  Number(b.distanceUnreadable ?? false) - Number(a.distanceUnreadable ?? false);
+
+/** The runs that count: those that recorded something, with a duplicate copy dropped for the preferred one. */
+export function keptRuns(workouts: readonly RunWorkout[]): RunWorkout[] {
+  // Runs that recorded nothing are removed first, so one cannot win the duplicate check over a real
+  // copy and take it down with it. Only a recorded zero counts: null or NaN is unreadable, not empty.
+  const wasRun = (w: RunWorkout) =>
+    isMeasured(w.distanceMi) || isMeasured(w.durationSec) || (w.distanceMi !== 0 && w.durationSec !== 0);
+  return withoutOverlaps(workouts.filter(wasRun), mostCompleteFirst);
+}
+
+/**
  * The day's running, from its running workouts.
  *
  * Every run counts, because the volume is the point -- one run per day is how the entry
@@ -305,26 +328,6 @@ function sumMeasured(values: readonly (number | null)[]): number | null {
  * as `parseNumberInput` does on save, and whole seconds -- so a day of short runs is not
  * skewed by rounding each one, and what the Log screen shows is what it saves.
  */
-/**
- * Copies of one run that nothing else separates (same source, same window) are told apart by how
- * much they hold: one with a distance, then the longer, then the further. Without this the order
- * Health returned them in decided which was kept.
- */
-const mostCompleteFirst = (a: RunWorkout, b: RunWorkout) =>
-  preferredFirst(a, b) ||
-  Number(b.distanceMi != null) - Number(a.distanceMi != null) ||
-  (b.durationSec ?? 0) - (a.durationSec ?? 0) ||
-  (b.distanceMi ?? 0) - (a.distanceMi ?? 0);
-
-/** The runs that count: those that recorded something, with a duplicate copy dropped for the preferred one. */
-export function keptRuns(workouts: readonly RunWorkout[]): RunWorkout[] {
-  // Runs that recorded nothing are removed first, so one cannot win the duplicate check over a real
-  // copy and take it down with it. Only a recorded zero counts: null or NaN is unreadable, not empty.
-  const wasRun = (w: RunWorkout) =>
-    isMeasured(w.distanceMi) || isMeasured(w.durationSec) || (w.distanceMi !== 0 && w.durationSec !== 0);
-  return withoutOverlaps(workouts.filter(wasRun), mostCompleteFirst);
-}
-
 export function runFromWorkouts(workouts: readonly RunWorkout[]): {
   distanceMi: number | null;
   durationSec: number | null;

@@ -722,6 +722,20 @@ describe('readHealthDay: runs', () => {
     });
   });
 
+  it('treats a workout that was stopped as it began as recorded nothing, even if its distance lookup failed', async () => {
+    // Nothing was run, so there is nothing whose distance is unreadable, and it must not blank the real run.
+    const stopped = workout({
+      totalDistance: undefined,
+      duration: { unit: 's', quantity: 0 },
+      getStatistic: jest.fn().mockRejectedValue(new Error('not authorized')),
+      startDate: new Date('2026-03-10T18:00:00'),
+      endDate: new Date('2026-03-10T18:00:00'),
+    });
+    const healthKit = fakeHealthKit({ queryWorkoutSamples: jest.fn(async () => [workout(), stopped]) });
+
+    expect(await read(healthKit)).toEqual({ ...NOTHING, runDistanceMi: 3.1, runDurationSec: 1620 });
+  });
+
   it('counts a run once when another app wrote a copy, and keeps the Watch version', async () => {
     const copy = workout({
       totalDistance: { unit: 'meters', quantity: 5200 },

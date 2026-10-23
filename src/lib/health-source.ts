@@ -279,8 +279,9 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     runs(),
   ]);
 
-  // A total that leaves a run out, or a distance that leaves one out, is short rather than blank --
-  // and Save would keep it, since Health only fills blanks. So it is blank, and the note says why.
+  // A total that leaves a run out is short rather than blank -- and Save would keep it, since Health
+  // only fills blanks. So it is blank, and the note says why. (A kept run whose distance could not be
+  // read already has none, which blanks the distance total without anything more here.)
   // Only a run that is kept can make the day's distance unreadable: a duplicate copy that was dropped
   // for the preferred one took its failed lookup with it.
   if (keptRuns(running).some((w) => w.distanceUnreadable)) failed.add('run distance');
@@ -288,8 +289,6 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
   if (failed.has('runs')) {
     run.distanceMi = null;
     run.durationSec = null;
-  } else if (failed.has('run distance')) {
-    run.distanceMi = null;
   }
   const unreadable = READ_ORDER.filter((p) => failed.has(p));
 
