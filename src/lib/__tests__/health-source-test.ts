@@ -274,6 +274,16 @@ describe('readHealthDay', () => {
     expect(options.limit).toBeLessThanOrEqual(0);
   });
 
+  it('rounds the weight to a tenth, as the entry stores it, so what is shown is what is saved', async () => {
+    // A kilogram reading converted to pounds is a long decimal; the Log field would show it raw and
+    // Save would round it to a tenth.
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({ [BODY_MASS]: [quantity({ quantity: 227.64281234 })] }),
+    });
+
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).weightLb).toBe(227.6);
+  });
+
   it('takes the most recent weight, not a sum or an average', async () => {
     const healthKit = fakeHealthKit({
       queryQuantitySamples: quantitiesBy({
@@ -680,6 +690,36 @@ describe('readHealthDay: runs', () => {
     });
 
     expect(await read(healthKit)).toMatchObject({ runDistanceMi: 4.1, runDurationSec: 2220 });
+  });
+
+  describe('a copy of a run whose distance could not be read', () => {
+    // Another app writes a copy of the Watch's run back to Health. If the copy's distance lookup fails but
+    // the copy is the one dropped as a duplicate, nothing about the day was unreadable.
+    const copyWithBrokenDistance = () =>
+      workout({
+        totalDistance: undefined,
+        getStatistic: jest.fn().mockRejectedValue(new Error('not authorized')),
+        sourceRevision: { source: { bundleIdentifier: 'com.aaa.copy' }, productType: 'iPhone15,2' },
+      });
+
+    it('does not blank a good run, or say anything was unreadable, when it is the copy that is dropped', async () => {
+      const healthKit = fakeHealthKit({ queryWorkoutSamples: jest.fn(async () => [copyWithBrokenDistance(), workout()]) });
+
+      expect(await read(healthKit)).toEqual({ ...NOTHING, runDistanceMi: 3.1, runDurationSec: 1620 });
+    });
+
+    it('still says the distance could not be read when it is the run that is kept', async () => {
+      const brokenWatchRun = workout({
+        totalDistance: undefined,
+        getStatistic: jest.fn().mockRejectedValue(new Error('not authorized')),
+      });
+      const phoneCopy = workout({
+        sourceRevision: { source: { bundleIdentifier: 'com.aaa.copy' }, productType: 'iPhone15,2' },
+      });
+      const healthKit = fakeHealthKit({ queryWorkoutSamples: jest.fn(async () => [phoneCopy, brokenWatchRun]) });
+
+      expect(await read(healthKit)).toEqual({ ...NOTHING, runDurationSec: 1620, unreadable: ['run distance'] });
+    });
   });
 
   it('counts a run once when another app wrote a copy, and keeps the Watch version', async () => {

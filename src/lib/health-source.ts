@@ -7,6 +7,7 @@ import {
   buildAuthRequest,
   distanceInMiles,
   durationInSeconds,
+  keptRuns,
   latestQuantity,
   runFromWorkouts,
   sleepWindowFor,
@@ -216,6 +217,7 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
             // The workout's own total first. Newer iOS no longer stores one and derives it from
             // the distance samples instead, so when it is missing, unusable or zero the workout
             // is asked -- zero being what a workout reports when it kept no total.
+            let distanceUnreadable = false;
             let distanceMi = distanceInMiles(w.totalDistance);
             if (distanceMi === null || distanceMi <= 0) {
               try {
@@ -224,7 +226,7 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
               } catch {
                 // A run whose distance cannot be read still happened, and still has a time.
                 distanceMi = null;
-                failed.add('run distance');
+                distanceUnreadable = true;
               }
             }
             return {
@@ -234,6 +236,7 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
               end: new Date(w.endDate).toISOString(),
               source: w.sourceRevision?.source?.bundleIdentifier ?? 'unknown',
               fromWatch: (w.sourceRevision?.productType ?? '').startsWith('Watch'),
+              distanceUnreadable,
             };
           } catch {
             // One workout that cannot be read or dated is left out; it does not take the rest of
@@ -278,6 +281,9 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
 
   // A total that leaves a run out, or a distance that leaves one out, is short rather than blank --
   // and Save would keep it, since Health only fills blanks. So it is blank, and the note says why.
+  // Only a run that is kept can make the day's distance unreadable: a duplicate copy that was dropped
+  // for the preferred one took its failed lookup with it.
+  if (keptRuns(running).some((w) => w.distanceUnreadable)) failed.add('run distance');
   const run = runFromWorkouts(running);
   if (failed.has('runs')) {
     run.distanceMi = null;
@@ -288,7 +294,7 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
   const unreadable = READ_ORDER.filter((p) => failed.has(p));
 
   return {
-    weightLb: latestQuantity(weight),
+    weightLb: tenths(latestQuantity(weight)),
     // As the entry stores them -- whole steps, calories and grams, water to a tenth -- so what the
     // Log screen shows is what Save writes. Totals are fractional once samples are shared out.
     steps: whole(sumQuantity(steps)),

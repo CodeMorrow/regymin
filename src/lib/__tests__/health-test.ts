@@ -504,6 +504,37 @@ describe('runFromWorkouts', () => {
     });
   });
 
+  describe('two copies of one run with different figures', () => {
+    // Same source, same window: nothing about when or who separates them, so the order Health returned
+    // them in used to decide which was kept. The most complete copy wins whatever the order.
+    const both = (a: ReturnType<typeof run>, b: ReturnType<typeof run>) => [runFromWorkouts([a, b]), runFromWorkouts([b, a])];
+
+    it('prefers the copy that has a distance', () => {
+      const [x, y] = both(run(null, 1700, 7, 8, 'strava'), run(3, 1500, 7, 8, 'strava'));
+      expect(x).toEqual({ distanceMi: 3, durationSec: 1500 });
+      expect(y).toEqual(x);
+    });
+
+    it('then the longer one', () => {
+      const [x, y] = both(run(3, 1500, 7, 8, 'strava'), run(3.3, 1600, 7, 8, 'strava'));
+      expect(x).toEqual({ distanceMi: 3.3, durationSec: 1600 });
+      expect(y).toEqual(x);
+    });
+
+    it('puts the longer copy ahead of the further one', () => {
+      // Duration comes before distance, so the order of the two rules is pinned.
+      const [x, y] = both(run(3.3, 1500, 7, 8, 'strava'), run(3, 1600, 7, 8, 'strava'));
+      expect(x).toEqual({ distanceMi: 3, durationSec: 1600 });
+      expect(y).toEqual(x);
+    });
+
+    it('then the further one, when they ran the same time', () => {
+      const [x, y] = both(run(3, 1500, 7, 8, 'strava'), run(3.2, 1500, 7, 8, 'strava'));
+      expect(x).toEqual({ distanceMi: 3.2, durationSec: 1500 });
+      expect(y).toEqual(x);
+    });
+  });
+
   it('does not let an empty copy of a run displace the real one', () => {
     // The Watch's copy recorded nothing and overlaps a phone copy that has the run. Choosing the
     // preferred copy first kept the empty one and then dropped it, and the day came out blank.

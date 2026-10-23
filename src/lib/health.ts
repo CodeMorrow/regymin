@@ -205,8 +205,8 @@ interface Windowed {
  * -- can decide once which samples are real and then add each number up, instead of deciding
  * separately per number and keeping a duplicate for one and dropping it for the other.
  */
-function withoutOverlaps<T extends Windowed>(samples: readonly T[]): T[] {
-  const ordered = [...samples].sort(preferredFirst);
+function withoutOverlaps<T extends Windowed>(samples: readonly T[], compare: (a: T, b: T) => number = preferredFirst): T[] {
+  const ordered = [...samples].sort(compare);
 
   const taken: { start: number; end: number }[] = [];
   const kept: T[] = [];
@@ -263,6 +263,9 @@ export function durationInSeconds(duration: { unit: string; quantity: number } |
 export interface RunWorkout extends Windowed {
   distanceMi: number | null;
   durationSec: number | null;
+  /** The distance lookup for this workout failed, as opposed to the workout having none. Only
+   *  matters if the workout is one of those kept: a dropped copy's failure says nothing about the day. */
+  distanceUnreadable?: boolean;
 }
 
 const isMeasured = (v: number | null): v is number => v != null && Number.isFinite(v) && v > 0;
@@ -302,15 +305,31 @@ function sumMeasured(values: readonly (number | null)[]): number | null {
  * as `parseNumberInput` does on save, and whole seconds -- so a day of short runs is not
  * skewed by rounding each one, and what the Log screen shows is what it saves.
  */
-export function runFromWorkouts(workouts: readonly RunWorkout[]): {
-  distanceMi: number | null;
-  durationSec: number | null;
-} {
+/**
+ * Copies of one run that nothing else separates (same source, same window) are told apart by how
+ * much they hold: one with a distance, then the longer, then the further. Without this the order
+ * Health returned them in decided which was kept.
+ */
+const mostCompleteFirst = (a: RunWorkout, b: RunWorkout) =>
+  preferredFirst(a, b) ||
+  Number(b.distanceMi != null) - Number(a.distanceMi != null) ||
+  (b.durationSec ?? 0) - (a.durationSec ?? 0) ||
+  (b.distanceMi ?? 0) - (a.distanceMi ?? 0);
+
+/** The runs that count: those that recorded something, with a duplicate copy dropped for the preferred one. */
+export function keptRuns(workouts: readonly RunWorkout[]): RunWorkout[] {
   // Runs that recorded nothing are removed first, so one cannot win the duplicate check over a real
   // copy and take it down with it. Only a recorded zero counts: null or NaN is unreadable, not empty.
   const wasRun = (w: RunWorkout) =>
     isMeasured(w.distanceMi) || isMeasured(w.durationSec) || (w.distanceMi !== 0 && w.durationSec !== 0);
-  const kept = withoutOverlaps(workouts.filter(wasRun));
+  return withoutOverlaps(workouts.filter(wasRun), mostCompleteFirst);
+}
+
+export function runFromWorkouts(workouts: readonly RunWorkout[]): {
+  distanceMi: number | null;
+  durationSec: number | null;
+} {
+  const kept = keptRuns(workouts);
   const distance = sumMeasured(kept.map((w) => w.distanceMi));
   const duration = sumMeasured(kept.map((w) => w.durationSec));
   return {
