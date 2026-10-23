@@ -372,13 +372,6 @@ export function workoutTypeForDate(
   return parseISO(date).getDay() === 0 ? GOLF_LABEL : REST_LABEL;
 }
 
-/**
- * How many sessions a week is planned to hold.
- *
- * A union, not a sum: one daily entry per date carries one workout type, so a day you both
- * lift and run can only ever be logged as one session. Counting it twice would make a
- * perfectly adherent week read as 4 of 5 forever.
- */
 /** Mon-first, matching how the rest of the app counts a week. Indexed by JS weekday, so
  *  Sunday is 0 and sorts last through WEEK_ORDER. */
 const WEEKDAY_NAMES: Record<number, string> = {
@@ -424,6 +417,13 @@ export function describeIntention(input: {
   return [days, time ? `at ${time}` : null, place ? `in ${place}` : null].filter(Boolean).join(', ');
 }
 
+/**
+ * How many sessions a week is planned to hold.
+ *
+ * A union, not a sum: one daily entry per date carries one workout type, so a day you both
+ * lift and run can only ever be logged as one session. Counting it twice would make a
+ * perfectly adherent week read as 4 of 5 forever.
+ */
 export function plannedSessionDays(trainingDays: readonly number[], runDays: readonly number[]): number {
   return new Set([...trainingDays, ...runDays]).size;
 }

@@ -13,6 +13,7 @@
 | — | The Lifting screen did not use up the date/program link it followed, so the same link could not be followed again; it clears it as the Log screen does | #47 |
 | — | On the Lifting screen, stepping the date or following a History link threw away sets you had typed without asking (the Log screen asks); both ask now, once at a time, and a link that names nothing real does not ask | #47 |
 | — | On the Settings screen the cloud Restore could run while a Save was writing, a reminder switch showed a time before it was written (a failed write left the switch on and the database off), and Save never told the phone about the reminders; the card now stands still during a Save, the switch changes only once written, and every Save syncs the schedule | #45 |
+| — | CI could not be started by hand; `workflow_dispatch` added. A docblock for `plannedSessionDays` sat detached above `WEEKDAY_NAMES`; moved back to its function. `expo-device` and `expo-system-ui` (no use anywhere) removed | #48 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (steps, calories, protein and water in #23; weight in #42) | #23, #42 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -30,7 +31,7 @@
 
 **20a. The date stepper can stick on a day a timezone skipped.** In Pacific/Kiritimati it stops at 1995-01-01 and in Pacific/Apia at 2011-12-31, because "Previous day" lands on a date that did not exist there and returns the same day. Thousands of taps away, and it does not affect backup or restore. Found by review of #43. *Known: review.*
 
-**20. Dependencies nothing references.** `expo-device`, `expo-font`, `expo-linking` and `expo-system-ui` have no import in `src` and no mention in `app.json`. `react-native-gesture-handler`, `react-native-screens` and `react-native-nitro-modules` are also unreferenced but are plausibly peer or native requirements of other packages and should not be removed without checking. *Known: read.*
+**20. Two dependencies removed, five kept.** `expo-linking` is a required peer of `expo-router`, and `expo-font` is required by `expo` itself and by `expo-symbols` and `@expo/router-server`, so both stay (#48 removed only `expo-device` and `expo-system-ui`, which nothing needs). `react-native-gesture-handler`, `react-native-screens` and `react-native-nitro-modules` are unreferenced but plausibly native peers of other packages, and have not been checked. Removing a native module changes the app only at the next EAS build, which has not been run. *Known: read.*
 
 **21. The Firestore rules are not in the repo.** There is no `firestore.rules` or `firebase.json`, so the rule that keeps `backups/{uid}` private to its owner, the Apple provider setup and the API key's restrictions cannot be checked from here. The Firebase API key and project id are committed in `app.json` and documented as non-secret. *Known: read (absence); the live configuration is unverified.*
 
