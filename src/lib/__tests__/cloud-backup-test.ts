@@ -1,3 +1,4 @@
+import { ALL_EQUIPMENT } from '@/constants/exercises';
 import { DATABASE_VERSION } from '@/db/schema';
 import type { LiftEntry, Settings } from '@/db/schema';
 import {
@@ -294,6 +295,36 @@ describe('parseBackup normalizes what it accepts', () => {
     const payload = build();
     const { runDays: _drop, ...older } = payload.settings;
     expect(parsed({ ...payload, schemaVersion: 9, settings: older }).settings.runDays).toEqual([]);
+  });
+
+  describe('equipment', () => {
+    // A backup taken before schema v10 has no equipment list, and a fresh install starts on everything
+    // the catalog assumes. Restoring the older backup as "no equipment" would hide every barbell and
+    // dumbbell exercise on a phone that never said so. A list that is there, empty included, is an answer.
+    const without = (over: Record<string, unknown> = {}) => {
+      const payload = build();
+      const { equipment: _drop, ...older } = payload.settings;
+      return parsed({ ...payload, schemaVersion: 9, settings: { ...older, ...over } }).settings.equipment;
+    };
+
+    it('fills in the fresh-install default when the backup has no equipment list', () => {
+      expect(without()).toEqual([...ALL_EQUIPMENT]);
+    });
+
+    it('does the same for a list that is not a list', () => {
+      for (const value of [null, 'barbell,bench', 7, {}]) {
+        expect(without({ equipment: value })).toEqual([...ALL_EQUIPMENT]);
+      }
+    });
+
+    it('keeps an empty list empty: bodyweight only is a real answer', () => {
+      expect(parsed(build({ settings: makeSettings({ equipment: [] }) })).settings.equipment).toEqual([]);
+    });
+
+    it('keeps the kit that was chosen', () => {
+      const chosen = ALL_EQUIPMENT.slice(0, 2);
+      expect(parsed(build({ settings: makeSettings({ equipment: [...chosen] }) })).settings.equipment).toEqual(chosen);
+    });
   });
 
   it('keeps chosen training days', () => {

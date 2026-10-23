@@ -1,6 +1,6 @@
 import { DATABASE_VERSION } from '@/db/schema';
 import type { DailyEntry, LiftEntry, Settings } from '@/db/schema';
-import { VARIATIONS, parseEquipment, parseVariations, type Variation } from '@/constants/exercises';
+import { ALL_EQUIPMENT, VARIATIONS, parseEquipment, parseVariations, type Variation } from '@/constants/exercises';
 import { DEFAULT_TRAINING_DAYS, toFiniteOrNull } from '@/lib/calculations';
 
 /**
@@ -235,9 +235,12 @@ function settingsFields(row: Record<string, unknown>): Omit<Settings, 'id'> {
     // A week with no training days is not a schedule the app can lay out, so an empty or
     // absent list falls back to the recommendation rather than to nothing.
     trainingDays: days.length > 0 ? days : DEFAULT_TRAINING_DAYS,
-    // Both take the same line as runDays: absent means empty or unset, never a default
-    // invented on the way back in.
-    equipment: Array.isArray(row.equipment) ? parseEquipment(row.equipment.join(',')) : [],
+    // A list that is there, empty included, is the answer ("bodyweight only"). A backup with no
+    // list at all (from before schema v10) takes what a fresh install starts on, everything the
+    // catalog assumes, rather than hiding every barbell and dumbbell exercise on a phone that never
+    // said so. Unlike runDays, where an empty schedule is the safe reading of nothing.
+    equipment: Array.isArray(row.equipment) ? parseEquipment(row.equipment.join(',')) : [...ALL_EQUIPMENT],
+    // Same line as runDays for variations: absent means unset, never a default invented on the way back in.
     variations: parseVariations(typeof row.variations === 'string' ? row.variations : serializeUnknown(row.variations)),
     // No fallback, unlike trainingDays: an empty run schedule is a real answer, and a
     // backup taken before runs existed must not come back claiming you run three days a week.

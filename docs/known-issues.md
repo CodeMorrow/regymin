@@ -27,6 +27,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 10 | The assisted pull-up ladder credited reps-in-reserve to the best set while the strength trend credits it to the last; both now credit the reserve to the last set, and a session never reads below its own best set, so rating one cannot lower it (an unrated session is read at face value) | #34 |
 | 10b | Rating only some sessions of a window (or stopping) made the same sets read as a drop and raised a false "drifting down" cut warning; a window that mixes rated and unrated sessions is now judged by the sets as logged for the warning, so, while the window stays mixed, a rating can neither raise it nor hide a real fall (the trend itself still reports what it measured) | #35 |
 | 11 | The weekly cut suggestion ignored the calorie floor; it now holds ("you are at your calorie floor") when the largest suggested cut would take the target under 2200. Adding calories is never held; an unknown target means no check | #36 |
+| 13 | Restoring a backup from before schema v10 left the equipment list empty, hiding every exercise that needs kit; a backup with no equipment list now takes the fresh-install default (an empty list that is there stays empty) | #37 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -47,8 +48,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **11a. The maintain and surplus rules are not checked against the calorie floor.** The floor hold (#36) covers the cut phase only. `steadyStateSuggestion` can still suggest trimming 100 to 200 cal ("Trim it back a little", and the surplus "Gaining faster...") from a target already under 2200, for example someone at maintenance whose TDEE is around 2150. Needs a decision on whether a person at maintenance below the floor should ever be told to trim. *Known: review (#36).*
 
 **12. The cloud backup has a hard size ceiling.** One document, refused above `MAX_BACKUP_BYTES` (900,000) with a pointer to the file export. How many years of logging that is has **not been measured**; the review estimated roughly 130-200 KB a year, which would be about four years. *Known: read (the limit); the growth rate is unverified.*
-
-**13. Restoring a backup from before schema v10 leaves `equipment` empty**, where the migration default is "everything the catalog assumes" (`cloud-backup.ts`). The code treats this as intentional. Only reachable through an old backup. *Known: read.*
 
 **18. The daily "Log today" reminder fires even when today is already logged.** It is a fixed repeating local notification and cannot be made conditional. *Known: review.* This is also consistent with the no-guilt rule: it says what is waiting, never what was missed.
 
