@@ -118,7 +118,9 @@ export class BackupNeedsConfirmation extends Error {
 
 /** What to show before overwriting anything, so a restore is a decision rather than a leap. */
 export function summarizeBackup(payload: BackupPayload): BackupSummary {
-  const dates = payload.dailyEntries.map((e) => e.date).sort();
+  // The span covers every day with anything on it: a lift-only day is in the backup too, and a span that
+  // left it out would sit beside a list of days that fall outside it.
+  const dates = [...payload.dailyEntries, ...payload.liftEntries].map((e) => e.date).sort();
   return {
     days: payload.dailyEntries.length,
     lifts: payload.liftEntries.length,

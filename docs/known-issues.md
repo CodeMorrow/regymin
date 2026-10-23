@@ -58,6 +58,8 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 
 **18. The daily "Log today" reminder fires even when today is already logged.** It is a fixed repeating local notification and cannot be made conditional. *Known: review.* This is also consistent with the no-guilt rule: it says what is waiting, never what was missed.
 
+**20a. The date stepper can stick on a day a timezone skipped.** In Pacific/Kiritimati it stops at 1995-01-01 and in Pacific/Apia at 2011-12-31, because "Previous day" lands on a date that did not exist there and returns the same day. Thousands of taps away, and it does not affect backup or restore. Found by review of #43. *Known: review.*
+
 **20. Dependencies nothing references.** `expo-device`, `expo-font`, `expo-linking` and `expo-system-ui` have no import in `src` and no mention in `app.json`. `react-native-gesture-handler`, `react-native-screens` and `react-native-nitro-modules` are also unreferenced but are plausibly peer or native requirements of other packages and should not be removed without checking. *Known: read.*
 
 **21. The Firestore rules are not in the repo.** There is no `firestore.rules` or `firebase.json`, so the rule that keeps `backups/{uid}` private to its owner, the Apple provider setup and the API key's restrictions cannot be checked from here. The Firebase API key and project id are committed in `app.json` and documented as non-secret. *Known: read (absence); the live configuration is unverified.*

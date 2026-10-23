@@ -324,6 +324,20 @@ describe('backupNow: what it will not overwrite without asking', () => {
     expect(error).toMatchObject({ reason: 'different', missingDays: ['2026-07-15'] });
   });
 
+  it('does not ask on an ordinary second backup from a phone with a lift-only day', async () => {
+    // Both the phone and the stored copy have a lift on 07-15 and no daily row that day: nothing is missing.
+    const { sync, rest, queries } = load();
+    queries.listDailyEntries.mockResolvedValue([makeEntry('2026-08-09')]);
+    queries.listAllLiftEntries.mockResolvedValue([lift({ id: 1, date: '2026-07-15', exerciseName: 'Squat' })]);
+    const existing = JSON.parse(stored(1, 0, ['2026-08-09']).json);
+    existing.liftEntries = [{ date: '2026-07-15', dayType: 'Lower', exerciseName: 'Squat', weight: 200, loadLabel: null, reps: '5', variation: null, assisted: false, rir: null }];
+    rest.fetchBackupDocument.mockResolvedValue({ json: JSON.stringify(existing) });
+
+    await expect(sync.backupNow(DB)).resolves.toBeDefined();
+
+    expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
+  });
+
   it('counts a missing day once, however many entries the backup holds for it', async () => {
     const { sync, rest, BackupNeedsConfirmation } = load();
     const existing = stored(2, 0, ['2026-07-01', '2026-07-01']);

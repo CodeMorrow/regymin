@@ -412,6 +412,15 @@ describe('summarizeBackup', () => {
     });
   });
 
+  it('spans the days that only have lifts on them too, since lifting writes no daily row', () => {
+    const payload = build({
+      dailyEntries: [makeEntry('2026-08-09')],
+      liftEntries: [makeLift({ date: '2026-07-15' }), makeLift({ date: '2026-08-20', exerciseName: 'Pull-ups' })],
+    });
+    // `days` stays the logged days; the span covers everything in the backup.
+    expect(summarizeBackup(payload)).toMatchObject({ days: 1, lifts: 2, firstDate: '2026-07-15', lastDate: '2026-08-20' });
+  });
+
   it('reports no span for an empty backup rather than an invented one', () => {
     const summary = summarizeBackup(build({ dailyEntries: [], liftEntries: [] }));
     expect(summary).toMatchObject({ days: 0, lifts: 0, firstDate: null, lastDate: null });

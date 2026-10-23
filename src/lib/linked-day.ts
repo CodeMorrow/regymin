@@ -1,7 +1,8 @@
 import { isValid, parseISO } from 'date-fns';
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
-const EARLIEST_DAY = '1900-01-01';
+/** The earliest day the app takes, from a link, a restore or the date stepper. */
+export const EARLIEST_DAY = '1900-01-01';
 
 /**
  * The day a link names, or null if it does not name one a screen can show.

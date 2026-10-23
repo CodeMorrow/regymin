@@ -252,7 +252,7 @@ describe('backing up over a backup it would shrink', () => {
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
     const { title, message } = confirmation();
     expect(title).toBe('Replace your backup with different days?');
-    expect(message).toContain('2 days this phone does not have');
+    expect(message).toContain('something logged on 2 days this phone does not have');
     expect(message).toContain('2026-02-01');
     expect(message).toMatch(/cannot be recovered|can't be recovered/);
     expect(message).not.toMatch(/with less/i);
@@ -265,7 +265,7 @@ describe('backing up over a backup it would shrink', () => {
     await renderSignedIn();
     await fireEvent.press(screen.getByLabelText('Back up now'));
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
-    expect(confirmation().message).toContain('1 day this phone does not have (2026-02-01)');
+    expect(confirmation().message).toContain('something logged on 1 day this phone does not have (2026-02-01)');
 
     (Alert.alert as jest.Mock).mockClear();
     mockedSync.backupNow.mockRejectedValueOnce(
@@ -273,7 +273,9 @@ describe('backing up over a backup it would shrink', () => {
     );
     await fireEvent.press(screen.getByLabelText('Back up now'));
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
-    expect(confirmation().message).toContain('4 days this phone does not have (2026-02-01, 2026-02-02, 2026-02-03, ...)');
+    expect(confirmation().message).toContain(
+      'something logged on 4 days this phone does not have (2026-02-01, 2026-02-02, 2026-02-03, ...)'
+    );
   });
 
   it('makes leaving the backup alone the safe answer, and replacing it the destructive one', async () => {

@@ -20,6 +20,26 @@ async function renderStepper(date: string, extra: { disabled?: boolean } = {}) {
   return onChange;
 }
 
+describe('the date stepper stops at the earliest day the app takes', () => {
+  // The restore refuses a day before 1900 and so does a link, so stepping back into one would write
+  // a row the app itself then could not take back.
+  it('has nowhere further back to go from the earliest day, and says so', async () => {
+    const onChange = await renderStepper('1900-01-01');
+
+    expect(screen.getByLabelText('Previous day').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('still steps back onto the earliest day from the day after it', async () => {
+    const onChange = await renderStepper('1900-01-02');
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    expect(onChange).toHaveBeenCalledWith('1900-01-01');
+  });
+});
+
 describe('the date stepper', () => {
   it('steps back one day, from today and from anywhere', async () => {
     const onChange = await renderStepper(from(0));

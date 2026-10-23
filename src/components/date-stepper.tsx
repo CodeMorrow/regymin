@@ -5,6 +5,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useToday } from '@/hooks/use-today';
 import { toDateKey } from '@/lib/calculations';
+import { EARLIEST_DAY } from '@/lib/linked-day';
 
 interface DateStepperProps {
   date: string; // YYYY-MM-DD
@@ -26,16 +27,18 @@ export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
   // in another timezone and opened from History -- and stepping on from there would lead into days
   // that cannot have happened.
   const nextDisabled = date >= today || disabled;
+  // And not back past the earliest day the app takes: a restore refuses one, so it must not be writable.
+  const previousDisabled = date <= EARLIEST_DAY || disabled;
 
   return (
     <ThemedView style={styles.row}>
       <Pressable
         onPress={() => shift(-1)}
-        disabled={disabled}
+        disabled={previousDisabled}
         style={({ pressed }) => [styles.arrow, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel="Previous day">
-        <ThemedText style={[styles.chevron, disabled && styles.chevronDisabled]} themeColor="text">
+        <ThemedText style={[styles.chevron, previousDisabled && styles.chevronDisabled]} themeColor="text">
           ‹
         </ThemedText>
       </Pressable>
