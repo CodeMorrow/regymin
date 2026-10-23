@@ -20,7 +20,14 @@ import { CloudError } from '@/lib/firebase-rest';
  * one copy is unrecoverable. What this buys is the thing the file export cannot: your data
  * comes back on a new phone by signing in, not by having remembered to save a file.
  */
-export function CloudBackupCard({ onRestored }: { onRestored: () => void }) {
+export function CloudBackupCard({
+  onRestored,
+  disabled = false,
+}: {
+  onRestored: () => void | Promise<void>;
+  /** Stand still while the screen is writing something this could replace, such as a Settings save. */
+  disabled?: boolean;
+}) {
   const db = useSQLiteContext();
   const [uid, setUid] = useState<string | null>(null);
   const [lastBackup, setLastBackup] = useState<string | null>(null);
@@ -146,7 +153,7 @@ export function CloudBackupCard({ onRestored }: { onRestored: () => void }) {
     );
   }
 
-  const isBusy = busy != null;
+  const isBusy = busy != null || disabled;
 
   return (
     <Card style={styles.card}>

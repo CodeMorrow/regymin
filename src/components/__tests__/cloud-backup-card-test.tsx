@@ -122,6 +122,30 @@ describe('what the backup is', () => {
   });
 });
 
+describe('when the screen asks it to stand still', () => {
+  // The Settings screen disables it while a Save is writing, so a Restore cannot replace the settings
+  // out from under the write.
+  it('disables every button while told to, and enables them again after', async () => {
+    mockedAuth.signedInUid.mockResolvedValue('uid-1');
+    const view = await render(<CloudBackupCard onRestored={() => {}} disabled />);
+    await screen.findByLabelText('Back up now');
+
+    for (const label of ['Back up now', 'Restore from cloud', 'Sign out']) {
+      expect(screen.getByLabelText(label).props.accessibilityState.disabled).toBe(true);
+    }
+
+    await view.rerender(<CloudBackupCard onRestored={() => {}} disabled={false} />);
+    for (const label of ['Back up now', 'Restore from cloud', 'Sign out']) {
+      expect(screen.getByLabelText(label).props.accessibilityState.disabled).toBe(false);
+    }
+  });
+
+  it('disables signing in too', async () => {
+    await render(<CloudBackupCard onRestored={() => {}} disabled />);
+    expect((await screen.findByLabelText('Sign in with Apple')).props.accessibilityState.disabled).toBe(true);
+  });
+});
+
 describe('signing in', () => {
   it('explains where Apple sign-in does not work instead of offering a button that cannot', async () => {
     mockedAuth.isAppleSignInAvailable.mockResolvedValue(false);

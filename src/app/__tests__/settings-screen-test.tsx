@@ -35,9 +35,12 @@ jest.mock('expo-router', () => ({
 // Firebase has no place in a render test, and the card is its own concern.
 // It hands the screen a callback for when a restore has finished; the tests call it to stand in for one.
 let mockOnRestored: (() => void | Promise<void>) | null = null;
+/** Whether the screen told the cloud card to stand still, as it should while a Save is in flight. */
+let mockCloudDisabled: boolean | undefined;
 jest.mock('@/components/cloud-backup-card', () => ({
-  CloudBackupCard: (props: { onRestored: () => void | Promise<void> }) => {
+  CloudBackupCard: (props: { onRestored: () => void | Promise<void>; disabled?: boolean }) => {
     mockOnRestored = props.onRestored;
+    mockCloudDisabled = props.disabled;
     return null;
   },
 }));
@@ -209,6 +212,68 @@ describe('the Settings screen', () => {
     expect(screen.getByText(/Mon Full Body/)).toBeTruthy();
     // A plan and not a rule: the schedule recommends, it never restricts.
     expect(screen.getByText(/it still counts toward the week/)).toBeTruthy();
+  });
+
+  describe('while a Save is in flight', () => {
+    it('tells the cloud card to stand still, so a Restore cannot replace the settings mid-write', async () => {
+      let finish!: () => void;
+      mocked.updateSettings.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+      await renderSettings();
+      expect(mockCloudDisabled).toBeFalsy();
+
+      await fireEvent.press(screen.getByLabelText('Save'));
+      await waitFor(() => expect(mockCloudDisabled).toBe(true));
+
+      await act(async () => finish());
+      await waitFor(() => expect(mockCloudDisabled).toBeFalsy());
+    });
+  });
+
+  describe('the reminders and the database', () => {
+    it('leaves the switch where it was when the write fails, rather than showing a time that was not saved', async () => {
+      // The screen used to show the new time first. A failed write left the switch on, the database off,
+      // and the next Save then wrote the unsaved time over it.
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      mocked.setReminderTimes.mockRejectedValue(new Error('database is locked'));
+      await renderSettings();
+
+      await fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
+
+      expect(await screen.findByText(/could not be saved/)).toBeTruthy();
+      expect(screen.getByLabelText('Log today').props.value).toBe(false);
+      expect(reminders.syncReminders).not.toHaveBeenCalled();
+    });
+
+    it('shows the new time only once it is written', async () => {
+      await renderSettings();
+
+      await fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
+
+      await waitFor(() => expect(screen.getByLabelText('Log today').props.value).toBe(true));
+      expect(mocked.setReminderTimes).toHaveBeenCalledTimes(1);
+    });
+
+    it('tells the phone about the reminders on every Save, so the schedule cannot drift from the settings', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60, weeklyReminderMin: null });
+      await renderSettings();
+      reminders.syncReminders.mockClear();
+
+      await fireEvent.press(screen.getByLabelText('Save'));
+
+      await waitFor(() => expect(reminders.syncReminders).toHaveBeenCalledWith({ dailyMin: 20 * 60, weeklyMin: null }));
+    });
+
+    it('does not tell the phone anything when the Save itself fails', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      mocked.updateSettings.mockRejectedValue(new Error('disk full'));
+      await renderSettings();
+      reminders.syncReminders.mockClear();
+
+      await fireEvent.press(screen.getByLabelText('Save'));
+
+      await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
+      expect(reminders.syncReminders).not.toHaveBeenCalled();
+    });
   });
 
   it('applies a reminder the moment you set it, without a Save', async () => {

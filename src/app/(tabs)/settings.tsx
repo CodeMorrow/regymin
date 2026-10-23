@@ -201,10 +201,12 @@ export default function SettingsScreen() {
       return;
     }
     setReminderNote(null);
-    setDailyReminder(times.dailyMin);
-    setWeeklyReminder(times.weeklyMin);
     try {
       await serializeWrite(() => setReminderTimes(db, times));
+      // Shown only once written: showing it first left a switch that said on over a database that
+      // said off, and the next Save then wrote the unsaved time over it.
+      setDailyReminder(times.dailyMin);
+      setWeeklyReminder(times.weeklyMin);
       // The OS holds its own copy of the schedule, so it has to be told every time the
       // times change. Without this the setting and the notification quietly diverge and
       // the app looks like it is ignoring you.
@@ -264,6 +266,9 @@ export default function SettingsScreen() {
             healthSyncEnabled,
           })
         );
+        // The OS holds its own copy of the reminder schedule (see `applyReminder`); telling it on every
+        // Save keeps the two from drifting, and it cannot duplicate one, since it replaces the schedule.
+        await syncReminders({ dailyMin: dailyReminder, weeklyMin: weeklyReminder });
         // Re-read so the derived targets below reflect what was actually persisted rather
         // than the in-flight text fields.
         setSettings(await getSettings(db));
@@ -698,7 +703,7 @@ export default function SettingsScreen() {
         ) : null}
       </Card>
 
-      <CloudBackupCard onRestored={handleRestored} />
+      <CloudBackupCard onRestored={handleRestored} disabled={isBusy} />
 
       <Pressable
         onPress={handleReset}
