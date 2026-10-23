@@ -29,6 +29,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 11 | The weekly cut suggestion ignored the calorie floor; it now holds ("you are at your calorie floor") when the largest suggested cut would take the target under 2200. Adding calories is never held; an unknown target means no check | #36 |
 | 13 | Restoring a backup from before schema v11 left the equipment list empty, so swap suggestions offered only bodyweight alternatives; a backup with no equipment list now takes the fresh-install default (an empty list that is there stays empty) | #37 |
 | 22 | The cloud backup is plaintext; by decision it stays unencrypted, and the cloud card and README now say so plainly before sign-in | #38 |
+| — | Save on the Log screen pushed to the home screen 400 ms after *Saved ✓*, leaving a window where typed text was unsaved and anything opened in it was cut off; Save now stays on the screen | #39 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
 | 16 | Health values shown unrounded (*partly*: steps, calories, protein and water are rounded; **weight is not**, see below) | #23 |
 | 15 | A deload week trained on a single day was read at face value in the strength trend, though the app had called it a deload | #32 |
@@ -65,8 +66,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **Smaller defects**
 - `listLiftDays` takes the `day_type` of the highest-`id` row, so a day with a program *and* a Mobility session can read as "Mobility" in History if that row was written last (predates #19). *read.*
 - On the Settings screen: the cloud *Restore* button is not disabled while a *Save* runs; `applyReminder` sets its state before its database write; *Save* never re-syncs the reminder schedule. *review.*
-- On the Log screen, text typed in the 400 ms between *Saved ✓* and the navigation home stays in the form, dirty and unsaved (the button goes back to *Save*), but the home screen is already on its way. Not fixed: it needs a decision on whether Save should navigate at all. *read, and checked by a test.*
-- On the Log screen, the finisher link and the wheel's buttons stay enabled during a save, and a finisher opened in that window is cut off by the navigation home. Separately, saving an unedited form and returning to the tab inside the write can run the focus reload before the write lands, so a Health fill can show as saved when the database holds the older snapshot. Needs a tab round-trip within a sub-second write. *review.*
+- On the Log screen, the finisher link and the wheel's buttons stay enabled during a save (nothing cuts them off any more now that Save stays on the screen, #39). Separately, saving an unedited form and returning to the tab inside the write can run the focus reload before the write lands, so a Health fill can show as saved when the database holds the older snapshot. Needs a tab round-trip within a sub-second write. *review.*
 - Following a link while the "Discard what you typed?" prompt is already up would stack a second alert; no code path in the app produces that link. `0000-01-01` is accepted as a date. `lifting.tsx` still re-syncs its date link without clearing it (it validates it since #30). *review.*
 - When the database cannot be opened the error boundary offers only *Try Again*: no detail and no export, and each retry opens another connection that is never closed. *review.*
 

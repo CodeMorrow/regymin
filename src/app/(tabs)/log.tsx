@@ -125,7 +125,6 @@ export default function LogScreen() {
   const isLoading = isFetching || loadFailed;
   /** Whether this day exists in the database, so "clear" is only offered for a real row. */
   const [hasEntry, setHasEntry] = useState(false);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Set by every field, cleared on load, on save, on clearing the day, and on agreeing to discard. A ref rather than state because
    *  nothing renders from it, and because the focus reload below must read it without
    *  re-subscribing every time a character is typed. */
@@ -256,12 +255,6 @@ export default function LogScreen() {
     }, [load])
   );
 
-  useEffect(() => {
-    return () => {
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    };
-  }, []);
-
   const handleLanded = (circuit: Finisher) => {
     // Written straight away rather than waiting for Save, exactly as the Lifting screen
     // does it: closing the app between the spin and the save would otherwise lose a result
@@ -387,8 +380,9 @@ export default function LogScreen() {
         await serializeWrite(() => upsertDailyEntry(db, entry));
         dirtyRef.current = false;
         setHasEntry(true);
+        // Stays here: leaving is the person's choice. Navigating away after a delay left a window in
+        // which text typed was dirty and unsaved, and cut off anything opened in the meantime.
         setSaved(true);
-        saveTimeoutRef.current = setTimeout(() => router.push('/'), 400);
       },
       'Save failed',
       'Your entry could not be saved. Please try again.'
