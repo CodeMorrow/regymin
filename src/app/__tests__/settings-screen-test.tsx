@@ -356,6 +356,22 @@ describe('the Settings screen', () => {
       await waitFor(() => expect(screen.queryByText(/blocking notifications/)).toBeNull());
     });
 
+    it('stops listening when the screen goes away, and does not stack listeners as the times change', async () => {
+      const remove = jest.fn();
+      const add = jest.spyOn(AppState, 'addEventListener').mockImplementation((() => ({ remove })) as unknown as typeof AppState.addEventListener);
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+      const view = await renderSettings();
+      await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+
+      await fireEvent(screen.getByLabelText('Weekly review'), 'valueChange', true);
+      await waitFor(() => expect(add).toHaveBeenCalledTimes(2));
+      // The first subscription was removed before the second was added.
+      expect(remove).toHaveBeenCalledTimes(1);
+
+      await view.unmount();
+      expect(remove).toHaveBeenCalledTimes(2);
+    });
+
     it('puts the note back if they are turned off again, and ignores the app going to the background', async () => {
       let onChange: ((state: AppStateStatus) => void) | null = null;
       jest.spyOn(AppState, 'addEventListener').mockImplementation(((_t: string, fn: (state: AppStateStatus) => void) => {

@@ -101,14 +101,26 @@ async function pendingOurs(): Promise<{ id: string; offsetMin: number | null }[]
  * or today's back after it was logged. A reconcile that read the saved times and was then overtaken by a
  * change to them would bring back what had just been switched off. So the work that reads the settings and the
  * work that writes the schedule are one piece, queued here, and the last request decides. A failure does not
- * jam the queue.
+ * jam the queue, and neither does a piece that never finishes: it gets `REMINDER_WORK_TIMEOUT_MS` and the
+ * queue goes on (a hung native call is very unlikely, but it would otherwise hold Save, the switches and the
+ * keeper for the rest of the app run).
  */
+export const REMINDER_WORK_TIMEOUT_MS = 30_000;
+
 let queue: Promise<unknown> = Promise.resolve();
 export function runReminderWork<T>(work: () => Promise<T>): Promise<T> {
   // `queue` never rejects, so a failed piece of work cannot jam the ones behind it.
-  const next = queue.then(work);
+  const next = queue.then(() => withTimeout(work()));
   queue = next.catch(() => {});
   return next;
+}
+
+function withTimeout<T>(promise: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timedOut = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Reminder work timed out')), REMINDER_WORK_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timedOut]).finally(() => clearTimeout(timer));
 }
 
 /**

@@ -299,6 +299,52 @@ describe('overlapping work', () => {
     expect(pending).toEqual([]);
   });
 
+  it('keeps going after a piece of work REJECTS, which a settings read that throws really does', async () => {
+    // syncRemindersUnlocked catches everything, so the test above never produces a rejecting piece. The database
+    // read in front of a sync can, and with a queue that stayed rejected it would jam every later change.
+    const { source, pending } = load();
+
+    await expect(source.runReminderWork(() => Promise.reject(new Error('database is locked')))).rejects.toThrow('database is locked');
+    await sync(source, { dailyMin: DAILY, weeklyMin: null });
+
+    expect(pending).toHaveLength(DAILY_HORIZON_DAYS);
+  });
+
+  it('moves on from a piece that never finishes, so one hung native call cannot block every later change', async () => {
+    // A hang is very unlikely, but the cost would be the rest of the app run: Save stuck on "Saving", the switches
+    // held, the keeper silent. A piece gets REMINDER_WORK_TIMEOUT_MS and then the queue goes on.
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+    try {
+      const { source, notifications, pending } = load();
+      notifications.getAllScheduledNotificationsAsync.mockImplementationOnce(() => new Promise(() => {}));
+
+      const stuck = sync(source, { dailyMin: DAILY, weeklyMin: null });
+      const stuckResult = stuck.catch((e: Error) => e);
+      const next = sync(source, { dailyMin: DAILY, weeklyMin: null });
+
+      await jest.advanceTimersByTimeAsync(source.REMINDER_WORK_TIMEOUT_MS);
+
+      expect(((await stuckResult) as Error).message).toMatch(/timed out/i);
+      await next;
+      expect(pending).toHaveLength(DAILY_HORIZON_DAYS);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not time out work that finishes, or leave a timer behind', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+    try {
+      const { source } = load();
+
+      await sync(source, { dailyMin: DAILY, weeklyMin: null });
+
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('keeps going after a piece of work fails, so one failure cannot jam every later one', async () => {
     const { source, notifications, pending } = load();
     notifications.getAllScheduledNotificationsAsync.mockRejectedValueOnce(new Error('native'));
@@ -331,6 +377,33 @@ describe('a reminder that fails to schedule', () => {
     await source.syncReminders({ dailyMin: DAILY, weeklyMin: WEEKLY }, { now: NOON, todayLogged: false });
 
     expect(pending).toHaveLength(DAILY_HORIZON_DAYS);
+  });
+});
+
+describe('a window that crosses a daylight-saving change', () => {
+  // The offset differs between days inside the 45, so a reconcile that compared the wrong things would find a
+  // mismatch on every foreground and rewrite 46 notifications each time.
+  const granted = (n: ReturnType<typeof load>['notifications']) =>
+    n.getPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
+
+  // Runs in whatever zone the suite runs in (CI runs UTC, Tokyo and Los Angeles); jest's process.env is a copy, so
+  // setting TZ inside a test would not change the real zone.
+  it('settles after one sync and is quiet from then on', async () => {
+    const offsets = new Set<number>();
+    for (const start of [new Date(2026, 9, 22, 12, 0, 0), new Date(2027, 1, 20, 12, 0, 0)]) {
+      const { source, notifications, calls, pending } = load();
+      granted(notifications);
+      await source.syncReminders({ dailyMin: DAILY, weeklyMin: WEEKLY }, { now: start, todayLogged: false });
+      for (const p of pending) if (p.content?.data?.offsetMin != null) offsets.add(p.content.data.offsetMin);
+      calls.length = 0;
+
+      expect(await source.reconcileReminders({ dailyMin: DAILY, weeklyMin: WEEKLY }, { now: start, todayLogged: false })).toBe('ok');
+      expect(await source.reconcileReminders({ dailyMin: DAILY, weeklyMin: WEEKLY }, { now: start, todayLogged: false })).toBe('ok');
+      expect(calls).toEqual([]);
+    }
+    // Where the zone has daylight saving, the two windows differ in offset, so the compare was made across a change.
+    const hasDst = new Date(2026, 0, 1).getTimezoneOffset() !== new Date(2026, 6, 1).getTimezoneOffset();
+    expect(offsets.size).toBe(hasDst ? 2 : 1);
   });
 });
 
