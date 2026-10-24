@@ -265,6 +265,19 @@ describe('the Settings screen', () => {
       expect(screen.getByLabelText('Weekly review').props.disabled).toBeFalsy();
     });
 
+    it('lets go again after iOS refuses the permission, which leaves the function by its early return', async () => {
+      reminders.ensureReminderPermission.mockResolvedValue(false);
+      await renderSettings();
+
+      await fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
+
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+      expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
+      expect(screen.getByLabelText('Weekly review').props.disabled).toBeFalsy();
+      expect(mockCloudDisabled).toBeFalsy();
+      expect(mocked.setReminderTimes).not.toHaveBeenCalled();
+    });
+
     it('lets go again after a failed write too', async () => {
       jest.spyOn(console, 'error').mockImplementation(() => {});
       mocked.setReminderTimes.mockRejectedValueOnce(new Error('database is locked'));
