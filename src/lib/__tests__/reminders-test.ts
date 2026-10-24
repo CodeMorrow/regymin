@@ -106,10 +106,21 @@ describe('plannedDailyReminders', () => {
     expect(planned[DAILY_HORIZON_DAYS - 1].id).toBe(`${DAILY_REMINDER_ID}:2026-12-05`);
   });
 
+  it('records the UTC offset each one was planned for, so a timezone change can be noticed', () => {
+    for (const p of plan()) expect(p.offsetMin).toBe(-p.at.getTimezoneOffset());
+  });
+
   it('leaves today out once today is logged, and keeps tomorrow on', () => {
     const planned = plan({ todayLogged: true });
     expect(planned[0].id).toBe(`${DAILY_REMINDER_ID}:2026-10-23`);
     expect(planned).toHaveLength(DAILY_HORIZON_DAYS - 1);
+  });
+
+  it('leaves out an occurrence under a second away, which the OS would refuse as already past', () => {
+    // Planned at 19:59:59.5 for 20:00:00, the native call can land after the instant and throw.
+    const nearly = plan({ now: new Date(2026, 9, 22, 20, 14, 59, 500) });
+    expect(nearly[0].id).toBe(`${DAILY_REMINDER_ID}:2026-10-23`);
+    expect(plan({ now: new Date(2026, 9, 22, 20, 14, 58) })[0].id).toBe(`${DAILY_REMINDER_ID}:2026-10-22`);
   });
 
   it('leaves today out when its time has already passed, whether or not it is logged', () => {

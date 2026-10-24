@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
+import { Alert, AppState, Pressable, StyleSheet, Switch } from 'react-native';
 
 import { Button } from '@/components/button';
 import { LoadFailure } from '@/components/load-failure';
@@ -259,6 +259,19 @@ export default function SettingsScreen() {
       setReminderNote('Your data was restored, but the reminders could not be updated. Switch them off and on again.');
     }
   };
+
+  // Coming back from iOS Settings, where notifications may just have been turned on or off, does not refocus
+  // this tab, so the "blocked" note is checked again whenever the app comes forward. Only that note is touched.
+  useEffect(() => {
+    if (dailyReminder == null && weeklyReminder == null) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      getReminderPermission().then((permitted) =>
+        setReminderNote((prev) => (permitted ? (prev === REMINDERS_BLOCKED_NOTE ? null : prev) : REMINDERS_BLOCKED_NOTE))
+      );
+    });
+    return () => subscription.remove();
+  }, [dailyReminder, weeklyReminder]);
 
   const handleSave = () => {
     run(

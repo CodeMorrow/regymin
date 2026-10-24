@@ -96,6 +96,9 @@ export interface PlannedReminder {
   id: string;
   /** When it fires, in the phone's local time. */
   at: Date;
+  /** The UTC offset in minutes it was planned for. A date trigger is an absolute instant, so if the phone moves
+   *  to another timezone these are pending at the wrong wall-clock time; carrying this lets that be noticed. */
+  offsetMin: number;
   title: string;
   body: string;
 }
@@ -120,10 +123,12 @@ export function plannedDailyReminders({
   const planned: PlannedReminder[] = [];
   for (let offset = 0; offset < DAILY_HORIZON_DAYS; offset++) {
     const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, Math.floor(dailyMin / 60), dailyMin % 60, 0, 0);
-    if (at.getTime() <= now.getTime()) continue;
+    // Under a second ahead is as good as passed: planned just before the minute, the native call can land after
+    // the instant, and the OS refuses a trigger in the past.
+    if (at.getTime() - now.getTime() < 1000) continue;
     if (offset === 0 && todayLogged) continue;
     const day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
-    planned.push({ id: dailyReminderId(day), at, ...dailyReminderContent() });
+    planned.push({ id: dailyReminderId(day), at, offsetMin: -at.getTimezoneOffset(), ...dailyReminderContent() });
   }
   return planned;
 }

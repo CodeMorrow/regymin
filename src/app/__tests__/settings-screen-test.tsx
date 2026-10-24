@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, AppState, type AppStateStatus } from 'react-native';
 
 import SettingsScreen from '@/app/(tabs)/settings';
 import * as queries from '@/db/queries';
@@ -336,6 +336,76 @@ describe('the Settings screen', () => {
       await renderSettings();
 
       expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+    });
+
+    it('takes the note away when you come back from iOS Settings having turned notifications on', async () => {
+      // Returning from iOS Settings does not refocus the tab, so the screen checks again when the app comes forward.
+      let onChange: ((state: AppStateStatus) => void) | null = null;
+      jest.spyOn(AppState, 'addEventListener').mockImplementation(((_t: string, fn: (state: AppStateStatus) => void) => {
+        onChange = fn;
+        return { remove: jest.fn() };
+      }) as unknown as typeof AppState.addEventListener);
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+      reminders.getReminderPermission.mockResolvedValue(false);
+      await renderSettings();
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+
+      reminders.getReminderPermission.mockResolvedValue(true);
+      await act(async () => onChange!('active'));
+
+      await waitFor(() => expect(screen.queryByText(/blocking notifications/)).toBeNull());
+    });
+
+    it('puts the note back if they are turned off again, and ignores the app going to the background', async () => {
+      let onChange: ((state: AppStateStatus) => void) | null = null;
+      jest.spyOn(AppState, 'addEventListener').mockImplementation(((_t: string, fn: (state: AppStateStatus) => void) => {
+        onChange = fn;
+        return { remove: jest.fn() };
+      }) as unknown as typeof AppState.addEventListener);
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+      reminders.getReminderPermission.mockResolvedValue(true);
+      await renderSettings();
+      await waitFor(() => expect(reminders.getReminderPermission).toHaveBeenCalledTimes(1));
+
+      await act(async () => onChange!('background'));
+      expect(reminders.getReminderPermission).toHaveBeenCalledTimes(1);
+
+      reminders.getReminderPermission.mockResolvedValue(false);
+      await act(async () => onChange!('active'));
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+    });
+
+    it('does not clear some other note when the app comes forward and notifications are fine', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      let onChange: ((state: AppStateStatus) => void) | null = null;
+      jest.spyOn(AppState, 'addEventListener').mockImplementation(((_t: string, fn: (state: AppStateStatus) => void) => {
+        onChange = fn;
+        return { remove: jest.fn() };
+      }) as unknown as typeof AppState.addEventListener);
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+      mocked.setReminderTimes.mockRejectedValueOnce(new Error('database is locked'));
+      await renderSettings();
+      await fireEvent(screen.getByLabelText('Weekly review'), 'valueChange', true);
+      expect(await screen.findByText(/could not be saved/)).toBeTruthy();
+
+      await act(async () => onChange!('active'));
+
+      expect(screen.getByText(/could not be saved/)).toBeTruthy();
+    });
+
+    it('does not check anything when the app comes forward and no reminder is on', async () => {
+      let onChange: ((state: AppStateStatus) => void) | null = null;
+      jest.spyOn(AppState, 'addEventListener').mockImplementation(((_t: string, fn: (state: AppStateStatus) => void) => {
+        onChange = fn;
+        return { remove: jest.fn() };
+      }) as unknown as typeof AppState.addEventListener);
+      reminders.getReminderPermission.mockResolvedValue(false);
+      await renderSettings();
+
+      await act(async () => onChange?.('active'));
+
+      expect(reminders.getReminderPermission).not.toHaveBeenCalled();
+      expect(screen.queryByText(/blocking notifications/)).toBeNull();
     });
 
     it('says nothing when they are on and delivered', async () => {

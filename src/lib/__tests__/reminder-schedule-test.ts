@@ -15,8 +15,10 @@ function load() {
     getDailyEntry: jest.fn(async (): Promise<unknown> => null),
   };
   const source = {
-    syncReminders: jest.fn(async () => {}),
-    reconcileReminders: jest.fn(async () => 'ok' as 'ok' | 'synced' | 'blocked'),
+    // Pass-through: the queue itself is tested against a fake OS in reminder-source-test and reminder-race-test.
+    runReminderWork: jest.fn(async <T,>(work: () => Promise<T>) => work()),
+    syncRemindersUnlocked: jest.fn(async () => {}),
+    reconcileRemindersUnlocked: jest.fn(async () => 'ok' as 'ok' | 'synced' | 'blocked'),
   };
   jest.doMock('@/db/queries', () => queries);
   jest.doMock('@/lib/reminder-source', () => source);
@@ -41,7 +43,7 @@ describe('rescheduleReminders', () => {
     await schedule.rescheduleReminders(DB);
 
     expect(queries.getDailyEntry).toHaveBeenCalledWith(DB, '2026-10-22');
-    expect(source.syncReminders).toHaveBeenCalledWith(
+    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith(
       { dailyMin: 20 * 60, weeklyMin: 9 * 60 },
       { now: NOON, todayLogged: false }
     );
@@ -49,11 +51,23 @@ describe('rescheduleReminders', () => {
 
   it('counts today as logged once there is an entry for it', async () => {
     const { schedule, queries, source } = load();
-    queries.getDailyEntry.mockResolvedValue({ date: '2026-10-22' });
+    queries.getDailyEntry.mockResolvedValue({ date: '2026-10-22', weight: 228.4, calories: null });
 
     await schedule.rescheduleReminders(DB);
 
-    expect(source.syncReminders).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: true });
+    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: true });
+  });
+
+  it('does not count a day that exists only because the finisher wheel was spun', async () => {
+    // The wheel writes a row of its own. The reminder asks for weight, food and sleep, none of which a spin logs.
+    const { schedule, queries, source } = load();
+    queries.getDailyEntry.mockResolvedValue({ date: '2026-10-22', weight: null, calories: null, finisher: 'Core Circuit' });
+
+    await schedule.rescheduleReminders(DB);
+    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: false });
+
+    await schedule.reconcileRemindersFromDatabase(DB);
+    expect(source.reconcileRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: false });
   });
 
   it('uses the times it is given, without reading the settings, for a change that is not yet saved', async () => {
@@ -62,7 +76,7 @@ describe('rescheduleReminders', () => {
     await schedule.rescheduleReminders(DB, { dailyMin: 18 * 60, weeklyMin: null });
 
     expect(queries.getSettings).not.toHaveBeenCalled();
-    expect(source.syncReminders).toHaveBeenCalledWith({ dailyMin: 18 * 60, weeklyMin: null }, expect.anything());
+    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith({ dailyMin: 18 * 60, weeklyMin: null }, expect.anything());
   });
 
   it('never throws, and still schedules, when the database cannot say whether today is logged', async () => {
@@ -72,7 +86,7 @@ describe('rescheduleReminders', () => {
 
     await expect(schedule.rescheduleReminders(DB)).resolves.toBeUndefined();
 
-    expect(source.syncReminders).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: false });
+    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: false });
   });
 
   it('never throws when the settings cannot be read, and schedules nothing', async () => {
@@ -81,18 +95,18 @@ describe('rescheduleReminders', () => {
 
     await expect(schedule.rescheduleReminders(DB)).resolves.toBeUndefined();
 
-    expect(source.syncReminders).not.toHaveBeenCalled();
+    expect(source.syncRemindersUnlocked).not.toHaveBeenCalled();
   });
 });
 
 describe('reconcileRemindersFromDatabase', () => {
   it('hands the saved times and today to the reconciler, and returns what it says', async () => {
     const { schedule, source } = load();
-    source.reconcileReminders.mockResolvedValue('blocked');
+    source.reconcileRemindersUnlocked.mockResolvedValue('blocked');
 
     expect(await schedule.reconcileRemindersFromDatabase(DB)).toBe('blocked');
 
-    expect(source.reconcileReminders).toHaveBeenCalledWith(
+    expect(source.reconcileRemindersUnlocked).toHaveBeenCalledWith(
       { dailyMin: 20 * 60, weeklyMin: 9 * 60 },
       { now: NOON, todayLogged: false }
     );
@@ -100,11 +114,11 @@ describe('reconcileRemindersFromDatabase', () => {
 
   it('reads today as logged when there is an entry', async () => {
     const { schedule, queries, source } = load();
-    queries.getDailyEntry.mockResolvedValue({ date: '2026-10-22' });
+    queries.getDailyEntry.mockResolvedValue({ date: '2026-10-22', weight: null, calories: 2400 });
 
     await schedule.reconcileRemindersFromDatabase(DB);
 
-    expect(source.reconcileReminders).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: true });
+    expect(source.reconcileRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: true });
   });
 
   it('says ok, and touches nothing, when the settings cannot be read', async () => {
@@ -113,6 +127,6 @@ describe('reconcileRemindersFromDatabase', () => {
 
     expect(await schedule.reconcileRemindersFromDatabase(DB)).toBe('ok');
 
-    expect(source.reconcileReminders).not.toHaveBeenCalled();
+    expect(source.reconcileRemindersUnlocked).not.toHaveBeenCalled();
   });
 });

@@ -1,8 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { getDailyEntry, getSettings } from '@/db/queries';
-import { toDateKey } from '@/lib/calculations';
-import { reconcileReminders, syncReminders } from '@/lib/reminder-source';
+import { isDayLogged, toDateKey } from '@/lib/calculations';
+import { reconcileRemindersUnlocked, runReminderWork, syncRemindersUnlocked } from '@/lib/reminder-source';
 import type { TimeOfDay } from '@/lib/reminders';
 
 /**
@@ -10,8 +10,13 @@ import type { TimeOfDay } from '@/lib/reminders';
  * been logged. Kept apart from `reminder-source.ts` so that stays a thin layer over the OS and knows
  * nothing about the database.
  *
- * "Logged" means there is an entry for today. Saving the day creates it and clearing the day deletes
- * it, so today's reminder comes off when you log and goes back on if you clear.
+ * "Logged" means what it means everywhere else (`isDayLogged`): a weight or calories, not merely a row. The
+ * finisher wheel writes a row of its own, and a day that exists only because you spun it is not a day you filled
+ * in -- the reminder asks for weight, food and sleep, none of which a spin logs. Saving the day creates the
+ * entry and clearing it deletes it, so today's reminder comes off when you log and goes back on if you clear.
+ *
+ * The read of the settings and the write of the schedule are one piece of queued work (`runReminderWork`), so
+ * a reconcile that read the old times cannot finish after a change to them and undo it.
  */
 
 type Times = { dailyMin: TimeOfDay; weeklyMin: TimeOfDay };
@@ -19,7 +24,8 @@ type Times = { dailyMin: TimeOfDay; weeklyMin: TimeOfDay };
 /** Whether today has an entry. An unreadable answer counts as no: a reminder you did not need is better than none. */
 async function isTodayLogged(db: SQLiteDatabase, today: string): Promise<boolean> {
   try {
-    return (await getDailyEntry(db, today)) != null;
+    const entry = await getDailyEntry(db, today);
+    return entry != null && isDayLogged(entry);
   } catch (error) {
     console.error('Could not tell whether today is logged:', error);
     return false;
@@ -32,9 +38,11 @@ async function isTodayLogged(db: SQLiteDatabase, today: string): Promise<boolean
  */
 export async function rescheduleReminders(db: SQLiteDatabase, times?: Times): Promise<void> {
   try {
-    const now = new Date();
-    const wanted = times ?? (await readTimes(db));
-    await syncReminders(wanted, { now, todayLogged: await isTodayLogged(db, toDateKey(now)) });
+    await runReminderWork(async () => {
+      const now = new Date();
+      const wanted = times ?? (await readTimes(db));
+      await syncRemindersUnlocked(wanted, { now, todayLogged: await isTodayLogged(db, toDateKey(now)) });
+    });
   } catch (error) {
     console.error('Failed to reschedule reminders:', error);
   }
@@ -43,8 +51,11 @@ export async function rescheduleReminders(db: SQLiteDatabase, times?: Times): Pr
 /** Brings the schedule back in line with the settings if it has drifted; see `reconcileReminders`. */
 export async function reconcileRemindersFromDatabase(db: SQLiteDatabase): Promise<'ok' | 'synced' | 'blocked'> {
   try {
-    const now = new Date();
-    return await reconcileReminders(await readTimes(db), { now, todayLogged: await isTodayLogged(db, toDateKey(now)) });
+    return await runReminderWork(async () => {
+      const now = new Date();
+      const times = await readTimes(db);
+      return reconcileRemindersUnlocked(times, { now, todayLogged: await isTodayLogged(db, toDateKey(now)) });
+    });
   } catch (error) {
     console.error('Failed to reconcile reminders:', error);
     return 'ok';

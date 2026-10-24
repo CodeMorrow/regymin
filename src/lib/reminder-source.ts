@@ -82,75 +82,122 @@ type Times = { dailyMin: TimeOfDay; weeklyMin: TimeOfDay };
 const isOurs = (id: string) =>
   id === DAILY_REMINDER_ID || id === WEEKLY_REMINDER_ID || id.startsWith(`${DAILY_REMINDER_ID}:`);
 
-async function pendingOurs(): Promise<string[]> {
+/** Pending notifications of ours, with the UTC offset a daily one was planned for when it carries one. */
+async function pendingOurs(): Promise<{ id: string; offsetMin: number | null }[]> {
   const all = await Notifications.getAllScheduledNotificationsAsync();
-  return all.map((n) => n.identifier).filter(isOurs);
-}
-
-/** The ids that should be pending for these times, today and clock. */
-function wantedIds(times: Times, { now = new Date(), todayLogged = false }: ScheduleContext): string[] {
-  return [
-    ...reminderTriggers(times).map((t) => t.id),
-    ...plannedDailyReminders({ dailyMin: times.dailyMin, now, todayLogged }).map((p) => p.id),
-  ];
+  return all
+    .filter((n) => isOurs(n.identifier))
+    .map((n) => {
+      const offset = (n.content?.data as { offsetMin?: unknown } | null | undefined)?.offsetMin;
+      return { id: n.identifier, offsetMin: typeof offset === 'number' ? offset : null };
+    });
 }
 
 /**
- * Makes the OS match the settings, whatever it currently holds.
+ * One piece of reminder work at a time, in the order it was asked for.
+ *
+ * A sync lists what is pending, cancels it, and then makes dozens of native calls. Two started together
+ * interleaved freely, and the end state was the union of both plans: a reminder switched off that still fired,
+ * or today's back after it was logged. A reconcile that read the saved times and was then overtaken by a
+ * change to them would bring back what had just been switched off. So the work that reads the settings and the
+ * work that writes the schedule are one piece, queued here, and the last request decides. A failure does not
+ * jam the queue.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+export function runReminderWork<T>(work: () => Promise<T>): Promise<T> {
+  // `queue` never rejects, so a failed piece of work cannot jam the ones behind it.
+  const next = queue.then(work);
+  queue = next.catch(() => {});
+  return next;
+}
+
+/**
+ * Makes the OS match the settings, whatever it currently holds. Call it only inside `runReminderWork`
+ * (or through `syncReminders`, which does).
  *
  * Cancels everything of ours first and reschedules from scratch rather than diffing: the weekly review
  * under a fixed id, and the daily reminder as one notification for each of the next days, since a
  * repeating daily one cannot skip a day already logged. A full replace is both simpler and immune to
- * the failure that matters -- accumulating duplicates on every save until the phone fires a dozen at
- * once. It lists what is pending and cancels only ours, so it also clears the repeating daily reminder
- * an earlier version scheduled.
+ * the failure that matters -- accumulating duplicates. It lists what is pending and cancels only ours,
+ * so it also clears the repeating daily reminder an earlier version scheduled.
  */
-export async function syncReminders(times: Times, ctx: ScheduleContext = {}): Promise<void> {
+export async function syncRemindersUnlocked(times: Times, ctx: ScheduleContext = {}): Promise<void> {
   const { now = new Date(), todayLogged = false } = ctx;
   try {
-    await Promise.all((await pendingOurs()).map((id) => Notifications.cancelScheduledNotificationAsync(id)));
-    for (const trigger of reminderTriggers(times)) {
-      await Notifications.scheduleNotificationAsync({
-        identifier: trigger.id,
-        content: { title: trigger.title, body: trigger.body },
-        trigger: triggerFor(trigger),
-      });
-    }
-    for (const planned of plannedDailyReminders({ dailyMin: times.dailyMin, now, todayLogged })) {
-      await Notifications.scheduleNotificationAsync({
-        identifier: planned.id,
-        content: { title: planned.title, body: planned.body },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: planned.at },
-      });
-    }
+    await Promise.all((await pendingOurs()).map((p) => Notifications.cancelScheduledNotificationAsync(p.id)));
   } catch (error) {
-    // A reminder that fails to schedule must not take a settings save with it.
-    console.error('Failed to sync reminders:', error);
+    // Never schedule on top of a cancel that failed; and a reminder problem must not take a save with it.
+    console.error('Failed to clear reminders:', error);
+    return;
+  }
+  // One at a time and each on its own: the OS refuses a trigger that has just passed, and one refusal must not
+  // strand the other forty-odd that follow.
+  const schedule = async (request: Notifications.NotificationRequestInput) => {
+    try {
+      await Notifications.scheduleNotificationAsync(request);
+    } catch (error) {
+      console.error('Failed to schedule a reminder:', error);
+    }
+  };
+  for (const trigger of reminderTriggers(times)) {
+    await schedule({
+      identifier: trigger.id,
+      content: { title: trigger.title, body: trigger.body },
+      trigger: triggerFor(trigger),
+    });
+  }
+  for (const planned of plannedDailyReminders({ dailyMin: times.dailyMin, now, todayLogged })) {
+    await schedule({
+      identifier: planned.id,
+      content: { title: planned.title, body: planned.body, data: { offsetMin: planned.offsetMin } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: planned.at },
+    });
   }
 }
 
+export function syncReminders(times: Times, ctx: ScheduleContext = {}): Promise<void> {
+  return runReminderWork(() => syncRemindersUnlocked(times, ctx));
+}
+
 /**
- * Brings the OS schedule back in line with the settings if it has drifted, without ever prompting.
+ * Brings the OS schedule back in line with the settings if it has drifted, without ever prompting. Call it only
+ * inside `runReminderWork` (or through `reconcileReminders`).
  *
- * Run at launch and when the app returns to the foreground. It covers what nothing else does: a
- * restore from another device brings the settings back without the pending notifications; the window
- * of daily reminders rolls forward a day at a time; and today's comes off once today is logged. It
- * compares ids only, because every change of time goes through `syncReminders`.
+ * Run at launch and when the app returns to the foreground. It covers what nothing else does: a restore
+ * from another device brings the settings back without the pending notifications; the window of daily
+ * reminders rolls forward a day at a time; today's comes off once today is logged; and a change of timezone
+ * leaves the same days pending at the wrong wall-clock time, which shows in the offset each one carries.
  *
  * 'blocked' means reminders are wanted but iOS will not deliver them, so nothing was scheduled.
  */
-export async function reconcileReminders(times: Times, ctx: ScheduleContext = {}): Promise<'ok' | 'synced' | 'blocked'> {
+export async function reconcileRemindersUnlocked(times: Times, ctx: ScheduleContext = {}): Promise<'ok' | 'synced' | 'blocked'> {
   try {
-    const wanted = new Set(wantedIds(times, ctx));
-    const pending = new Set(await pendingOurs());
-    if (wanted.size === pending.size && [...wanted].every((id) => pending.has(id))) return 'ok';
-    if (wanted.size > 0 && !(await getReminderPermission())) return 'blocked';
-    await syncReminders(times, ctx);
+    const { now = new Date(), todayLogged = false } = ctx;
+    const wantedOffsets = new Map<string, number | null>([
+      ...reminderTriggers(times).map((t) => [t.id, null] as const),
+      ...plannedDailyReminders({ dailyMin: times.dailyMin, now, todayLogged }).map((p) => [p.id, p.offsetMin] as const),
+    ]);
+    const pending = new Map((await pendingOurs()).map((p) => [p.id, p.offsetMin] as const));
+    const same =
+      wantedOffsets.size === pending.size &&
+      [...wantedOffsets].every(([id, offset]) => {
+        if (!pending.has(id)) return false;
+        const have = pending.get(id);
+        // A pending request with no offset (an older build's) is taken as matching, not rewritten forever.
+        return offset == null || have == null || have === offset;
+      });
+    if (same) return 'ok';
+    if (wantedOffsets.size > 0 && !(await getReminderPermission())) return 'blocked';
+    await syncRemindersUnlocked(times, ctx);
     return 'synced';
   } catch (error) {
     console.error('Failed to reconcile reminders:', error);
     return 'ok';
   }
+}
+
+export function reconcileReminders(times: Times, ctx: ScheduleContext = {}): Promise<'ok' | 'synced' | 'blocked'> {
+  return runReminderWork(() => reconcileRemindersUnlocked(times, ctx));
 }
 
 /** Removes everything of ours, for turning reminders off entirely. */

@@ -18,7 +18,13 @@ const dailyId = (day: string) => `${DAILY_REMINDER_ID}:${day}`;
 
 interface Pending {
   identifier: string;
+  /** What comes back with a pending request. A date trigger is stored by iOS as an interval from now, so its
+   *  own fire time is not reported; the content, with the `data` we attached, is. */
+  content?: { data?: { offsetMin?: number } };
 }
+
+/** Lets other work run, as every call into the real native scheduler does. */
+const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function load(initial: Pending[] = []) {
   jest.resetModules();
@@ -30,15 +36,23 @@ function load(initial: Pending[] = []) {
     setNotificationHandler: jest.fn(),
     getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: true })),
     requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
-    getAllScheduledNotificationsAsync: jest.fn(async () => pending.map((p) => ({ ...p }))),
+    getAllScheduledNotificationsAsync: jest.fn(async () => {
+      await tick();
+      return pending.map((p) => ({ identifier: p.identifier, content: p.content }));
+    }),
     cancelScheduledNotificationAsync: jest.fn(async (id: string) => {
+      await tick();
       calls.push(`cancel:${id}`);
       const at = pending.findIndex((p) => p.identifier === id);
       if (at >= 0) pending.splice(at, 1);
     }),
-    scheduleNotificationAsync: jest.fn(async (request: { identifier: string }) => {
+    // The real one replaces a request with the same identifier, and reports a date trigger's fire time.
+    scheduleNotificationAsync: jest.fn(async (request: { identifier: string; content: { data?: { offsetMin?: number } } }) => {
+      await tick();
       calls.push(`schedule:${request.identifier}`);
-      pending.push({ identifier: request.identifier });
+      const at = pending.findIndex((p) => p.identifier === request.identifier);
+      if (at >= 0) pending.splice(at, 1);
+      pending.push({ identifier: request.identifier, content: { data: request.content.data } });
     }),
   };
   jest.doMock('expo-notifications', () => notifications);
@@ -126,7 +140,7 @@ describe('syncReminders', () => {
     expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(DAILY_HORIZON_DAYS);
     expect(notifications.scheduleNotificationAsync).toHaveBeenCalledWith({
       identifier: dailyId('2026-10-22'),
-      content: { title: expect.any(String), body: expect.any(String) },
+      content: { title: expect.any(String), body: expect.any(String), data: { offsetMin: expect.any(Number) } },
       trigger: { type: 'date', date: new Date(2026, 9, 22, 20, 15, 0) },
     });
     expect(notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
@@ -242,6 +256,134 @@ describe('syncReminders', () => {
     notifications.scheduleNotificationAsync.mockRejectedValue(new Error('native'));
 
     await expect(sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBeUndefined();
+  });
+});
+
+describe('overlapping work', () => {
+  // Each sync lists, cancels and then makes 46 native calls. Started together they interleaved freely: both
+  // listed, both cancelled, both scheduled, and the end state was the union of the two plans -- a reminder
+  // switched off that still fired, or today's back after it was logged. Work is now one at a time, in the
+  // order it was asked for, so the last request decides.
+  const sync = (source: ReturnType<typeof load>['source'], times: { dailyMin: number | null; weeklyMin: number | null }, over = {}) =>
+    source.syncReminders(times, { now: NOON, todayLogged: false, ...over });
+
+  it('lets the last request win when a switch is turned on and then straight off', async () => {
+    const { source, pending } = load();
+
+    await Promise.all([sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY }), source.clearReminders()]);
+
+    expect(pending).toEqual([]);
+  });
+
+  it('lets the last request win when today is logged during an earlier sync', async () => {
+    const { source, pending } = load();
+
+    await Promise.all([
+      sync(source, { dailyMin: DAILY, weeklyMin: null }, { todayLogged: false }),
+      sync(source, { dailyMin: DAILY, weeklyMin: null }, { todayLogged: true }),
+    ]);
+
+    expect(pending.map((p) => p.identifier)).not.toContain(dailyId('2026-10-22'));
+    expect(pending).toHaveLength(DAILY_HORIZON_DAYS - 1);
+  });
+
+  it('lets a reconcile that started first not undo a sync asked for after it', async () => {
+    const { source, notifications, pending } = load();
+    notifications.getPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
+
+    await Promise.all([
+      source.reconcileReminders({ dailyMin: DAILY, weeklyMin: null }, { now: NOON, todayLogged: false }),
+      source.clearReminders(),
+    ]);
+
+    expect(pending).toEqual([]);
+  });
+
+  it('keeps going after a piece of work fails, so one failure cannot jam every later one', async () => {
+    const { source, notifications, pending } = load();
+    notifications.getAllScheduledNotificationsAsync.mockRejectedValueOnce(new Error('native'));
+
+    await sync(source, { dailyMin: DAILY, weeklyMin: null });
+    await sync(source, { dailyMin: DAILY, weeklyMin: null });
+
+    expect(pending).toHaveLength(DAILY_HORIZON_DAYS);
+  });
+
+  it('never leaves a duplicate identifier pending, however the calls overlap', async () => {
+    const { source, pending } = load();
+
+    await Promise.all([
+      sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY }),
+      sync(source, { dailyMin: DAILY + 30, weeklyMin: WEEKLY }),
+      sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY }),
+    ]);
+
+    expect(new Set(pending.map((p) => p.identifier)).size).toBe(pending.length);
+  });
+});
+
+describe('a reminder that fails to schedule', () => {
+  it('does not strand the ones after it', async () => {
+    // Today's time can pass between planning and the native call, which the OS refuses; the other 45 must go on.
+    const { source, notifications, pending } = load();
+    notifications.scheduleNotificationAsync.mockRejectedValueOnce(new Error('trigger in the past'));
+
+    await source.syncReminders({ dailyMin: DAILY, weeklyMin: WEEKLY }, { now: NOON, todayLogged: false });
+
+    expect(pending).toHaveLength(DAILY_HORIZON_DAYS);
+  });
+});
+
+describe('the clock a reminder was planned for', () => {
+  // The daily reminders are scheduled at an absolute instant (iOS keeps a date trigger as an interval from now).
+  // If the phone changes timezone, the same ids are pending at the wrong wall-clock time. A pending request does
+  // not report its own fire time, so each reminder carries the UTC offset it was planned for, and reconcile
+  // compares that.
+  const granted = (n: ReturnType<typeof load>['notifications']) =>
+    n.getPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
+  const offsetNow = () => -new Date(2026, 9, 22, 20, 15).getTimezoneOffset();
+
+  it('stamps each daily reminder with the offset it was planned for', async () => {
+    const { source, pending } = load();
+    await source.syncReminders({ dailyMin: DAILY, weeklyMin: WEEKLY }, { now: NOON, todayLogged: false });
+
+    const daily = pending.filter((p) => p.identifier.startsWith(`${DAILY_REMINDER_ID}:`));
+    expect(daily).toHaveLength(DAILY_HORIZON_DAYS);
+    expect(daily[0].content!.data!.offsetMin).toBe(offsetNow());
+  });
+
+  it('rewrites the schedule when the phone is in another timezone, though the days are the same', async () => {
+    const { source, notifications, pending } = load();
+    granted(notifications);
+    await source.syncReminders({ dailyMin: DAILY, weeklyMin: null }, { now: NOON, todayLogged: false });
+    // As if scheduled while the phone was an hour east.
+    for (const p of pending) p.content = { data: { offsetMin: p.content!.data!.offsetMin! + 60 } };
+
+    const result = await source.reconcileReminders({ dailyMin: DAILY, weeklyMin: null }, { now: NOON, todayLogged: false });
+
+    expect(result).toBe('synced');
+    expect(pending[0].content!.data!.offsetMin).toBe(offsetNow());
+  });
+
+  it('leaves it alone when the offset still matches', async () => {
+    const { source, notifications, calls } = load();
+    granted(notifications);
+    await source.syncReminders({ dailyMin: DAILY, weeklyMin: null }, { now: NOON, todayLogged: false });
+    calls.length = 0;
+
+    expect(await source.reconcileReminders({ dailyMin: DAILY, weeklyMin: null }, { now: NOON, todayLogged: false })).toBe('ok');
+    expect(calls).toEqual([]);
+  });
+
+  it('does not thrash on a pending request that carries no offset, such as one scheduled by an older build', async () => {
+    const { source, notifications, pending, calls } = load();
+    granted(notifications);
+    await source.syncReminders({ dailyMin: DAILY, weeklyMin: null }, { now: NOON, todayLogged: false });
+    for (const p of pending) p.content = undefined;
+    calls.length = 0;
+
+    expect(await source.reconcileReminders({ dailyMin: DAILY, weeklyMin: null }, { now: NOON, todayLogged: false })).toBe('ok');
+    expect(calls).toEqual([]);
   });
 });
 
