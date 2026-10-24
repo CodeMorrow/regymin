@@ -244,6 +244,38 @@ describe('the Settings screen', () => {
       expect(reminders.syncReminders).not.toHaveBeenCalled();
     });
 
+    it('holds Save and the other switch while a reminder is being written, so neither can overwrite it', async () => {
+      // Save captures the times it was drawn with, and a second flip builds its pair from the same state:
+      // either, landing inside the write, would put the old value back over the new one.
+      let finish!: () => void;
+      mocked.setReminderTimes.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+      await renderSettings();
+
+      // Not awaited: the handler's promise is the write, which stays pending until the test lets it go.
+      void fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
+      await waitFor(() => expect(mocked.setReminderTimes).toHaveBeenCalled());
+
+      expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
+      expect(screen.getByLabelText('Weekly review').props.disabled).toBe(true);
+      expect(mockCloudDisabled).toBe(true);
+
+      await act(async () => finish());
+
+      await waitFor(() => expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false));
+      expect(screen.getByLabelText('Weekly review').props.disabled).toBeFalsy();
+    });
+
+    it('lets go again after a failed write too', async () => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      mocked.setReminderTimes.mockRejectedValueOnce(new Error('database is locked'));
+      await renderSettings();
+
+      await fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
+
+      await screen.findByText(/could not be saved/);
+      expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
+    });
+
     it('shows the new time only once it is written', async () => {
       await renderSettings();
 

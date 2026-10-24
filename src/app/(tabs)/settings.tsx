@@ -122,6 +122,10 @@ export default function SettingsScreen() {
   // Shared by Save and Reset -- both write to the same settings row, so one must
   // finish before the other starts (also disables both controls for clear UI feedback).
   const { isBusy, run } = useAsyncAction();
+  // A reminder is being written. Held apart from `isBusy` (a Save) so the two cannot overlap: Save captures the
+  // times it was drawn with, and a second switch builds its pair from the same state, so either landing inside
+  // the write would put the old value back over the new one.
+  const [isApplying, setIsApplying] = useState(false);
   // Export gets its own instance: it only reads, so there is no reason for it to gray out
   // Save, or for a half-finished save to gray it out.
   const { isBusy: isExporting, run: runExport } = useAsyncAction();
@@ -195,13 +199,14 @@ export default function SettingsScreen() {
    * because syncReminders replaces the whole schedule rather than diffing it.
    */
   const applyReminder = async (times: { dailyMin: number | null; weeklyMin: number | null }) => {
-    const turningOn = times.dailyMin != null || times.weeklyMin != null;
-    if (turningOn && !(await ensureReminderPermission())) {
-      setReminderNote(REMINDERS_BLOCKED_NOTE);
-      return;
-    }
-    setReminderNote(null);
+    setIsApplying(true);
     try {
+      const turningOn = times.dailyMin != null || times.weeklyMin != null;
+      if (turningOn && !(await ensureReminderPermission())) {
+        setReminderNote(REMINDERS_BLOCKED_NOTE);
+        return;
+      }
+      setReminderNote(null);
       await serializeWrite(() => setReminderTimes(db, times));
       // Shown only once written: showing it first left a switch that said on over a database that
       // said off, and the next Save then wrote the unsaved time over it.
@@ -214,6 +219,8 @@ export default function SettingsScreen() {
     } catch (error) {
       console.error('Failed to update reminders:', error);
       setReminderNote('That reminder could not be saved. Please try again.');
+    } finally {
+      setIsApplying(false);
     }
   };
 
@@ -434,7 +441,7 @@ export default function SettingsScreen() {
       <Button
         label={isBusy ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
         onPress={handleSave}
-        disabled={isBusy || isLoading}
+        disabled={isBusy || isLoading || isApplying}
       />
 
       {healthAvailable && (
@@ -642,7 +649,7 @@ export default function SettingsScreen() {
           hint="Evening, once the day's numbers are final"
           minutes={dailyReminder}
           fallback={DEFAULT_DAILY_REMINDER_MIN}
-          disabled={isBusy || isLoading}
+          disabled={isBusy || isLoading || isApplying}
           onChange={(next) => applyReminder({ dailyMin: next, weeklyMin: weeklyReminder })}
         />
         <ReminderRow
@@ -650,7 +657,7 @@ export default function SettingsScreen() {
           hint="Monday morning, when last week's review first exists"
           minutes={weeklyReminder}
           fallback={DEFAULT_WEEKLY_REMINDER_MIN}
-          disabled={isBusy || isLoading}
+          disabled={isBusy || isLoading || isApplying}
           onChange={(next) => applyReminder({ dailyMin: dailyReminder, weeklyMin: next })}
         />
         {reminderNote ? (
@@ -703,7 +710,7 @@ export default function SettingsScreen() {
         ) : null}
       </Card>
 
-      <CloudBackupCard onRestored={handleRestored} disabled={isBusy} />
+      <CloudBackupCard onRestored={handleRestored} disabled={isBusy || isApplying} />
 
       <Pressable
         onPress={handleReset}
