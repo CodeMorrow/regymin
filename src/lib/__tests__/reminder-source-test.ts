@@ -363,7 +363,7 @@ describe('overlapping work', () => {
       const { source, notifications, pending } = load();
       let wake!: () => void;
       // What the stalled piece listed before it stalled: the very ids the next piece is about to schedule.
-      const listed = [{ identifier: dailyId('2026-10-22') }, { identifier: dailyId('2026-10-23') }];
+      const listed = ['2026-10-22', '2026-10-23'].map((day) => ({ identifier: dailyId(day), content: undefined }));
       notifications.getAllScheduledNotificationsAsync.mockImplementationOnce(
         () => new Promise((resolve) => { wake = () => resolve(listed); })
       );
