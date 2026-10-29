@@ -134,18 +134,23 @@ let accessCheck: Promise<boolean> | null = null;
  * allowed. A failed check is not remembered, so the next read asks again.
  */
 function ensureAccess(hk: HealthKitModule): Promise<boolean> {
-  accessCheck ??= (async () => {
+  if (accessCheck) return accessCheck;
+  const check = (async () => {
     try {
       const status = await hk.getRequestStatusForAuthorization(buildAuthRequest());
       if ((status as number) === SHOULD_REQUEST) await hk.requestAuthorization(buildAuthRequest());
       return true;
     } catch (error) {
       console.error('HealthKit access check failed:', error);
-      accessCheck = null;
       return false;
     }
   })();
-  return accessCheck;
+  accessCheck = check;
+  // After it is stored: a call that throws before its first await fails before there is anything to clear.
+  void check.then((ok) => {
+    if (!ok && accessCheck === check) accessCheck = null;
+  });
+  return check;
 }
 
 const whole = (n: number | null) => (n === null ? null : Math.round(n));

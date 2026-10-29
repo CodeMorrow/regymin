@@ -333,12 +333,13 @@ export default function LogScreen() {
       handledLink.current = undefined;
       return;
     }
-    if (isSaving || dateParam === handledLink.current) return;
+    // Not while a load is running either: a Health read can outlast the link, and would land on the new day.
+    if (isSaving || isFetching || dateParam === handledLink.current) return;
     handledLink.current = dateParam;
     router.setParams({ date: undefined });
     const link = linkedDay(dateParam);
     if (link && link !== date) changeDate(link);
-  }, [dateParam, isSaving, date, router, changeDate]);
+  }, [dateParam, isSaving, isFetching, date, router, changeDate]);
 
   const handleClear = () => {
     Alert.alert('Clear this day?', 'Everything logged for this date is removed. This cannot be undone.', [

@@ -770,6 +770,18 @@ describe('Apple Health', () => {
     expect(screen.queryByText('Apple Health')).toBeNull();
   });
 
+  it('is still offered where Health is missing when sync is on, so a restored backup can be turned off', async () => {
+    // A backup from an iPhone restored where Health does not exist brings the switch back on; the Log screen then
+    // says it cannot read Health every day, and without the switch there would be no way to stop it.
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    await renderSettings();
+
+    await fireEvent(await screen.findByLabelText('Sync from Apple Health'), 'valueChange', false);
+
+    await waitFor(() => expect(mocked.setHealthSyncEnabled).toHaveBeenCalledWith(mockDb, false));
+    expect(health.requestHealthAccess).not.toHaveBeenCalled();
+  });
+
   it('saves the switch the moment it flips, and asks for access when turned on', async () => {
     // It used to wait for Save, and this screen reloads on focus, so the switch silently
     // reverted the moment you navigated away.

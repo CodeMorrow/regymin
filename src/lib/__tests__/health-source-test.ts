@@ -608,6 +608,25 @@ describe('readHealthDay: asking for access', () => {
     expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBe(4000);
   });
 
+  it('asks again after a check that throws at once, not only after one that rejects', async () => {
+    // The check starts running as soon as it is created, so a native call that throws before its first await
+    // fails before the result is stored; that failure must not be the one remembered.
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const healthKit = fakeHealthKit({
+      getRequestStatusForAuthorization: jest
+        .fn()
+        .mockImplementationOnce(() => {
+          throw new Error('not ready');
+        })
+        .mockResolvedValue(2),
+    });
+    const { source } = load({ healthKit });
+
+    expect((await source.readHealthDay('2026-03-10')).unreadable).toBeDefined();
+    expect(await source.readHealthDay('2026-03-10')).toEqual(NOTHING);
+    expect(healthKit.getRequestStatusForAuthorization).toHaveBeenCalledTimes(2);
+  });
+
   it('does not call a blank empty when the check failed: iOS answers a type it was never allowed to read with nothing', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const healthKit = fakeHealthKit({

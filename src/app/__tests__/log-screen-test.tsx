@@ -1271,6 +1271,26 @@ describe('when the day cannot be loaded', () => {
       expect(mockedHealth.readHealthDay).toHaveBeenCalledTimes(2);
     });
 
+    it('does not let a retry still reading Health write over a day a link has since opened', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+      mockedHealth.readHealthDay.mockResolvedValueOnce({ ...NO_HEALTH, unreadable: ['weight'] });
+      const view = await renderLog();
+      await screen.findByText(note('weight'));
+      let finish!: (day: unknown) => void;
+      mockedHealth.readHealthDay.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+      mockedHealth.readHealthDay.mockResolvedValue(NO_HEALTH);
+      await fireEvent.press(screen.getByLabelText('Read Health again'));
+
+      const LINKED = '2026-08-12';
+      mocked.getDailyEntry.mockResolvedValue(day({ date: LINKED, weight: 229.5 }));
+      mockParams = { date: LINKED };
+      await view.rerender(<LogScreen />);
+      await act(async () => finish({ ...NO_HEALTH, weightLb: 111.1 }));
+
+      await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, LINKED));
+      await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('229.5'));
+    });
+
     it('asks before a retry would discard what you typed, and does nothing if you keep editing', async () => {
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
       mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, unreadable: ['steps'] });

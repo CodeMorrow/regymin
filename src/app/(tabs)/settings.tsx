@@ -465,7 +465,7 @@ export default function SettingsScreen() {
         disabled={isBusy || isLoading || isApplying}
       />
 
-      {healthAvailable && (
+      {(healthAvailable || healthSyncEnabled) && (
         <Card style={styles.healthCard}>
           <ThemedView style={styles.healthRow}>
             <ThemedText type="defaultBold">Apple Health</ThemedText>
