@@ -1,0 +1,84 @@
+# Device checklist
+
+Everything here has only run against fakes (a faked Health, a faked scheduler, a faked cloud, Node's SQLite). One
+`preview` build on a real iPhone can answer most of it. The `preview` profile turns the fault menu on (bottom of
+Settings), which lets you simulate a refusal or an outage without breaking anything for real.
+
+Tick a box only for what you saw, and write down anything that surprised you, even if it passed. A surprise is
+a finding; put it in `known-issues.md` with the build it came from.
+
+## Before the first launch
+
+- [ ] **Back up the database file** with *Back up database* in Settings, from the build you have now, and send it
+      somewhere off the phone. There is no pre-upgrade copy (decided: not now), so this is the only way back if the
+      upgrade misbehaves.
+- [ ] Note your day and lift counts (History, Lifting) so you can tell if anything went missing.
+
+## First launch over your existing data
+
+- [ ] The app opens, with your days and lifts as before (migration ran and did not lose rows).
+- [ ] The theme is dark and stays dark with the phone set to light mode. (`expo-system-ui` was removed; the dark pin
+      should come from `userInterfaceStyle`.)
+- [ ] Kill the app mid-open once (swipe away during the splash) and reopen. It should still open.
+
+## Health
+
+- [ ] Settings > turn on *Sync from Apple Health*. The permission sheet appears. Grant everything.
+- [ ] Log screen, a day with data: weight, steps, calories, protein, water, sleep and a run fill in, each marked
+      *From Health*. Compare two or three against the Health app.
+- [ ] Steps are not doubled when a Watch and the phone both recorded them.
+- [ ] A run from the Watch shows a distance and a time.
+- [ ] *Check Health now* in Settings lists what came back.
+- [ ] Turn Health off for one type in iOS Settings > Privacy > Health > Regymin. That field stays blank. (iOS does
+      not say it was denied; this is why the note exists.)
+- [ ] Fault menu: *Health returns nothing*. The day reads empty, with no note (that fault is on purpose).
+- [ ] A failed read: harder to cause on purpose. If you ever see *Couldn't read ... from Health*, tap *Read Health
+      again*; with something typed it should ask before discarding.
+
+## Reminders
+
+- [ ] Turn the daily reminder on. iOS asks for notification permission once.
+- [ ] Set it a few minutes ahead. It arrives, as a banner with no sound and no badge.
+- [ ] Log today on the Log screen, then set the time a few minutes ahead again: today's does **not** arrive, tomorrow's
+      still does.
+- [ ] Clear today's entry: today's reminder comes back.
+- [ ] Spin the finisher wheel without logging anything: today's reminder still arrives (a spin is not a logged day).
+- [ ] Weekly review reminder arrives on the chosen day.
+- [ ] Switch both off: nothing arrives.
+- [ ] Deny notifications in iOS Settings, then reopen the app: Settings shows the blocked note, and the switches do
+      not pretend it worked.
+- [ ] Change the phone's timezone (Settings > General > Date & Time, turn off *Set Automatically*), reopen the app,
+      and check the next reminder arrives at your chosen wall-clock time in the new zone.
+- [ ] Leave the app closed overnight with reminders on. The evening one still arrives.
+- [ ] Fault menu: *Notifications refused*, then switch a reminder on: the switch should stay off with a note.
+
+## Cloud backup
+
+- [ ] Sign in (Apple), *Back up now*. It reports the day and lift counts.
+- [ ] *Back up now* again with nothing changed: fine, no warning.
+- [ ] Delete a day, *Back up now*: it asks first, because the phone now holds less than the cloud copy.
+- [ ] *Restore from cloud* shows what is in the backup and asks before replacing anything. After it, your data matches the
+      backup and the reminders still work.
+- [ ] Fault menu: *No connection* then *Back up now*: a clear message, nothing changed. Also try *Sign-in expired*,
+      *Service down* and *Unreadable backup*.
+- [ ] Airplane mode mid-backup: it gives up (30 s per request, 60 s for the upload) rather than spinning forever.
+- [ ] Time a backup of your real data and write down its size if the app shows one. The 900 KB ceiling has never been
+      measured against real use (known-issues 12).
+
+## Training, weigh-ins and the weekly review
+
+- [ ] Log a week of weights (or use existing ones) and open the dashboard review. What it says matches History's
+      weekly change to a tenth.
+- [ ] Lifting: type some sets, step the date: it asks before discarding.
+- [ ] Open an exercise screen: the estimated max and trend read sensibly.
+
+## Everything else
+
+- [ ] *Export daily log* and *Export lifts* open the share sheet.
+- [ ] Rotate, background and foreground the app a few times on the Log screen with something typed. Nothing is lost.
+- [ ] Hermes: after the fault menu's *render crash*, the error screen appears and says what failed; *Try Again* works.
+
+## After the pass
+
+Record what failed or surprised you in `known-issues.md`, move what is confirmed to Fixed, and delete the checked items
+from *Open: unverified* there.
