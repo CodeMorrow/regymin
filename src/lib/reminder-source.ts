@@ -103,8 +103,8 @@ async function pendingOurs(): Promise<{ id: string; offsetMin: number | null }[]
  * work that writes the schedule are one piece, queued here, and the last request decides. A failure does not
  * jam the queue, and neither does a piece that never finishes: it gets `REMINDER_WORK_TIMEOUT_MS` and the
  * queue goes on (a hung native call is very unlikely, but it would otherwise hold Save, the switches and the
- * keeper for the rest of the app run). A piece that timed out is marked `abandoned`, and stops scheduling if it
- * ever wakes, so it cannot put back what a later piece has since cleared.
+ * keeper for the rest of the app run). A piece that timed out is marked `abandoned`, and stops if it
+ * ever wakes, so it can neither put back what a later piece has since cleared nor clear what that piece put back.
  */
 export const REMINDER_WORK_TIMEOUT_MS = 30_000;
 
@@ -149,7 +149,10 @@ export async function syncRemindersUnlocked(
 ): Promise<void> {
   const { now = new Date(), todayLogged = false } = ctx;
   try {
-    await Promise.all((await pendingOurs()).map((p) => Notifications.cancelScheduledNotificationAsync(p.id)));
+    const ours = await pendingOurs();
+    // Woken after a later piece has taken over: what it listed is that piece's schedule now.
+    if (piece.abandoned) return;
+    await Promise.all(ours.map((p) => Notifications.cancelScheduledNotificationAsync(p.id)));
   } catch (error) {
     // Never schedule on top of a cancel that failed; and a reminder problem must not take a save with it.
     console.error('Failed to clear reminders:', error);
