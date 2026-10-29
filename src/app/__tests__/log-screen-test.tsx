@@ -1276,7 +1276,7 @@ describe('when the day cannot be loaded', () => {
       mockedHealth.readHealthDay.mockResolvedValueOnce({ ...NO_HEALTH, unreadable: ['weight'] });
       const view = await renderLog();
       await screen.findByText(note('weight'));
-      let finish!: (day: unknown) => void;
+      let finish!: (day: Awaited<ReturnType<typeof mockedHealth.readHealthDay>>) => void;
       mockedHealth.readHealthDay.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
       mockedHealth.readHealthDay.mockResolvedValue(NO_HEALTH);
       await fireEvent.press(screen.getByLabelText('Read Health again'));
