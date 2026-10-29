@@ -8,6 +8,7 @@
 | 10c | A rating above the scale (0 to 4) was accepted on read, so a stored 11 turned 8 reps into a 12-rep estimate; ratings above 4 read as unrated | #44 |
 | 11a | The floor hold covers maintenance and surplus trims too (largest trim 200 cal) | #44 |
 | — | Exactly -0.5 lb/week for two weeks read as a stall to cut on; a fortnight whose weeks are within the band is now a stall only if it is not already averaging a loss of half a pound (so -0.5 and -0.5 is on pace, and every other pair is as it was), and the weekly changes are rounded to the hundredth first so floating-point noise cannot decide it | #44 |
+| — | The review compared weekly changes at the hundredth while History shows them at a tenth, so a week History showed as -0.5 could count as outside the band; the review now reads each week as History shows it, to a tenth (-0.54 and -0.46 are both -0.5) | this PR |
 | — | History listed a day that had a Mobility or Core stretch written after its program as Mobility; a training program now outranks them (whichever was written last), and a day with only those is listed as the last of them | #47 |
 | — | A second link or step while the "Discard what you typed?" prompt was up stacked another alert; one question at a time now | #47 |
 | — | The Lifting screen did not use up the date/program link it followed, so the same link could not be followed again; it clears it as the Log screen does | #47 |

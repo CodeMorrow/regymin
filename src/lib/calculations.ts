@@ -1100,9 +1100,9 @@ export function suggestCalorieAdjustment(
   }
 
   // A change is a difference of two averages, so what History shows as -0.5 arrives as
-  // -0.4999999999999716 or -0.5000000000000284. Rounded to the hundredth first, so the boundaries below
-  // are decided by the weigh-ins and not by floating-point noise.
-  const changes = recent.map((w) => Math.round((w.changeFromPriorWeek as number) * 100) / 100);
+  // -0.4999999999999716 or -0.5000000000000284. Rounded to a tenth first, as History shows it, so the
+  // boundaries below are decided by the figure on screen and not by floating-point noise.
+  const changes = recent.map((w) => Number((w.changeFromPriorWeek as number).toFixed(1)));
   const avgChange = changes.reduce((sum, c) => sum + c, 0) / changes.length;
 
   if (avgChange <= -FAST_LOSS_LB_PER_WEEK) {

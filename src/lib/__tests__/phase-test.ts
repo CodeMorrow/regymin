@@ -195,7 +195,7 @@ describe('suggestCalorieAdjustment while gaining', () => {
   it('calls exactly a fifth of a pound a week a climb, and a little less nothing', () => {
     // 0.2 is where a surplus starts being one: below it the scale is not really moving.
     expect(suggestCalorieAdjustment(weeks(0.2, 0.2), { ...CLEAN, phase: 'surplus' }).kind).toBe('hold');
-    expect(suggestCalorieAdjustment(weeks(0.19, 0.19), { ...CLEAN, phase: 'surplus' }).kind).toBe('add');
+    expect(suggestCalorieAdjustment(weeks(0.14, 0.14), { ...CLEAN, phase: 'surplus' }).kind).toBe('add');
   });
 
   it('says to trim when it is climbing faster than muscle can be built', () => {
