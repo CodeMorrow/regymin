@@ -103,24 +103,33 @@ async function pendingOurs(): Promise<{ id: string; offsetMin: number | null }[]
  * work that writes the schedule are one piece, queued here, and the last request decides. A failure does not
  * jam the queue, and neither does a piece that never finishes: it gets `REMINDER_WORK_TIMEOUT_MS` and the
  * queue goes on (a hung native call is very unlikely, but it would otherwise hold Save, the switches and the
- * keeper for the rest of the app run).
+ * keeper for the rest of the app run). A piece that timed out is marked `abandoned`, and stops scheduling if it
+ * ever wakes, so it cannot put back what a later piece has since cleared.
  */
 export const REMINDER_WORK_TIMEOUT_MS = 30_000;
 
+export interface ReminderPiece {
+  abandoned: boolean;
+}
+
 let queue: Promise<unknown> = Promise.resolve();
-export function runReminderWork<T>(work: () => Promise<T>): Promise<T> {
+export function runReminderWork<T>(work: (piece: ReminderPiece) => Promise<T>): Promise<T> {
   // `queue` never rejects, so a failed piece of work cannot jam the ones behind it.
-  const next = queue.then(() => withTimeout(work()));
+  const next = queue.then(() => withTimeout(work));
   queue = next.catch(() => {});
   return next;
 }
 
-function withTimeout<T>(promise: Promise<T>): Promise<T> {
+function withTimeout<T>(work: (piece: ReminderPiece) => Promise<T>): Promise<T> {
+  const piece: ReminderPiece = { abandoned: false };
   let timer: ReturnType<typeof setTimeout>;
   const timedOut = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('Reminder work timed out')), REMINDER_WORK_TIMEOUT_MS);
+    timer = setTimeout(() => {
+      piece.abandoned = true;
+      reject(new Error('Reminder work timed out'));
+    }, REMINDER_WORK_TIMEOUT_MS);
   });
-  return Promise.race([promise, timedOut]).finally(() => clearTimeout(timer));
+  return Promise.race([work(piece), timedOut]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -133,7 +142,11 @@ function withTimeout<T>(promise: Promise<T>): Promise<T> {
  * the failure that matters -- accumulating duplicates. It lists what is pending and cancels only ours,
  * so it also clears the repeating daily reminder an earlier version scheduled.
  */
-export async function syncRemindersUnlocked(times: Times, ctx: ScheduleContext = {}): Promise<void> {
+export async function syncRemindersUnlocked(
+  times: Times,
+  ctx: ScheduleContext = {},
+  piece: ReminderPiece = { abandoned: false }
+): Promise<void> {
   const { now = new Date(), todayLogged = false } = ctx;
   try {
     await Promise.all((await pendingOurs()).map((p) => Notifications.cancelScheduledNotificationAsync(p.id)));
@@ -145,6 +158,7 @@ export async function syncRemindersUnlocked(times: Times, ctx: ScheduleContext =
   // One at a time and each on its own: the OS refuses a trigger that has just passed, and one refusal must not
   // strand the other forty-odd that follow.
   const schedule = async (request: Notifications.NotificationRequestInput) => {
+    if (piece.abandoned) return;
     try {
       await Notifications.scheduleNotificationAsync(request);
     } catch (error) {
@@ -168,7 +182,7 @@ export async function syncRemindersUnlocked(times: Times, ctx: ScheduleContext =
 }
 
 export function syncReminders(times: Times, ctx: ScheduleContext = {}): Promise<void> {
-  return runReminderWork(() => syncRemindersUnlocked(times, ctx));
+  return runReminderWork((piece) => syncRemindersUnlocked(times, ctx, piece));
 }
 
 /**
@@ -182,7 +196,11 @@ export function syncReminders(times: Times, ctx: ScheduleContext = {}): Promise<
  *
  * 'blocked' means reminders are wanted but iOS will not deliver them, so nothing was scheduled.
  */
-export async function reconcileRemindersUnlocked(times: Times, ctx: ScheduleContext = {}): Promise<'ok' | 'synced' | 'blocked'> {
+export async function reconcileRemindersUnlocked(
+  times: Times,
+  ctx: ScheduleContext = {},
+  piece?: ReminderPiece
+): Promise<'ok' | 'synced' | 'blocked'> {
   try {
     const { now = new Date(), todayLogged = false } = ctx;
     const wantedOffsets = new Map<string, number | null>([
@@ -200,7 +218,7 @@ export async function reconcileRemindersUnlocked(times: Times, ctx: ScheduleCont
       });
     if (same) return 'ok';
     if (wantedOffsets.size > 0 && !(await getReminderPermission())) return 'blocked';
-    await syncRemindersUnlocked(times, ctx);
+    await syncRemindersUnlocked(times, ctx, piece);
     return 'synced';
   } catch (error) {
     console.error('Failed to reconcile reminders:', error);
@@ -209,7 +227,7 @@ export async function reconcileRemindersUnlocked(times: Times, ctx: ScheduleCont
 }
 
 export function reconcileReminders(times: Times, ctx: ScheduleContext = {}): Promise<'ok' | 'synced' | 'blocked'> {
-  return runReminderWork(() => reconcileRemindersUnlocked(times, ctx));
+  return runReminderWork((piece) => reconcileRemindersUnlocked(times, ctx, piece));
 }
 
 /** Removes everything of ours, for turning reminders off entirely. */

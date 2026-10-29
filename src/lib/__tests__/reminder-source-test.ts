@@ -332,6 +332,31 @@ describe('overlapping work', () => {
     }
   });
 
+  it('does not let a piece that timed out schedule anything when it wakes up', async () => {
+    // The stalled piece is abandoned, not stopped. If it woke after a later piece had cleared the schedule, it
+    // would put the old plan back.
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+    try {
+      const { source, notifications, pending } = load();
+      let wake!: () => void;
+      notifications.getAllScheduledNotificationsAsync.mockImplementationOnce(
+        () => new Promise((resolve) => { wake = () => resolve([]); })
+      );
+
+      const stuck = sync(source, { dailyMin: DAILY, weeklyMin: null }).catch(() => {});
+      const next = sync(source, { dailyMin: null, weeklyMin: null });
+      await jest.advanceTimersByTimeAsync(source.REMINDER_WORK_TIMEOUT_MS);
+      await next;
+      wake();
+      await stuck;
+      for (let i = 0; i < 5; i++) await tick();
+
+      expect(pending).toEqual([]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('does not time out work that finishes, or leave a timer behind', async () => {
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
     try {

@@ -8,6 +8,9 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 const DB = {} as SQLiteDatabase;
 const NOON = new Date(2026, 9, 22, 12, 0, 0);
 
+/** What the queue hands each piece of work; the real one is tested in reminder-source-test. */
+const PIECE = { abandoned: false };
+
 function load() {
   jest.resetModules();
   const queries = {
@@ -16,7 +19,7 @@ function load() {
   };
   const source = {
     // Pass-through: the queue itself is tested against a fake OS in reminder-source-test and reminder-race-test.
-    runReminderWork: jest.fn(async <T,>(work: () => Promise<T>) => work()),
+    runReminderWork: jest.fn(async <T,>(work: (piece: { abandoned: boolean }) => Promise<T>) => work(PIECE)),
     syncRemindersUnlocked: jest.fn(async () => {}),
     reconcileRemindersUnlocked: jest.fn(async () => 'ok' as 'ok' | 'synced' | 'blocked'),
   };
@@ -45,7 +48,8 @@ describe('rescheduleReminders', () => {
     expect(queries.getDailyEntry).toHaveBeenCalledWith(DB, '2026-10-22');
     expect(source.syncRemindersUnlocked).toHaveBeenCalledWith(
       { dailyMin: 20 * 60, weeklyMin: 9 * 60 },
-      { now: NOON, todayLogged: false }
+      { now: NOON, todayLogged: false },
+      PIECE
     );
   });
 
@@ -55,7 +59,7 @@ describe('rescheduleReminders', () => {
 
     await schedule.rescheduleReminders(DB);
 
-    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: true });
+    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: true }, PIECE);
   });
 
   it('does not count a day that exists only because the finisher wheel was spun', async () => {
@@ -64,10 +68,10 @@ describe('rescheduleReminders', () => {
     queries.getDailyEntry.mockResolvedValue({ date: '2026-10-22', weight: null, calories: null, finisher: 'Core Circuit' });
 
     await schedule.rescheduleReminders(DB);
-    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: false });
+    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: false }, PIECE);
 
     await schedule.reconcileRemindersFromDatabase(DB);
-    expect(source.reconcileRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: false });
+    expect(source.reconcileRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: false }, PIECE);
   });
 
   it('uses the times it is given, without reading the settings, for a change that is not yet saved', async () => {
@@ -76,7 +80,7 @@ describe('rescheduleReminders', () => {
     await schedule.rescheduleReminders(DB, { dailyMin: 18 * 60, weeklyMin: null });
 
     expect(queries.getSettings).not.toHaveBeenCalled();
-    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith({ dailyMin: 18 * 60, weeklyMin: null }, expect.anything());
+    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith({ dailyMin: 18 * 60, weeklyMin: null }, expect.anything(), PIECE);
   });
 
   it('never throws, and still schedules, when the database cannot say whether today is logged', async () => {
@@ -86,7 +90,7 @@ describe('rescheduleReminders', () => {
 
     await expect(schedule.rescheduleReminders(DB)).resolves.toBeUndefined();
 
-    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: false });
+    expect(source.syncRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: false }, PIECE);
   });
 
   it('never throws when the settings cannot be read, and schedules nothing', async () => {
@@ -108,7 +112,8 @@ describe('reconcileRemindersFromDatabase', () => {
 
     expect(source.reconcileRemindersUnlocked).toHaveBeenCalledWith(
       { dailyMin: 20 * 60, weeklyMin: 9 * 60 },
-      { now: NOON, todayLogged: false }
+      { now: NOON, todayLogged: false },
+      PIECE
     );
   });
 
@@ -118,7 +123,7 @@ describe('reconcileRemindersFromDatabase', () => {
 
     await schedule.reconcileRemindersFromDatabase(DB);
 
-    expect(source.reconcileRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: true });
+    expect(source.reconcileRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: true }, PIECE);
   });
 
   it('says ok, and touches nothing, when the settings cannot be read', async () => {

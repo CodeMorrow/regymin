@@ -38,10 +38,10 @@ async function isTodayLogged(db: SQLiteDatabase, today: string): Promise<boolean
  */
 export async function rescheduleReminders(db: SQLiteDatabase, times?: Times): Promise<void> {
   try {
-    await runReminderWork(async () => {
+    await runReminderWork(async (piece) => {
       const now = new Date();
       const wanted = times ?? (await readTimes(db));
-      await syncRemindersUnlocked(wanted, { now, todayLogged: await isTodayLogged(db, toDateKey(now)) });
+      await syncRemindersUnlocked(wanted, { now, todayLogged: await isTodayLogged(db, toDateKey(now)) }, piece);
     });
   } catch (error) {
     console.error('Failed to reschedule reminders:', error);
@@ -51,10 +51,10 @@ export async function rescheduleReminders(db: SQLiteDatabase, times?: Times): Pr
 /** Brings the schedule back in line with the settings if it has drifted; see `reconcileReminders`. */
 export async function reconcileRemindersFromDatabase(db: SQLiteDatabase): Promise<'ok' | 'synced' | 'blocked'> {
   try {
-    return await runReminderWork(async () => {
+    return await runReminderWork(async (piece) => {
       const now = new Date();
       const times = await readTimes(db);
-      return reconcileRemindersUnlocked(times, { now, todayLogged: await isTodayLogged(db, toDateKey(now)) });
+      return reconcileRemindersUnlocked(times, { now, todayLogged: await isTodayLogged(db, toDateKey(now)) }, piece);
     });
   } catch (error) {
     console.error('Failed to reconcile reminders:', error);
