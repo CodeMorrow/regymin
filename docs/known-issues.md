@@ -1,3 +1,36 @@
+# Known issues and open findings
+
+What is wrong, or unproven, in this app and has **not** been fixed, so that each one is a decision and not an oversight. Product gaps (things the app does not yet do) live in [GOALS.md](../GOALS.md#known-gaps); this file is for defects, risks and unverified claims found in the code.
+
+Most of it comes from an independent whole-project review in October 2026 and the independent reviews of the fixes that followed. Each entry says **how it is known**:
+
+- **read** — confirmed by reading the current code when this file was written.
+- **review** — reported by a reviewer and not re-derived here.
+- **unverified** — depends on a device, a live service or real data that has not been used.
+
+Keep it current: when something is fixed, move it to *Fixed* with its PR; when something new is found and left, add it here.
+
+## Fixed
+
+| # | What | PR |
+|---|---|---|
+| 1, 2 | The weekly suggestion called rising weight "on track" and could read a month-old trend from blank weeks or single weigh-ins | #16 |
+| 3 | The Log screen could save a half-typed day under another date | #17 |
+| — | The Log tab ignored a History *Edit* link once opened (found while on 3) | #18 |
+| 4 | A crash mid-migration left the database permanently unopenable | #20, #21 |
+| 5 | Mobility and Core sessions counted as training days and as hard deload weeks (including on the dashboard) | #19 |
+| 6 | *Back up now* could replace the only offsite copy with a smaller or unreadable one | #21 |
+| 7 | A cloud restore did not set the phone's reminders | #22 |
+| 8 | Step totals dropped a whole sample for overlapping a preferred one at all | #23 |
+| 9 | A failed Health read looked like an empty day; it now says what it could not read, and blanks a run total that would be short | #25 |
+| — | Text typed on the Log screen while a *Save* was in flight showed on screen, was missing from the database and was called saved; the text fields now lock during the write like the other controls | #33 |
+| 10 | The assisted pull-up ladder credited reps-in-reserve to the best set while the strength trend credits it to the last; both now credit the reserve to the last set, and a session never reads below its own best set, so rating one cannot lower it (an unrated session is read at face value) | #34 |
+| 10b | Rating only some sessions of a window (or stopping) made the same sets read as a drop and raised a false "drifting down" cut warning; a window that mixes rated and unrated sessions is now judged by the sets as logged for the warning, so, while the window stays mixed, a rating can neither raise it nor hide a real fall (the trend itself still reports what it measured) | #35 |
+| 11 | The weekly cut suggestion ignored the calorie floor; it now holds ("you are at your calorie floor") when the largest suggested cut would take the target under 2200. Adding calories is never held; an unknown target means no check | #36 |
+| 13 | Restoring a backup from before schema v11 left the equipment list empty, so swap suggestions offered only bodyweight alternatives; a backup with no equipment list now takes the fresh-install default (an empty list that is there stays empty) | #37 |
+| 22 | The cloud backup is plaintext; by decision it stays unencrypted, and the cloud card and README now say so plainly before sign-in | #38 |
+| — | Save on the Log screen pushed to the home screen 400 ms after *Saved ✓*, leaving a window where typed text was unsaved and anything opened in it was cut off; Save now stays on the screen | #39 |
+| 10d | The exercise screen showed a mixed-rating window by its ratings, painting an artefact as a warning, hiding a real fall, and disagreeing with the dashboard; in such a window the number, headline, colour and best-in-window line now all go by the sets as logged (the same rule as the warning), with the rated reading offered in a line of its own | #40 |
 | 25, 27 | A dropped duplicate copy of a run could blank a good run's distance or the day's totals, and which of two same-window copies was kept depended on the order Health returned them; only a kept run's failure counts now, and ties go to the copy with a distance, then the longer, then the further | #42 |
 | — | Health weight was shown unrounded and saved to a tenth; it is rounded to a tenth on read, as the other four values are | #42 |
 | 29, 0000-01-01 | A restored backup's dates were checked only for being non-empty, and `0000-01-01` was accepted as a date; a restore now refuses any date that is not a real day from 1900 on, in daily entries and lifts alike (low enough that a reset phone clock, which logs 1970-01-01, still restores) | #43 |
@@ -43,3 +76,36 @@
 
 **Smaller defects**
 - History can open only one of a day's two sessions (the program, now that it outranks a Mobility or Core stretch, #47); the other is still reachable from Lifting by date and program. A day with a retired program name (`Upper 1`) plus a later stretch lists the program, which History cannot open (`canOpenSession`), so "See the session" does not appear. *review.*
+- On the Log screen, the button reads *Saved ✓* only until the next load: switching tabs and coming back reloads the day and it reads *Save* again though nothing is unsaved (the verb is not a claim, and saving again rewrites the same row). Staying on the screen after Save (#39) makes this more common. *review.*
+- On the Log screen, the finisher link and the wheel's buttons stay enabled during a save (nothing cuts them off any more now that Save stays on the screen, #39). Separately, saving an unedited form and returning to the tab inside the write can run the focus reload before the write lands, so a Health fill can show as saved when the database holds the older snapshot. Needs a tab round-trip within a sub-second write. *review.*
+- When the database cannot be opened the error boundary offers only *Try Again* (it now shows what failed, #47) and no export, and each retry may open another connection that is never closed. Neither can be fixed or checked without the native SQLite on a device. *review.*
+
+**26. Three Health failures still read as an empty day, and there is no retry button.** A failed access check (`ensureAccess`, logged and cached for the app run), Health unavailable with sync on, and the `health-empty` developer fault (on purpose) come back empty with no `unreadable` note. GOALS.md says a failed read offers a retry; there is only the reload on coming back to the Log screen or changing day (the note now says it does not happen while there are unsaved changes, #42), and the note blinks off briefly during that reload. *Known: review.*
+
+**28. The cloud timeout is per request.** The 30 s limit (and 60 s for the upload, #43) applies to each request, so *Back up now* (token refresh, the guard's read, the write) can stay busy for a minute and a half in the worst case. A backup near the ceiling needs about 25 s at 400 kbit/s up and fits; below about 200 kbit/s it would still fail. `send` also replaces any signal a future caller passes. *Known: review (the arithmetic is an estimate).*
+
+## Open: unverified, and untested on a device
+
+None of this has run on a real phone or against real services. What has run is the app in Expo Go on an iOS simulator: it boots, the whole migration chain ran through the real `expo-sqlite`, and the Log, History and Lifting navigation was exercised by deep link. Expo Go cannot run HealthKit, notifications or Sign in with Apple, and no EAS build has been made for this work.
+
+- **Health reads.** The permission sheet (including the one that now appears after a restore), that a Watch's runs come back through the workout query, how iOS 18 reports a workout's stored distance (nil or 0; both fall back to the distance statistic), whether `duration` excludes paused time.
+- **Step and nutrition totals.** The shared-out estimate in `sumQuantity` has not been compared with the Health app's own total for a real day. It is fixed Watch-first where the Health app uses the order of the user's Data Sources, and it can **over**-count when a lower-priority source records the same walk over a much wider window (a Watch's 3000 over an hour with a phone's 3200 over four hours including it totals 5400). A dietary sample *with* a duration is spread evenly, which is a guess for nutrition. A single reading is judged only against samples ordered before it. The alternative is `HKStatisticsQuery` with a cumulative sum, which would match the Health app by construction and needs a build.
+- **Cloud backup and restore.** Verified only against faked network and REST layers with the real backup format. Not run against Firestore; not seen on a screen; Sign in with Apple does not work in Expo Go.
+- **Notifications.** Scheduling, delivery and the permission flow are verified against a faked scheduler. Reading expo-notifications' source says scheduling without permission neither throws nor fires and delivers if permission is granted later; not seen on a device.
+- **Migrations.** The rollback path after a killed process was verified on Node's SQLite (including a real `kill -9` mid-transaction) but not with `expo-sqlite`'s native module; only the happy path ran on the simulator.
+- **Hermes.** `instanceof` on the custom error classes was checked through the Babel class transform, not the engine.
+- **Real data.** Mobility and Core no longer count as training (#19), so a user with four or more recent mostly-Mobility weeks moves from "Deload week" to "week 1" and past reviews read lower. That has not been checked against real history.
+
+## Open: decisions
+
+- **A second backup generation.** The real safety net against a confirmed-but-mistaken replace. It changes the Firestore layout and its security rules.
+- **A safety copy of the database file before an upgrade.** Where, how large, when pruned. #20 makes a failed upgrade roll back, so this guards against a different failure.
+- **The guard on backups tests days, not contents.** It asks when the stored backup holds a day the phone lacks, or the phone has fewer days or lifts; the same days with different data (two devices editing the same day) are not caught.
+- **`fetchBackupDocument` returns empty JSON as the sentinel for "exists but unreadable".** It works because `JSON.parse('')` throws; a discriminated result type would be harder to misuse.
+- **Weekly-suggestion choices.** Offsetting swings are classed by their net drift; a week needs at least three weigh-ins (`MIN_WEIGH_INS_PER_WEEK`) and the protective fast-loss rule sits behind that too.
+- **CI.** Only Node 24 runs. It can now be started by hand (`workflow_dispatch`, #48); one master push (the #18 merge) never got a CI run for reasons not found.
+
+## Open: code health
+
+- `calculations.ts` is about 1,150 lines mixing dates, targets, the schedule, run helpers, adherence and the suggestion engine.
+- `db/queries.ts` imports a type from `lib/cloud-backup`, and four `lib` files (`export-file`, `health-source`, `firebase-rest`, `reminder-source`) import `@/dev/faults`, so production code depends on the dev module (a no-op in production).
