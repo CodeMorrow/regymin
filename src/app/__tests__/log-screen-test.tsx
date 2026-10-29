@@ -1256,6 +1256,42 @@ describe('when the day cannot be loaded', () => {
       expect(await screen.findByText(/unless you have unsaved changes/)).toBeTruthy();
     });
 
+    it('offers a retry that reads Health again and fills what it could not before', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+      mockedHealth.readHealthDay
+        .mockResolvedValueOnce({ ...NO_HEALTH, unreadable: ['weight'] })
+        .mockResolvedValue({ ...NO_HEALTH, weightLb: 227.6 });
+      await renderLog();
+      await screen.findByText(note('weight'));
+
+      await fireEvent.press(screen.getByLabelText('Read Health again'));
+
+      await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('227.6'));
+      expect(screen.queryByText(note('weight'))).toBeNull();
+      expect(mockedHealth.readHealthDay).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks before a retry would discard what you typed, and does nothing if you keep editing', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+      mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, unreadable: ['steps'] });
+      await renderLog();
+      await screen.findByText(note('steps'));
+      await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
+
+      await fireEvent.press(screen.getByLabelText('Read Health again'));
+
+      expect(Alert.alert).toHaveBeenCalledTimes(1);
+      const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+      await act(async () => buttons.find((b) => b.text === 'Keep editing')!.onPress?.());
+      expect(mockedHealth.readHealthDay).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText('Weight in lb').props.value).toBe('228.4');
+
+      await fireEvent.press(screen.getByLabelText('Read Health again'));
+      const again = (Alert.alert as jest.Mock).mock.calls[1][2] as { text: string; onPress?: () => void }[];
+      await act(async () => again.find((b) => b.text === 'Discard')!.onPress!());
+      await waitFor(() => expect(mockedHealth.readHealthDay).toHaveBeenCalledTimes(2));
+    });
+
     it('still fills what it could read, and labels it', async () => {
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
       mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, weightLb: 227.6, unreadable: ['steps'] });

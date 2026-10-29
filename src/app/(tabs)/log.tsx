@@ -280,15 +280,16 @@ export default function LogScreen() {
    * not finished with, and silently discarding would lose what was typed.
    */
   const discardPromptOpen = useRef(false);
-  const changeDate = useCallback((next: string) => {
+  /** Runs `proceed` now, or after asking when what is on screen has not been saved. */
+  const confirmDiscard = useCallback((consequence: string, proceed: () => void) => {
     if (!dirtyRef.current) {
-      setDate(next);
+      proceed();
       return;
     }
     // One question at a time: a second link or step while this is up would stack another alert on it.
     if (discardPromptOpen.current) return;
     discardPromptOpen.current = true;
-    Alert.alert('Discard what you typed?', 'This day has changes that are not saved. Moving to another day discards them.', [
+    Alert.alert('Discard what you typed?', `This day has changes that are not saved. ${consequence}`, [
       {
         text: 'Keep editing',
         style: 'cancel',
@@ -301,13 +302,17 @@ export default function LogScreen() {
         style: 'destructive',
         onPress: () => {
           discardPromptOpen.current = false;
-          // Cleared so the reload for the new date is not skipped as "half-typed".
+          // Cleared so the reload that follows is not skipped as "half-typed".
           dirtyRef.current = false;
-          setDate(next);
+          proceed();
         },
       },
     ]);
   }, []);
+  const changeDate = useCallback(
+    (next: string) => confirmDiscard('Moving to another day discards them.', () => setDate(next)),
+    [confirmDiscard]
+  );
 
   // A link to another day (History's Edit) arrives while this tab is already open -- it stays
   // mounted, so the date cannot be read from the link only once, at mount. It goes through the
@@ -422,6 +427,14 @@ export default function LogScreen() {
           Couldn&apos;t read {describeUnreadable(unreadable)} from Health just now. Blank fields below are blank
           because of that, not because nothing was recorded. It tries again when you come back to this screen or change day, unless you have unsaved changes.
         </ThemedText>
+      ) : null}
+      {unreadable.length > 0 ? (
+        <Button
+          label="Read Health again"
+          variant="secondary"
+          onPress={() => confirmDiscard('Reading Health again reloads the day and discards them.', () => load({ cancelled: false }))}
+          disabled={isSaving || isLoading}
+        />
       ) : null}
 
       <Card style={styles.groupCard}>

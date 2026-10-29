@@ -93,6 +93,8 @@ const ENERGY = 'HKQuantityTypeIdentifierDietaryEnergyConsumed';
 const PROTEIN = 'HKQuantityTypeIdentifierDietaryProtein';
 const WATER = 'HKQuantityTypeIdentifierDietaryWater';
 
+const ALL_PARTS = ['weight', 'steps', 'calories', 'protein', 'water', 'sleep', 'runs', 'run distance'];
+
 const NOTHING = {
   weightLb: null,
   steps: null,
@@ -219,15 +221,16 @@ describe('readHealthDay', () => {
   it('returns a day of nulls, not zeros, where Health is not there', async () => {
     const { source, required } = load({ os: 'android' });
 
-    expect(await source.readHealthDay('2026-03-10')).toEqual(NOTHING);
+    // Asked only with sync on, so "not there" is a failure to read, not an empty day.
+    expect(await source.readHealthDay('2026-03-10')).toEqual({ ...NOTHING, unreadable: ALL_PARTS });
     expect(required).not.toHaveBeenCalled();
   });
 
-  it('returns a day of nulls when the device reports Health unavailable', async () => {
+  it('returns a day of nulls when the device reports Health unavailable, and says nothing could be read', async () => {
     const healthKit = fakeHealthKit({ isHealthDataAvailable: jest.fn(() => false) });
     const { source } = load({ healthKit });
 
-    expect(await source.readHealthDay('2026-03-10')).toEqual(NOTHING);
+    expect(await source.readHealthDay('2026-03-10')).toEqual({ ...NOTHING, unreadable: ALL_PARTS });
     expect(healthKit.queryQuantitySamples).not.toHaveBeenCalled();
   });
 
@@ -603,6 +606,32 @@ describe('readHealthDay: asking for access', () => {
     });
 
     expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBe(4000);
+  });
+
+  it('does not call a blank empty when the check failed: iOS answers a type it was never allowed to read with nothing', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const healthKit = fakeHealthKit({
+      getRequestStatusForAuthorization: jest.fn().mockRejectedValue(new Error('unavailable')),
+      queryQuantitySamples: quantitiesBy({ [STEPS]: [quantity({ quantity: 4000 })] }),
+    });
+
+    const day = await load({ healthKit }).source.readHealthDay('2026-03-10');
+
+    // What came back is kept; what is blank might be a refusal, so it says so.
+    expect(day.steps).toBe(4000);
+    expect(day.unreadable).toEqual(['weight', 'calories', 'protein', 'water', 'sleep', 'runs']);
+  });
+
+  it('asks again on the next read after a failed check, rather than staying unsure until the app restarts', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const healthKit = fakeHealthKit({
+      getRequestStatusForAuthorization: jest.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(2),
+    });
+    const { source } = load({ healthKit });
+
+    expect((await source.readHealthDay('2026-03-10')).unreadable).toBeDefined();
+    expect(await source.readHealthDay('2026-03-10')).toEqual(NOTHING);
+    expect(healthKit.getRequestStatusForAuthorization).toHaveBeenCalledTimes(2);
   });
 
   it('makes a read that starts while the sheet is open wait for it, rather than read empty', async () => {

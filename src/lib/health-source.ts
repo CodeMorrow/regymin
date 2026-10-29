@@ -111,7 +111,10 @@ function dayBounds(date: string): { from: Date; to: Date } {
   return { from, to };
 }
 
-let accessCheck: Promise<void> | null = null;
+/** What can fail to be read, in the order it is reported. */
+const READ_ORDER: HealthPart[] = ['weight', 'steps', 'calories', 'protein', 'water', 'sleep', 'runs', 'run distance'];
+
+let accessCheck: Promise<boolean> | null = null;
 
 /**
  * Asks for read access if iOS has a type it has not been asked about, once per run of the app.
@@ -126,16 +129,20 @@ let accessCheck: Promise<void> | null = null;
  * Log screen reloads, and a second read that started before the answer was in would read empty
  * and then replace the first. Every read waits for the same sheet.
  *
- * A failure is logged and nothing more: the read goes on and gets whatever it gets. It is not
- * retried until the app restarts, so a broken check cannot log an error on every read.
+ * Resolves to whether the check completed. A failure is logged and the read goes on, but the
+ * caller must not call what comes back blank "empty": the types may simply never have been
+ * allowed. A failed check is not remembered, so the next read asks again.
  */
-function ensureAccess(hk: HealthKitModule): Promise<void> {
+function ensureAccess(hk: HealthKitModule): Promise<boolean> {
   accessCheck ??= (async () => {
     try {
       const status = await hk.getRequestStatusForAuthorization(buildAuthRequest());
       if ((status as number) === SHOULD_REQUEST) await hk.requestAuthorization(buildAuthRequest());
+      return true;
     } catch (error) {
       console.error('HealthKit access check failed:', error);
+      accessCheck = null;
+      return false;
     }
   })();
   return accessCheck;
@@ -163,16 +170,17 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
   };
 
   const hk = loadModule();
-  // The last test is the developer menu: Health that answers with nothing, which is how a
-  // refused permission looks. Last, so it is only used up on a device that could have answered.
-  if (!hk || !isHealthAvailable() || takeFault('health-empty')) return empty;
+  // Asked only with sync on, so Health not being there is a failure to read, not a day with nothing in it.
+  if (!hk || !isHealthAvailable()) return { ...empty, unreadable: [...READ_ORDER] };
+  // The developer menu: Health that answers with nothing, which is how a refused permission looks. After the
+  // test above, so it is only used up on a device that could have answered.
+  if (takeFault('health-empty')) return empty;
 
-  await ensureAccess(hk);
+  const accessChecked = await ensureAccess(hk);
 
   // What failed, as opposed to what came back empty. Kept as a set and reported in the order
   // below, since the reads finish in any order.
   const failed = new Set<HealthPart>();
-  const READ_ORDER: HealthPart[] = ['weight', 'steps', 'calories', 'protein', 'water', 'sleep', 'runs', 'run distance'];
 
   const { from, to } = dayBounds(date);
   // The date range nests under `filter.date`, and `limit` is required -- a non-positive
@@ -278,6 +286,15 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     })(),
     runs(),
   ]);
+
+  // After a check that failed, nothing blank can be told from a type iOS was never allowed to read.
+  if (!accessChecked) {
+    const blank: [HealthPart, unknown[]][] = [
+      ['weight', weight], ['steps', steps], ['calories', energy], ['protein', protein],
+      ['water', water], ['sleep', sleep], ['runs', running],
+    ];
+    for (const [part, samples] of blank) if (samples.length === 0) failed.add(part);
+  }
 
   // A total that leaves a run out is short rather than blank -- and Save would keep it, since Health
   // only fills blanks. So it is blank, and the note says why. (A kept run whose distance could not be
