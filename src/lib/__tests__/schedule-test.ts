@@ -403,7 +403,8 @@ describe('formatDuration', () => {
     expect(formatDuration(3599.4)).toBe('59:59');
   });
 
-  it('has nothing to show for a negative or non-finite duration', () => {
+  it('writes a zero duration as 0:00 and nothing for a negative or non-finite one', () => {
+    expect(formatDuration(0)).toBe('0:00');
     expect(formatDuration(-1)).toBe('');
     expect(formatDuration(Number.NaN)).toBe('');
     expect(formatDuration(Number.POSITIVE_INFINITY)).toBe('');

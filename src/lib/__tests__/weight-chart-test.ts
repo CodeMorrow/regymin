@@ -51,7 +51,7 @@ describe('computeWeightChartData', () => {
   it('uses the fixed window just under the minimum spread, and pads the real spread at it', () => {
     // 3.9 lb is still noise: a window of exactly the minimum, centred. 4 lb is a real spread: padded, so wider.
     const under = compute(series([226, 229.9, 227, 228])).scale;
-    expect(under.max - under.min).toBe(MIN_CHART_RANGE_LB);
+    expect(under.max - under.min).toBeCloseTo(MIN_CHART_RANGE_LB, 9);
     expect((under.min + under.max) / 2).toBeCloseTo(227.95, 5);
 
     const at = compute(series([226, 230, 227, 228])).scale;
