@@ -130,6 +130,9 @@ export default function LogScreen() {
    *  nothing renders from it, and because the focus reload below must read it without
    *  re-subscribing every time a character is typed. */
   const dirtyRef = useRef(false);
+  /** A save or a clear is writing. The focus reload must not read the day until it lands, or it shows the older
+   *  snapshot as though it were what was saved. A ref, as above: it is read from a callback, not rendered. */
+  const writingRef = useRef(false);
   const markDirty = () => {
     dirtyRef.current = true;
     // Anything changed after a save is not in the database, so the button stops saying it is.
@@ -247,7 +250,7 @@ export default function LogScreen() {
   // freshness is not worth overwriting what you were in the middle of entering.
   useFocusEffect(
     useCallback(() => {
-      if (dirtyRef.current) return;
+      if (dirtyRef.current || writingRef.current) return;
       const signal = { cancelled: false };
       load(signal);
       return () => {
@@ -350,7 +353,12 @@ export default function LogScreen() {
         onPress: () =>
           run(
             async () => {
-              await serializeWrite(() => deleteDailyEntry(db, date));
+              writingRef.current = true;
+              try {
+                await serializeWrite(() => deleteDailyEntry(db, date));
+              } finally {
+                writingRef.current = false;
+              }
               // Today has no entry again, so today's reminder comes back.
               if (date === today) rescheduleReminders(db).catch(() => {});
               setValues(emptyValues);
@@ -396,7 +404,12 @@ export default function LogScreen() {
     };
     run(
       async () => {
-        await serializeWrite(() => upsertDailyEntry(db, entry));
+        writingRef.current = true;
+        try {
+          await serializeWrite(() => upsertDailyEntry(db, entry));
+        } finally {
+          writingRef.current = false;
+        }
         // Today now has an entry, so today's reminder comes off. Not awaited: the save is done, and a
         // scheduling problem must not undo it.
         if (entry.date === today) rescheduleReminders(db).catch(() => {});

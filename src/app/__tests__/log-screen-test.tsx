@@ -28,6 +28,8 @@ const mockRouter = { push: mockPush, setParams: mockSetParams };
 /** What `useLocalSearchParams` returns. Changed between renders to stand in for a link arriving
  *  while the tab is already open. */
 let mockParams: { date?: string } = {};
+/** The screen's latest focus callback, so a test can come back to the tab the way the real one does. */
+let mockFocus: (() => void | (() => void)) | null = null;
 
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 
@@ -36,6 +38,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParams,
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    mockFocus = callback;
     // Re-runs when the callback changes, as the real one does -- which is how a new `date`
     // reloads the day. Run once only, this mock would hide every reload.
     useEffect(callback, [callback]);
@@ -547,6 +550,44 @@ describe('the daily reminder, and logging today', () => {
     await fireEvent.press(screen.getByLabelText('Save'));
 
     expect(await screen.findByText('Saved ✓')).toBeTruthy();
+  });
+});
+
+describe('coming back to the tab while a write is running', () => {
+  // The focus reload re-reads the day, and a read that lands before the write does shows the older snapshot, so a
+  // Health fill (or an edit) looks saved when the database still holds what it did before.
+  it('does not reload the day under a save that has not landed', async () => {
+    let finish!: () => void;
+    mocked.upsertDailyEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    await renderLog();
+    // Nothing typed: saving what Health filled in, so nothing marks the screen as holding unsaved work.
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy());
+
+    await act(async () => void mockFocus?.());
+    expect(mocked.getDailyEntry).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish());
+    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+    await act(async () => void mockFocus?.());
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not reload the day under a clear that has not landed', async () => {
+    let finish!: () => void;
+    mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), weight: 228 }));
+    mocked.deleteDailyEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    await renderLog();
+    await fireEvent.press(await screen.findByLabelText('Clear this day'));
+    const clear = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => {
+      clear.find((b) => b.text === 'Clear')!.onPress!();
+    });
+
+    await act(async () => void mockFocus?.());
+    expect(mocked.getDailyEntry).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish());
   });
 });
 
