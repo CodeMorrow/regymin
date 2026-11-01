@@ -48,6 +48,16 @@ describe('computeWeightChartData', () => {
     expect(scale.max - scale.min).toBeGreaterThan(MIN_CHART_RANGE_LB);
   });
 
+  it('uses the fixed window just under the minimum spread, and pads the real spread at it', () => {
+    // 3.9 lb is still noise: a window of exactly the minimum, centred. 4 lb is a real spread: padded, so wider.
+    const under = compute(series([226, 229.9, 227, 228])).scale;
+    expect(under.max - under.min).toBe(MIN_CHART_RANGE_LB);
+    expect((under.min + under.max) / 2).toBeCloseTo(227.95, 5);
+
+    const at = compute(series([226, 230, 227, 228])).scale;
+    expect(at.max - at.min).toBeGreaterThan(MIN_CHART_RANGE_LB);
+  });
+
   it('plots one dot per logged weigh-in and skips unlogged days', () => {
     const { dots } = compute(series([228, null, 227.5, null, 227]));
     expect(dots).toHaveLength(3);

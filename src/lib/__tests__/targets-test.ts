@@ -841,3 +841,22 @@ describe('nonNegotiables', () => {
     expect(nonNegotiables(outside, WEEK_C, TARGETS, [])[0].met).toBe(false);
   });
 });
+
+describe('the calorie floor flag', () => {
+  // The target is rounded to ten, so it can land exactly on the floor. At the floor is not under it.
+  const targetsByCalories = () => {
+    const found = new Map<number, ReturnType<typeof calculateTargets>>();
+    for (let weightLb = 100; weightLb <= 140; weightLb += 0.25) {
+      const t = calculateTargets({ weightLb, heightInches: 74, age: 37, deficitCalories: 0 });
+      if (t && !found.has(t.calorieTarget)) found.set(t.calorieTarget, t);
+    }
+    return found;
+  };
+
+  it('is not below the floor at exactly 2200, and is at 2190', () => {
+    const found = targetsByCalories();
+    expect(found.get(2200)?.isBelowFloor).toBe(false);
+    expect(found.get(2190)?.isBelowFloor).toBe(true);
+    expect(found.get(2210)?.isBelowFloor).toBe(false);
+  });
+});

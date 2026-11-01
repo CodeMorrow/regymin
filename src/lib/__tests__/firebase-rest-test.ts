@@ -135,6 +135,13 @@ describe('sessions', () => {
     expect(isSessionExpired({ ...session, expiresAt: NOW + EXPIRY_SKEW_MS + 1 }, NOW)).toBe(false);
   });
 
+  it('treats a token as expired exactly at the skew, and not a millisecond before', () => {
+    // The comparison is <=: a token with exactly the skew left has no room for the request about to start.
+    const session = { uid: 'u', idToken: 'i', refreshToken: 'r', expiresAt: NOW + EXPIRY_SKEW_MS };
+    expect(isSessionExpired(session, NOW)).toBe(true);
+    expect(isSessionExpired({ ...session, expiresAt: NOW + EXPIRY_SKEW_MS + 1 }, NOW)).toBe(false);
+  });
+
   it('treats a session with no expiry as expired', () => {
     expect(isSessionExpired({ uid: 'u', idToken: 'i', refreshToken: 'r', expiresAt: 0 }, NOW)).toBe(true);
   });
@@ -424,6 +431,17 @@ describe('fetchBackupDocument', () => {
       schemaVersion: 9,
     });
     expect(calls[0].init.method).toBe('GET');
+  });
+
+  it.each([
+    [428, 'unknown'],
+    [429, 'unavailable'],
+    [499, 'unknown'],
+    [500, 'unavailable'],
+    [503, 'unavailable'],
+  ])('maps a %s from the backup service to %s', async (status, code) => {
+    stubFetch({ status, body: { error: { message: 'x' } } });
+    await expect(fetchBackupDocument(CONFIG, SESSION)).rejects.toMatchObject({ code });
   });
 
   it('still raises a real error', async () => {

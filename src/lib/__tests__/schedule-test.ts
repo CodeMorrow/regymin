@@ -396,6 +396,19 @@ describe('formatDuration', () => {
     expect(formatDuration(3930)).toBe('1:05:30');
   });
 
+  it('rounds to the nearest second before splitting, so it never writes :60', () => {
+    expect(formatDuration(59.4)).toBe('0:59');
+    expect(formatDuration(59.5)).toBe('1:00');
+    expect(formatDuration(3599.5)).toBe('1:00:00');
+    expect(formatDuration(3599.4)).toBe('59:59');
+  });
+
+  it('has nothing to show for a negative or non-finite duration', () => {
+    expect(formatDuration(-1)).toBe('');
+    expect(formatDuration(Number.NaN)).toBe('');
+    expect(formatDuration(Number.POSITIVE_INFINITY)).toBe('');
+  });
+
   it('has nothing to show for a missing duration', () => {
     expect(formatDuration(null)).toBe('');
   });
