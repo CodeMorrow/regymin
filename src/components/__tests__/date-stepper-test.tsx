@@ -112,3 +112,44 @@ describe('the date stepper', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe('the date stepper in a timezone that skipped a day', () => {
+  // Samoa (Pacific/Apia) went from 29 December 2011 to 31 December, and Kiritimati from 30 December 1994 to
+  // 1 January 1995. Midnight of the skipped day does not exist there, so adding days with local clock time
+  // landed back on the day it started from and the stepper stuck. CI also runs this file with TZ set to each.
+  it.each([
+    ['2011-12-31', '2011-12-30'],
+    ['2011-12-30', '2011-12-29'],
+    ['1995-01-01', '1994-12-31'],
+    ['1994-12-31', '1994-12-30'],
+  ])('steps back from %s to %s', async (date, expected) => {
+    const onChange = await renderStepper(date);
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    expect(onChange).toHaveBeenCalledWith(expected);
+  });
+
+  it.each([
+    ['2011-12-29', '2011-12-30'],
+    ['1994-12-30', '1994-12-31'],
+  ])('steps forward from %s to %s', async (date, expected) => {
+    const onChange = await renderStepper(date);
+
+    await fireEvent.press(screen.getByLabelText('Next day'));
+
+    expect(onChange).toHaveBeenCalledWith(expected);
+  });
+
+  it('labels a day by its own date, not by the next day that does exist', async () => {
+    await renderStepper('2011-12-30');
+
+    expect(screen.getByText('Fri, Dec 30')).toBeTruthy();
+  });
+
+  it('labels the day Kiritimati skipped by its own date too', async () => {
+    await renderStepper('1994-12-31');
+
+    expect(screen.getByText('Sat, Dec 31')).toBeTruthy();
+  });
+});

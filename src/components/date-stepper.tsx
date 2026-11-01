@@ -1,10 +1,8 @@
-import { addDays, parseISO } from 'date-fns';
 import { Pressable, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useToday } from '@/hooks/use-today';
-import { toDateKey } from '@/lib/calculations';
 import { EARLIEST_DAY } from '@/lib/linked-day';
 
 interface DateStepperProps {
@@ -19,9 +17,7 @@ export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
   const today = useToday();
   const isToday = date === today;
 
-  const shift = (deltaDays: number) => {
-    onChange(toDateKey(addDays(parseISO(date), deltaDays)));
-  };
+  const shift = (deltaDays: number) => onChange(shiftDay(date, deltaDays));
 
   // From today, or from a day already past it. A stored day can be dated ahead of local today -- logged
   // in another timezone and opened from History -- and stepping on from there would lead into days
@@ -61,9 +57,27 @@ export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
   );
 }
 
+/**
+ * The calendar day `delta` days from `date`, by the calendar and not the local clock.
+ *
+ * Adding days to local midnight lands back where it started in a timezone that skipped that day (Samoa in
+ * December 2011, Kiritimati in December 1994), where midnight does not exist, and the stepper stuck there.
+ */
+function shiftDay(date: string, delta: number): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + delta)).toISOString().slice(0, 10);
+}
+
 /** "Mon, Aug 3" reads faster than a bare ISO date when stepping through days. */
 function formatLabel(date: string): string {
-  return parseISO(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const [year, month, day] = date.split('-').map(Number);
+  // In UTC for the same reason as `shiftDay`: a day the local zone skipped would otherwise read as the next one.
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
 const styles = StyleSheet.create({
