@@ -317,6 +317,20 @@ export const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
   },
 ];
 
+/**
+ * What the provider runs on a freshly opened database. It never closes a database whose init threw,
+ * so a failed upgrade would leave its connection open for every Try Again on the launch error screen.
+ */
+export async function initDatabase(db: SQLiteDatabase) {
+  try {
+    await migrateDbIfNeeded(db);
+  } catch (error) {
+    // The upgrade's error is the one worth showing, not a failure to close after it.
+    await db.closeAsync().catch(() => {});
+    throw error;
+  }
+}
+
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // Set unconditionally rather than inside the v0 block: WAL is a persistent property of
   // the database file, but re-asserting it is cheap and idempotent, and keeps the mode

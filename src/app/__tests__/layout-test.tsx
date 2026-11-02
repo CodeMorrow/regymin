@@ -15,6 +15,8 @@ const devGlobal = globalThis as DevGlobal;
 const ORIGINAL_DEV = devGlobal.__DEV__;
 const ORIGINAL_ENV = process.env.EXPO_PUBLIC_FAULT_MENU;
 
+const providerProps: { onInit?: unknown } = {};
+
 function loadLayout({ dev, flag }: { dev: boolean; flag?: string }) {
   devGlobal.__DEV__ = dev;
   if (flag === undefined) delete process.env.EXPO_PUBLIC_FAULT_MENU;
@@ -45,14 +47,17 @@ function loadLayout({ dev, flag }: { dev: boolean; flag?: string }) {
   jest.doMock('expo-splash-screen', () => ({ preventAutoHideAsync: jest.fn(), hideAsync: jest.fn(async () => {}) }));
   jest.doMock('expo-sqlite', () => ({
     SQLiteDatabase: FakeDatabase,
-    SQLiteProvider: ({ children }: { children: unknown }) => children,
+    SQLiteProvider: ({ children, onInit }: { children: unknown; onInit: unknown }) => {
+      providerProps.onInit = onInit;
+      return children;
+    },
   }));
   jest.doMock('@/components/animated-icon', () => ({ AnimatedSplashOverlay: () => null }));
   jest.doMock('@/components/reminder-keeper', () => {
     const { Text: Label } = jest.requireActual<typeof import('react-native')>('react-native');
     return { ReminderKeeper: () => <Label>the reminder keeper</Label> };
   });
-  jest.doMock('@/db/schema', () => ({ DB_NAME: 'regymin.db', migrateDbIfNeeded: jest.fn() }));
+  jest.doMock('@/db/schema', () => ({ DB_NAME: 'regymin.db', initDatabase: jest.fn() }));
   jest.doMock('@/dev/fault-ui', () => {
     const { Text: Label } = jest.requireActual<typeof import('react-native')>('react-native');
     return { FaultBanner: () => <Label>the banner</Label>, FaultCrash: () => <Label>the crash</Label> };
@@ -62,13 +67,20 @@ function loadLayout({ dev, flag }: { dev: boolean; flag?: string }) {
   const Layout = (require('@/app/_layout') as typeof import('@/app/_layout')).default;
   const faults = require('@/dev/faults') as typeof import('@/dev/faults');
   /* eslint-enable @typescript-eslint/no-require-imports */
-  return { Layout, faults, FakeDatabase, original };
+  const schema = require('@/db/schema') as typeof import('@/db/schema');
+  return { Layout, faults, FakeDatabase, original, schema };
 }
 
 afterEach(() => {
   devGlobal.__DEV__ = ORIGINAL_DEV;
   if (ORIGINAL_ENV === undefined) delete process.env.EXPO_PUBLIC_FAULT_MENU;
   else process.env.EXPO_PUBLIC_FAULT_MENU = ORIGINAL_ENV;
+});
+
+it('opens the database with the init that closes it when the upgrade fails', async () => {
+  const { Layout, schema } = loadLayout({ dev: false });
+  await render(<Layout />);
+  expect(providerProps.onInit).toBe(schema.initDatabase);
 });
 
 describe('a build with the menu', () => {

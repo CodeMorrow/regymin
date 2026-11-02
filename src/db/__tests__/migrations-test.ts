@@ -18,7 +18,7 @@ import {
   upsertDailyEntry,
   upsertLiftEntry,
 } from '@/db/queries';
-import { DATABASE_VERSION, MIGRATIONS, migrateDbIfNeeded } from '@/db/schema';
+import { DATABASE_VERSION, MIGRATIONS, initDatabase, migrateDbIfNeeded } from '@/db/schema';
 import { variationFor } from '@/constants/exercises';
 import { DELOAD_EVERY_WEEKS, HARD_WEEK_MIN_LIFT_DAYS, deloadStatus } from '@/lib/deload';
 import { workoutCompletion } from '@/lib/calculations';
@@ -1673,5 +1673,32 @@ describe('queries round-trip on the migrated schema', () => {
     expect((await getDailyEntry(db, '2026-08-05'))!.weight).toBeNull();
 
     jest.restoreAllMocks();
+  });
+});
+
+describe('initDatabase — what the provider hands it', () => {
+  // The provider opens the database, then calls this; if it throws, the provider never closes what
+  // it opened, and every Try Again on the launch error screen would leave one more connection open.
+  it('closes the connection when the upgrade fails, and still reports the failure', async () => {
+    const closeAsync = jest.fn(async () => {});
+    const db = { execAsync: async () => { throw new Error('disk full'); }, closeAsync } as unknown as SQLiteDatabase;
+    await expect(initDatabase(db)).rejects.toThrow('disk full');
+    expect(closeAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the upgrade failure even when closing fails too', async () => {
+    const db = {
+      execAsync: async () => { throw new Error('disk full'); },
+      closeAsync: async () => { throw new Error('already closed'); },
+    } as unknown as SQLiteDatabase;
+    await expect(initDatabase(db)).rejects.toThrow('disk full');
+  });
+
+  it('leaves the connection open when the upgrade succeeds', async () => {
+    const db = createTestDb();
+    const closeAsync = jest.fn(async () => {});
+    await initDatabase(Object.assign(db, { closeAsync }) as unknown as SQLiteDatabase);
+    expect(closeAsync).not.toHaveBeenCalled();
+    expect(userVersion(db)).toBe(DATABASE_VERSION);
   });
 });
