@@ -156,7 +156,7 @@ export interface LiftTrend {
   rated: number;
   direction: 'up' | 'flat' | 'down';
   /** The direction judged from the sets as logged, every reserve ignored. What the warning goes
-   *  by when the window mixes rated and unrated sessions. See `regressingLifts`. */
+   *  by, rated or not. See `regressingLifts`. */
   loggedDirection: 'up' | 'flat' | 'down';
   /** The same window read with every reserve ignored: its latest, its best, and its change. What a
    *  window that mixes rated and unrated sessions is shown by (`shownTrend`). */
@@ -235,14 +235,12 @@ export function strengthTrends(
 /**
  * The lifts that are going backwards, for the warning that says so.
  *
- * A window that mixes rated and unrated sessions is judged by the sets as logged, with every reserve
- * ignored. The trend compares the first session with the last, and a rating that credits a reserve
- * makes a session read higher than the same sets unrated: rate only the first of three identical
- * sessions and the trend reads a drop. Going by the sets as logged means that filling in a rating, or
- * not, cannot raise this warning or hide a real fall *while the window stays mixed*. A window that is
- * all rated, or all unrated, is compared like with like and goes by its reading, so completing the last
- * missing rating (or dropping the last unrated session out of the window) can change the answer: that
- * is the price of reading a rated window by its ratings. The trend itself still reports what it measured.
+ * Judged by the sets as logged, with every reserve ignored, whether or not the sessions were rated. A
+ * reserve is a guess that is commonly a rep or two off, and the trend compares the first session with the
+ * last: a rating that credits a reserve makes a session read higher than the same sets unrated, so letting
+ * ratings decide would let filling one in (or the last missing one) raise or hide the warning for the very
+ * same sets, and in an all-rated window a two-point drop in reported reserve alone could fire it. The trend
+ * itself, and what the exercise screen shows, still say what the ratings measured.
  */
 export function regressingLifts(trends: readonly LiftTrend[]): LiftTrend[] {
   return trends.filter((trend) => warnedDirection(trend) === 'down');
@@ -254,9 +252,9 @@ export function isMixedWindow(trend: Pick<LiftTrend, 'rated' | 'sessions'>): boo
 }
 
 /**
- * What a lift's trend is shown and warned by: the sets as logged in a mixed window, whose rated and
- * unrated sessions do not compare, and the trend's own reading otherwise. One place, so the dashboard
- * warning and the exercise screen (number, headline, colour, best) cannot disagree about the same lift.
+ * What a lift's trend is shown by: the sets as logged in a mixed window, whose rated and unrated sessions do
+ * not compare, and the trend's own reading otherwise. The warning does not follow it (`warnedDirection`): an
+ * all-rated window can show a fall that only the ratings produce, and the screen says what it measured.
  */
 export function shownTrend(trend: LiftTrend): Pick<LiftTrend, 'current' | 'best' | 'changePct' | 'direction'> {
   return isMixedWindow(trend)
@@ -264,8 +262,9 @@ export function shownTrend(trend: LiftTrend): Pick<LiftTrend, 'current' | 'best'
     : { current: trend.current, best: trend.best, changePct: trend.changePct, direction: trend.direction };
 }
 
+/** What the warning goes by: always the sets as logged. */
 export function warnedDirection(trend: LiftTrend): LiftTrend['direction'] {
-  return shownTrend(trend).direction;
+  return trend.loggedDirection;
 }
 
 export interface StrengthSignal {

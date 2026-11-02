@@ -75,7 +75,7 @@ export default function ExerciseScreen() {
     [history, deloaded]
   );
   // What the card shows: the sets as logged when only some sessions were rated, the trend's own
-  // reading otherwise. The dashboard warning goes by the same thing.
+  // reading otherwise. The dashboard warning always goes by the sets as logged.
   const shown = useMemo(() => (trend ? shownTrend(trend) : null), [trend]);
   // The stated route off the chair, for the movements that have one. Deload sessions are
   // not excluded here: a lighter week is still a rung you were standing on.
@@ -233,7 +233,7 @@ function lowerFirst(text: string): string {
 /**
  * Whether the ratings would say something different from what is shown: some sessions were rated and
  * some were not, and the trend's own reading points another way from the sets as logged. The card shows
- * the sets as logged (`shownTrend`, the rule the dashboard warning follows), so a fall the ratings hide
+ * the sets as logged (`shownTrend`, which the dashboard warning follows in this case), so a fall the ratings hide
  * still reads as one and a drop the ratings alone produce does not; this is when it also offers the
  * rated reading, in a line of its own.
  */

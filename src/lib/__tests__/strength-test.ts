@@ -334,13 +334,24 @@ describe('a window that mixes rated and unrated sessions', () => {
     expect(shownTrend(none)).toMatchObject({ direction: none.direction, current: none.current });
   });
 
-  it('keeps reading an all-rated window by its ratings, a zero included', () => {
-    // Same weight, a little less in the tank each time: that is getting harder, and a rated reading
-    // says so. A zero is a claim ("went to failure"), unlike no rating, so it does not make the window mixed.
-    expect(warns(three([4, 2, 0]))).toBe(true);
-    expect(warns(three([2, 2, 0]))).toBe(true);
-    // Whereas one session with nothing said is not a claim, and the window goes by the sets as logged.
+  it('does not warn on ratings alone, in an all-rated window either', () => {
+    // Same weight, a little less in the tank each time: the ratings read it as getting harder, and the
+    // trend still says so, but a reserve is a guess that is commonly a rep or two off, and the warning
+    // asks the sets as logged. Rating the last session, or not, cannot raise or hide it.
+    expect(strengthTrends(three([4, 2, 0]))[0].direction).toBe('down');
+    expect(warns(three([4, 2, 0]))).toBe(false);
+    expect(warns(three([2, 2, 0]))).toBe(false);
     expect(warns(three([2, 2, null]))).toBe(false);
+    expect(warns(three([2, 2, 2]))).toBe(false);
+  });
+
+  it('gives the same answer for the same sets however many were rated', () => {
+    for (const entries of [falling, three]) {
+      const answers = [[null, null, null, null], [2, null, null, null], [2, 2, 2, null], [2, 2, 2, 2], [0, 4, 0, 4]].map(
+        (rirs) => warns(entries(rirs))
+      );
+      expect(new Set(answers).size).toBe(1);
+    }
   });
 
   it('goes by the sets as logged for every way of leaving some ratings out', () => {
