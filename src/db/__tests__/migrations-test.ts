@@ -1579,8 +1579,8 @@ describe('queries round-trip on the migrated schema', () => {
 
     // One row per day, newest first, however many exercises the day holds.
     expect(await listLiftDays(db)).toEqual([
-      { date: '2026-08-07', dayType: 'Posterior' },
-      { date: '2026-08-05', dayType: 'Full Body' },
+      { date: '2026-08-07', dayType: 'Posterior', programs: ['Posterior'] },
+      { date: '2026-08-05', dayType: 'Full Body', programs: ['Full Body'] },
     ]);
   });
 
@@ -1605,7 +1605,9 @@ describe('queries round-trip on the migrated schema', () => {
       await upsertLiftEntry(db, set('2026-08-05', 'Full Body', 'Barbell Squat'));
       await upsertLiftEntry(db, set('2026-08-05', 'Mobility', 'Cat-Cow'));
 
-      expect(await listLiftDays(db)).toEqual([{ date: '2026-08-05', dayType: 'Full Body' }]);
+      expect(await listLiftDays(db)).toEqual([
+        { date: '2026-08-05', dayType: 'Full Body', programs: ['Full Body', 'Mobility'] },
+      ]);
     });
 
     it('lists the program whichever order the rows were written in', async () => {
@@ -1617,8 +1619,8 @@ describe('queries round-trip on the migrated schema', () => {
       await upsertLiftEntry(db, set('2026-08-06', 'Posterior', 'Barbell Deadlift'));
 
       expect(await listLiftDays(db)).toEqual([
-        { date: '2026-08-06', dayType: 'Posterior' },
-        { date: '2026-08-05', dayType: 'Full Body' },
+        { date: '2026-08-06', dayType: 'Posterior', programs: ['Posterior', 'Core'] },
+        { date: '2026-08-05', dayType: 'Full Body', programs: ['Full Body', 'Mobility'] },
       ]);
     });
 
@@ -1630,8 +1632,8 @@ describe('queries round-trip on the migrated schema', () => {
       await upsertLiftEntry(db, set('2026-08-04', 'Mobility', 'Cat-Cow'));
 
       expect(await listLiftDays(db)).toEqual([
-        { date: '2026-08-05', dayType: 'Core' },
-        { date: '2026-08-04', dayType: 'Mobility' },
+        { date: '2026-08-05', dayType: 'Core', programs: ['Core', 'Mobility'] },
+        { date: '2026-08-04', dayType: 'Mobility', programs: ['Mobility'] },
       ]);
     });
 
@@ -1641,7 +1643,24 @@ describe('queries round-trip on the migrated schema', () => {
       await upsertLiftEntry(db, set('2026-08-05', 'Full Body', 'Barbell Squat'));
       await upsertLiftEntry(db, set('2026-08-05', 'Posterior', 'Barbell Deadlift'));
 
-      expect(await listLiftDays(db)).toEqual([{ date: '2026-08-05', dayType: 'Posterior' }]);
+      expect(await listLiftDays(db)).toEqual([
+        { date: '2026-08-05', dayType: 'Posterior', programs: ['Posterior', 'Full Body'] },
+      ]);
+    });
+
+    it('lists every program on the day, training first and the latest first within each kind', async () => {
+      const db = createTestDb();
+      await migrateDbIfNeeded(db);
+      await upsertLiftEntry(db, set('2026-08-05', 'Full Body', 'Barbell Squat'));
+      await upsertLiftEntry(db, set('2026-08-05', 'Core', 'Plank'));
+      await upsertLiftEntry(db, set('2026-08-05', 'Posterior', 'Barbell Deadlift'));
+      await upsertLiftEntry(db, set('2026-08-05', 'Mobility', 'Cat-Cow'));
+      // A later set under an earlier program makes that program the latest of its kind.
+      await upsertLiftEntry(db, set('2026-08-05', 'Full Body', 'Goblet Squat'));
+
+      const [day] = await listLiftDays(db);
+      expect(day.programs).toEqual(['Full Body', 'Posterior', 'Mobility', 'Core']);
+      expect(day.dayType).toBe('Full Body');
     });
   });
 

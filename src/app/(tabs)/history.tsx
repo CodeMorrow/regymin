@@ -25,7 +25,7 @@ export default function HistoryScreen() {
   const [entries, setEntries] = useState<DailyEntry[]>([]);
   /** Which days have a session on them, and under which program, so a day can open the
    *  lifts it belongs to rather than only the numbers logged against it. */
-  const [liftDays, setLiftDays] = useState<Record<string, string>>({});
+  const [liftDays, setLiftDays] = useState<Record<string, { dayType: string; programs: string[] }>>({});
 
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -39,7 +39,7 @@ export default function HistoryScreen() {
         const [all, sessions] = await Promise.all([listDailyEntries(db), listLiftDays(db)]);
         if (signal.cancelled) return;
         setEntries(all);
-        setLiftDays(Object.fromEntries(sessions.map((s) => [s.date, s.dayType])));
+        setLiftDays(Object.fromEntries(sessions.map((s) => [s.date, s])));
         setLoadFailed(false);
       } catch (error) {
         console.error('Failed to load history:', error);
@@ -92,27 +92,23 @@ export default function HistoryScreen() {
                   {/* What you actually did, not just what the day was labelled. The run and
                       the finisher were recorded and then never appeared again anywhere. */}
                   <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                    {describeDay(item, liftDays[item.date])}
+                    {describeDay(item, liftDays[item.date]?.dayType)}
                   </ThemedText>
                   {/* Retired program names still sit in old rows, and the Lifting screen
                       cannot show one -- linking there would open the right date under the
                       wrong session. */}
-                  {canOpenSession(liftDays[item.date]) ? (
+                  {(liftDays[item.date]?.programs ?? []).filter(canOpenSession).map((program, _, openable) => (
                     <Pressable
-                      onPress={() =>
-                        router.push({
-                          pathname: '/lifting',
-                          params: { date: item.date, program: liftDays[item.date] },
-                        })
-                      }
+                      key={program}
+                      onPress={() => router.push({ pathname: '/lifting', params: { date: item.date, program } })}
                       hitSlop={8}
                       accessibilityRole="link"
-                      accessibilityLabel={`See the ${liftDays[item.date]} session on ${item.date}`}>
+                      accessibilityLabel={`See the ${program} session on ${item.date}`}>
                       <ThemedText type="small" themeColor="accent">
-                        See the session
+                        {openable.length > 1 ? `See ${program}` : 'See the session'}
                       </ThemedText>
                     </Pressable>
-                  ) : null}
+                  ))}
                 </ThemedView>
                 <ThemedView style={styles.rowRight}>
                   <ThemedText type="defaultBold" numberOfLines={1}>

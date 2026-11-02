@@ -133,7 +133,7 @@ describe('the History screen', () => {
     // A Monday session done on Tuesday is labelled Rest and is still a session. The label is
     // a plan; the sets are a fact.
     mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', workoutType: 'Rest/Walk' })]);
-    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Full Body' }]);
+    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Full Body', programs: ['Full Body'] }]);
     await renderHistory();
 
     expect(await screen.findByText(/Full Body/)).toBeTruthy();
@@ -157,7 +157,7 @@ describe('the History screen', () => {
 
   it('opens the session logged on a day', async () => {
     mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12' })]);
-    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Posterior' }]);
+    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Posterior', programs: ['Posterior'] }]);
     await renderHistory();
 
     await fireEvent.press(await screen.findByLabelText('See the Posterior session on 2026-08-12'));
@@ -167,11 +167,41 @@ describe('the History screen', () => {
     });
   });
 
+  it('offers each session a day holds, not only the one it is listed under', async () => {
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12' })]);
+    mocked.listLiftDays.mockResolvedValue([
+      { date: '2026-08-12', dayType: 'Posterior', programs: ['Posterior', 'Mobility'] },
+    ]);
+    await renderHistory();
+
+    await fireEvent.press(await screen.findByLabelText('See the Mobility session on 2026-08-12'));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/lifting',
+      params: { date: '2026-08-12', program: 'Mobility' },
+    });
+    await fireEvent.press(screen.getByLabelText('See the Posterior session on 2026-08-12'));
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: '/lifting',
+      params: { date: '2026-08-12', program: 'Posterior' },
+    });
+  });
+
+  it('still offers the session that can be opened when the listed program is retired', async () => {
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12' })]);
+    mocked.listLiftDays.mockResolvedValue([
+      { date: '2026-08-12', dayType: 'Upper A', programs: ['Upper A', 'Core'] },
+    ]);
+    await renderHistory();
+
+    expect(await screen.findByLabelText('See the Core session on 2026-08-12')).toBeTruthy();
+    expect(screen.queryByLabelText('See the Upper A session on 2026-08-12')).toBeNull();
+  });
+
   it('does not offer to open a session under a program that no longer exists', async () => {
     // Retired names still sit in old rows, and the Lifting screen cannot show one -- the link
     // would open the right date under the wrong session.
     mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12' })]);
-    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Upper A' }]);
+    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Upper A', programs: ['Upper A'] }]);
     await renderHistory();
 
     await waitFor(() => expect(screen.getByText(/Upper A/)).toBeTruthy());

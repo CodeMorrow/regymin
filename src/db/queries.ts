@@ -457,27 +457,34 @@ export async function listAllLiftDates(db: SQLiteDatabase): Promise<string[]> {
 }
 
 /**
- * The days that have a lifting session on them, with the program each was logged under.
+ * The days that have a lifting session on them, with the programs each was logged under.
  *
  * For History, which had no way to show what you actually lifted on a given day -- the row
  * showed a weight and a workout label, and the sets were unreachable from there.
  *
- * One row per date even if a day carries two programs, which the schema allows: the most
- * recently written wins, because the alternative is a History row that forks. A Mobility or Core
- * session never outranks a training program, whichever was written last (a Full Body day with a
- * stretch logged afterwards is a Full Body day); a day with only those is listed as the last of them.
+ * One row per date even if a day carries two programs, which the schema allows. `programs` lists
+ * them all, most recently written first, so History can open each; `dayType` is the first, the
+ * one the row is listed under, because the alternative is a History row that forks. A Mobility or
+ * Core session never outranks a training program, whichever was written last (a Full Body day
+ * with a stretch logged afterwards is a Full Body day); a day with only those is listed as the
+ * last of them.
  */
-export async function listLiftDays(db: SQLiteDatabase): Promise<{ date: string; dayType: DayType }[]> {
+export async function listLiftDays(
+  db: SQLiteDatabase
+): Promise<{ date: string; dayType: DayType; programs: DayType[] }[]> {
   const rows = await db.getAllAsync<{ date: string; day_type: DayType }>(
-    // Once per date, not once per row: about 13x faster on 20k rows than choosing among every row.
-    `SELECT d.date AS date,
-       (SELECT day_type FROM lift_entries WHERE date = d.date
-        ORDER BY (${TRAINING_SESSION}) DESC, id DESC LIMIT 1) AS day_type
-     FROM (SELECT DISTINCT date FROM lift_entries) AS d
-     ORDER BY d.date DESC`,
+    // One row per date and program, ranked as above; the order does the choosing, so a day's first row is its listing.
+    `SELECT date, day_type FROM lift_entries GROUP BY date, day_type
+     ORDER BY date DESC, (${TRAINING_SESSION}) DESC, MAX(id) DESC`,
     [...EXTRA_PROGRAMS]
   );
-  return rows.map((r) => ({ date: r.date, dayType: r.day_type }));
+  const days: { date: string; dayType: DayType; programs: DayType[] }[] = [];
+  for (const r of rows) {
+    const last = days[days.length - 1];
+    if (last?.date === r.date) last.programs.push(r.day_type);
+    else days.push({ date: r.date, dayType: r.day_type, programs: [r.day_type] });
+  }
+  return days;
 }
 
 /** The most recent session logged for an exercise *before* `beforeDate`, for showing
