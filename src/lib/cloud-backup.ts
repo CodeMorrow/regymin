@@ -22,7 +22,8 @@ export const BACKUP_FORMAT = 1;
 
 /** A Firestore document may not exceed 1 MiB, counting field names, the document path and
  *  internal overhead as well as the value. The payload therefore gets a budget below the
- *  limit rather than up against it. A year of daily logging is roughly 130 KB. */
+ *  limit rather than up against it. Measured (see cloud-backup-test): about 265 KB a year of
+ *  typical logging, so about three years, and 456 KB for the heaviest, so one year. */
 export const MAX_BACKUP_BYTES = 900_000;
 
 /** A lift as backed up: everything except the local AUTOINCREMENT rowid, which is

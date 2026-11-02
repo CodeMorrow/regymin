@@ -1,4 +1,4 @@
-import { ALL_EQUIPMENT } from '@/constants/exercises';
+import { ALL_EQUIPMENT, SELECTABLE_PROGRAMS, VARIATIONS, exercisesFor } from '@/constants/exercises';
 import { DATABASE_VERSION } from '@/db/schema';
 import type { LiftEntry, Settings } from '@/db/schema';
 import { toDateKey } from '@/lib/calculations';
@@ -458,4 +458,74 @@ describe('effort in a backup', () => {
     };
     expect(parsed(older).liftEntries[0].rir).toBeNull();
   });
+});
+
+describe('how long the backup limit lasts', () => {
+  /**
+   * `heavy`: the most one year can cost -- every field filled every day, a note, a run every other day, a finisher,
+   * and five sessions a week (the three programs, Mobility and Core, cycling through the cuts), each exercise with
+   * a weight, a load label, six sets of reps and a rating. `typical`: the weigh-in and the usual numbers every day,
+   * three sessions a week and no extras. Years until the limit read off the first is a floor, off the second a guess.
+   */
+  function loggedYears(years: number, heavy: boolean) {
+    const dailyEntries = [];
+    const liftEntries = [];
+    const start = new Date(Date.UTC(2020, 0, 1));
+    for (let d = 0; d < years * 365; d++) {
+      const date = new Date(start.getTime() + d * 86_400_000).toISOString().slice(0, 10);
+      dailyEntries.push(
+        makeEntry(date, {
+          weight: 229.4,
+          calories: 2150,
+          protein: 168,
+          water: 96,
+          sleepHours: 7.25,
+          steps: 10432,
+          workoutType: 'Push/Pull',
+          ...(heavy && {
+            waistInches: 38.5,
+            sleepQuality: 4,
+            energyRating: 4,
+            runDistanceMi: d % 2 ? 3.1 : null,
+            runDurationSec: d % 2 ? 1612 : null,
+            finisher: 'Kettlebell Complex',
+            notes: 'Felt strong today, slept badly the night before but the warm-up went well and the top set moved fast.',
+          }),
+        })
+      );
+      const week = Math.floor(d / 7);
+      const day = d % 7;
+      if (day > (heavy ? 4 : 2)) continue;
+      const program = SELECTABLE_PROGRAMS[day];
+      for (const exercise of exercisesFor(program, heavy ? VARIATIONS[week % 3] : 'A')) {
+        liftEntries.push(
+          makeLift({
+            date,
+            dayType: program,
+            exerciseName: exercise.name,
+            weight: 187.5,
+            loadLabel: heavy ? 'Medium band' : null,
+            reps: heavy ? '8,8,8,7,7,6' : '8,8,7',
+            variation: heavy ? VARIATIONS[week % 3] : 'A',
+            rir: heavy ? 2 : null,
+          })
+        );
+      }
+    }
+    return backupByteLength(encodeBackup(build({ dailyEntries, liftEntries })));
+  }
+
+  // These pin a measurement, not a requirement: if a new column or a longer name moves them, the limit has moved
+  // too, and known-issues item 12 should say so.
+  it('holds one year of the heaviest logging but not two', () => {
+    expect(loggedYears(1, true)).toBeLessThan(MAX_BACKUP_BYTES);
+    expect(loggedYears(2, true)).toBeGreaterThan(MAX_BACKUP_BYTES);
+    expect(loggedYears(1, true)).toBeGreaterThan(400_000);
+  });
+
+  it('holds about three years of typical logging', () => {
+    expect(loggedYears(3, false)).toBeLessThan(MAX_BACKUP_BYTES);
+    expect(loggedYears(4, false)).toBeGreaterThan(MAX_BACKUP_BYTES);
+  });
+
 });
