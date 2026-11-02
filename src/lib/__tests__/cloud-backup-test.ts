@@ -518,9 +518,10 @@ describe('how long the backup limit lasts', () => {
   // These pin a measurement, not a requirement: if a new column or a longer name moves them, the limit has moved
   // too, and known-issues item 12 should say so.
   it('holds one year of the heaviest logging but not two', () => {
-    expect(loggedYears(1, true)).toBeLessThan(MAX_BACKUP_BYTES);
+    const year = loggedYears(1, true);
+    expect(year).toBeGreaterThan(400_000);
+    expect(year).toBeLessThan(MAX_BACKUP_BYTES);
     expect(loggedYears(2, true)).toBeGreaterThan(MAX_BACKUP_BYTES);
-    expect(loggedYears(1, true)).toBeGreaterThan(400_000);
   });
 
   it('holds about three years of typical logging', () => {
@@ -528,4 +529,8 @@ describe('how long the backup limit lasts', () => {
     expect(loggedYears(4, false)).toBeGreaterThan(MAX_BACKUP_BYTES);
   });
 
+  it('is measured against the limit item 12 states', () => {
+    // The years above mean "until 900,000 bytes"; a changed limit changes them, so it must be a visible edit.
+    expect(MAX_BACKUP_BYTES).toBe(900_000);
+  });
 });
