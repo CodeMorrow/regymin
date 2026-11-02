@@ -162,6 +162,12 @@ export default function ExerciseScreen() {
               {lowerFirst(describeTrend(trend, trend.sessions))}.
             </ThemedText>
           ) : null}
+          {ratingsOnlyFall(trend) ? (
+            <ThemedText type="small" themeColor="textMuted">
+              Your ratings read this as a fall, but the sets as logged did not fall, so the dashboard does not warn
+              about it.
+            </ThemedText>
+          ) : null}
           {/* The gap between best and current is the number that matters on a cut: it is
               how much has been given back, and it moves before the scale does. */}
           {shown.best > shown.current ? (
@@ -239,6 +245,14 @@ function lowerFirst(text: string): string {
  */
 function ratingsMakeItDiffer(trend: LiftTrend): boolean {
   return isMixedWindow(trend) && trend.direction !== trend.loggedDirection;
+}
+
+/**
+ * Every session rated, the ratings read as a fall, and the sets as logged did not. The card shows the rated
+ * reading, and the dashboard warning goes by the sets as logged, so this says why the two differ.
+ */
+function ratingsOnlyFall(trend: LiftTrend): boolean {
+  return !isMixedWindow(trend) && trend.direction === 'down' && trend.loggedDirection !== 'down';
 }
 
 /** "Up 4% over 5 sessions", or the flat case said plainly rather than dressed up. */

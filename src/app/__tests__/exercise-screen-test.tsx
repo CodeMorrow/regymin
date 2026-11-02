@@ -162,6 +162,68 @@ describe('the exercise screen', () => {
     expect(screen.getByText(/ratings are left out/)).toBeTruthy();
   });
 
+  it('says the dashboard does not warn when only the ratings read as a fall', async () => {
+    // Same weight and reps, a little less in the tank each time: every session rated, so the card reads it as
+    // getting harder, but the warning goes by the sets as logged and they did not fall.
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(21), weight: 185, reps: '5,5,5', rir: 4 }),
+      entry({ date: ago(14), weight: 185, reps: '5,5,5', rir: 2 }),
+      entry({ date: ago(7), weight: 185, reps: '5,5,5', rir: 0 }),
+    ]);
+    await renderExercise();
+
+    expect(await screen.findByText(/the sets as logged did not fall, so the dashboard does not warn/)).toBeTruthy();
+  });
+
+  it('adds no such note when the sets as logged fell', async () => {
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(21), weight: 205, reps: '5,5,5', rir: 2 }),
+      entry({ date: ago(14), weight: 195, reps: '5,5,5', rir: 2 }),
+      entry({ date: ago(7), weight: 185, reps: '5,5,5', rir: 2 }),
+    ]);
+    await renderExercise();
+
+    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
+    expect(screen.queryByText(/does not warn/)).toBeNull();
+  });
+
+  it('adds no such note when the ratings read as a rise, or the window is mixed', async () => {
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(21), weight: 185, reps: '5,5,5', rir: 0 }),
+      entry({ date: ago(14), weight: 185, reps: '5,5,5', rir: 2 }),
+      entry({ date: ago(7), weight: 185, reps: '5,5,5', rir: 4 }),
+    ]);
+    await renderExercise();
+
+    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
+    expect(screen.queryByText(/does not warn/)).toBeNull();
+  });
+
+  it('leaves a mixed window to its own note', async () => {
+    // Rated first, then two unrated: the ratings alone would read as a fall, and the card already goes by the sets.
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(21), weight: 185, reps: '5,5,5', rir: 4 }),
+      entry({ date: ago(14), weight: 185, reps: '5,5,5' }),
+      entry({ date: ago(7), weight: 185, reps: '5,5,5' }),
+    ]);
+    await renderExercise();
+
+    expect(await screen.findByText(/Only 1 of 3 sessions was rated/)).toBeTruthy();
+    expect(screen.queryByText(/does not warn/)).toBeNull();
+  });
+
+  it('adds no such note when nothing was rated', async () => {
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(21), weight: 185, reps: '5,5,5' }),
+      entry({ date: ago(14), weight: 185, reps: '5,5,5' }),
+      entry({ date: ago(7), weight: 185, reps: '5,5,5' }),
+    ]);
+    await renderExercise();
+
+    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
+    expect(screen.queryByText(/does not warn/)).toBeNull();
+  });
+
   it('does not estimate a max off a bodyweight movement', async () => {
     // There is no load to put in the formula, and inventing one would produce a number that
     // moves for reasons that have nothing to do with you.
