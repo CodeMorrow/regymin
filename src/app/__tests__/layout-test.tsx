@@ -66,8 +66,8 @@ function loadLayout({ dev, flag }: { dev: boolean; flag?: string }) {
   /* eslint-disable @typescript-eslint/no-require-imports */
   const Layout = (require('@/app/_layout') as typeof import('@/app/_layout')).default;
   const faults = require('@/dev/faults') as typeof import('@/dev/faults');
-  /* eslint-enable @typescript-eslint/no-require-imports */
   const schema = require('@/db/schema') as typeof import('@/db/schema');
+  /* eslint-enable @typescript-eslint/no-require-imports */
   return { Layout, faults, FakeDatabase, original, schema };
 }
 
