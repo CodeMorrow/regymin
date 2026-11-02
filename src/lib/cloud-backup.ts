@@ -17,13 +17,14 @@ import { DEFAULT_TRAINING_DAYS, toFiniteOrNull } from '@/lib/calculations';
  */
 
 /** The envelope. Bump only if the *outer* shape changes; the columns inside are tracked
- *  by `schemaVersion` instead. */
-export const BACKUP_FORMAT = 1;
+ *  by `schemaVersion` instead. 2 writes rows as arrays under a list of column names (see `encodeBackup`);
+ *  1, one object per row, is still read. */
+export const BACKUP_FORMAT = 2;
+const LEGACY_BACKUP_FORMAT = 1;
 
 /** A Firestore document may not exceed 1 MiB, counting field names, the document path and
  *  internal overhead as well as the value. The payload therefore gets a budget below the
- *  limit rather than up against it. Measured (see cloud-backup-test): about 265 KB a year of
- *  typical logging, so about three years, and 456 KB for the heaviest, so one year. */
+ *  limit rather than up against it. Measured (see cloud-backup-test). */
 export const MAX_BACKUP_BYTES = 900_000;
 
 /** A lift as backed up: everything except the local AUTOINCREMENT rowid, which is
@@ -70,8 +71,45 @@ export function buildBackup(input: BackupInput): BackupPayload {
   };
 }
 
+/**
+ * The wire form: each field name once, then every row as an array in that order. Repeating the names on every
+ * row was most of a lift's bytes. `parseBackup` rebuilds the same records and validates them as ever.
+ */
 export function encodeBackup(payload: BackupPayload): string {
-  return JSON.stringify(payload);
+  const { dailyEntries, liftEntries, ...rest } = payload;
+  const daily = toColumns(dailyEntries);
+  const lifts = toColumns(liftEntries);
+  return JSON.stringify({
+    ...rest,
+    dailyColumns: daily.columns,
+    dailyRows: daily.rows,
+    liftColumns: lifts.columns,
+    liftRows: lifts.rows,
+  });
+}
+
+/** The union of the rows' keys, so a row with an extra key loses nothing; a key a row lacks is written as null. */
+function toColumns(rows: readonly object[]) {
+  const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+  return {
+    columns,
+    rows: rows.map((row) => columns.map((column) => (row as Record<string, unknown>)[column])),
+  };
+}
+
+/** The records of a stored document in either format; undefined when it holds no such list. A row that is not
+ *  an array passes through as it is, for the checks in `parseBackup` to refuse. */
+function storedRows(raw: Record<string, unknown>, key: 'daily' | 'lift'): unknown[] | undefined {
+  if (raw.format === LEGACY_BACKUP_FORMAT) {
+    const rows = raw[`${key}Entries`];
+    return Array.isArray(rows) ? rows : undefined;
+  }
+  const columns = raw[`${key}Columns`];
+  const rows = raw[`${key}Rows`];
+  if (!Array.isArray(columns) || !Array.isArray(rows)) return undefined;
+  return rows.map((row) =>
+    Array.isArray(row) ? Object.fromEntries(columns.map((column, index) => [column, row[index]])) : row
+  );
 }
 
 export function backupByteLength(json: string): number {
@@ -144,19 +182,21 @@ export function summarizeBackup(payload: BackupPayload): BackupSummary {
  */
 export function parseBackup(raw: unknown): ParseResult {
   if (!isRecord(raw)) return fail('This is not a Regymin backup.');
-  if (raw.format !== BACKUP_FORMAT) {
+  if (raw.format !== BACKUP_FORMAT && raw.format !== LEGACY_BACKUP_FORMAT) {
     return fail('This backup uses a format Regymin does not recognize.');
   }
   const schemaVersion = numberOr(raw.schemaVersion, 0);
   if (schemaVersion > DATABASE_VERSION) {
     return fail('This backup was written by a newer version of Regymin. Update the app, then restore.');
   }
-  if (!Array.isArray(raw.dailyEntries)) return fail('This backup has no daily entries.');
-  if (!Array.isArray(raw.liftEntries)) return fail('This backup has no lift entries.');
+  const dailyRows = storedRows(raw, 'daily');
+  if (!dailyRows) return fail('This backup has no daily entries.');
+  const liftRows = storedRows(raw, 'lift');
+  if (!liftRows) return fail('This backup has no lift entries.');
   if (!isRecord(raw.settings)) return fail('This backup has no settings.');
 
   const dailyEntries: DailyEntry[] = [];
-  for (const [index, row] of raw.dailyEntries.entries()) {
+  for (const [index, row] of dailyRows.entries()) {
     // 1-based: the message is read by a person deciding whether to trust the file.
     if (!isRecord(row) || typeof row.date !== 'string' || row.date === '') {
       return fail(`Daily entry ${index + 1} has no date, so this backup cannot be restored.`);
@@ -168,7 +208,7 @@ export function parseBackup(raw: unknown): ParseResult {
   }
 
   const liftEntries: BackupLift[] = [];
-  for (const [index, row] of raw.liftEntries.entries()) {
+  for (const [index, row] of liftRows.entries()) {
     if (!isRecord(row) || typeof row.date !== 'string' || row.date === '') {
       return fail(`Lift ${index + 1} has no date, so this backup cannot be restored.`);
     }

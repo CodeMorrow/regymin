@@ -94,6 +94,14 @@ function load(options: Options = {}) {
   return { sync, CloudError, BackupNeedsConfirmation, queries, auth, rest };
 }
 
+/** A stored document rewritten as the earlier format, one object per row, so a test can change a row by name. */
+function legacy(doc: { dailyColumns: string[]; dailyRows: unknown[][]; liftColumns: string[]; liftRows: unknown[][] }) {
+  const { dailyColumns, dailyRows, liftColumns, liftRows, ...rest } = doc;
+  const objects = (columns: string[], rows: unknown[][]) =>
+    rows.map((row) => Object.fromEntries(columns.map((column, i) => [column, row[i]])));
+  return { ...rest, format: 1, dailyEntries: objects(dailyColumns, dailyRows), liftEntries: objects(liftColumns, liftRows) };
+}
+
 /** The document a backup wrote, decoded back into a payload. */
 function writtenPayload(rest: ReturnType<typeof load>['rest']) {
   const [, , document] = rest.writeBackupDocument.mock.calls[0] as unknown as [unknown, unknown, { json: string }];
@@ -180,9 +188,9 @@ describe('backupNow', () => {
     await sync.backupNow(DB);
 
     const payload = writtenPayload(rest);
-    expect(payload.dailyEntries.map((e: { date: string }) => e.date)).toEqual(['2026-08-09', '2026-08-10']);
-    expect(payload.liftEntries).toHaveLength(1);
-    expect(payload.liftEntries[0]).not.toHaveProperty('id');
+    expect(payload.dailyRows.map((row: string[]) => row[payload.dailyColumns.indexOf('date')])).toEqual(['2026-08-09', '2026-08-10']);
+    expect(payload.liftRows).toHaveLength(1);
+    expect(payload.liftColumns).not.toContain('id');
     expect(payload.settings).not.toHaveProperty('id');
     expect(payload.settings.goalWeight).toBe(195);
   });
@@ -314,7 +322,7 @@ describe('backupNow: what it will not overwrite without asking', () => {
       lift({ id: 2, date: '2026-08-10', exerciseName: 'B' }),
     ]);
     const existing = stored(1, 0, ['2026-08-09']);
-    const withLift = JSON.parse(existing.json);
+    const withLift = legacy(JSON.parse(existing.json));
     withLift.liftEntries = [{ ...withLift.liftEntries?.[0], date: '2026-07-15', exerciseName: 'Squat', dayType: 'Lower', weight: 200, loadLabel: null, reps: '5', variation: null, assisted: false, rir: null }];
     rest.fetchBackupDocument.mockResolvedValue({ json: JSON.stringify(withLift) });
 
@@ -329,7 +337,7 @@ describe('backupNow: what it will not overwrite without asking', () => {
     const { sync, rest, queries } = load();
     queries.listDailyEntries.mockResolvedValue([makeEntry('2026-08-09')]);
     queries.listAllLiftEntries.mockResolvedValue([lift({ id: 1, date: '2026-07-15', exerciseName: 'Squat' })]);
-    const existing = JSON.parse(stored(1, 0, ['2026-08-09']).json);
+    const existing = legacy(JSON.parse(stored(1, 0, ['2026-08-09']).json));
     existing.liftEntries = [{ date: '2026-07-15', dayType: 'Lower', exerciseName: 'Squat', weight: 200, loadLabel: null, reps: '5', variation: null, assisted: false, rir: null }];
     rest.fetchBackupDocument.mockResolvedValue({ json: JSON.stringify(existing) });
 
@@ -575,7 +583,7 @@ describe('loadRemoteBackup', () => {
   });
 
   it('rejects a backup that would lose data rather than restoring part of it', async () => {
-    const json = JSON.parse(await storedBackup());
+    const json = legacy(JSON.parse(await storedBackup()));
     json.dailyEntries[0].date = null;
     const { sync, rest } = load();
     rest.fetchBackupDocument.mockResolvedValue({ json: JSON.stringify(json) });

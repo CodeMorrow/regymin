@@ -62,8 +62,9 @@ a finding; put it in `known-issues.md` with the build it came from.
 - [ ] Fault menu: *No connection* then *Back up now*: a clear message, nothing changed. Also try *Sign-in expired*,
       *Service down* and *Unreadable backup*.
 - [ ] Airplane mode mid-backup: it gives up (30 s per request, 60 s for the upload) rather than spinning forever.
-- [ ] Time a backup of your real data and write down its size if the app shows one. The 900 KB ceiling has never been
-      measured against real use (known-issues 12).
+- [ ] Time a backup of your real data and write down its size if the app shows one. The 900 KB ceiling has only been
+      measured on generated data (known-issues 12).
+- [ ] If you backed up from the build before this one, *Restore from cloud* reads that older backup too.
 
 ## Training, weigh-ins and the weekly review
 

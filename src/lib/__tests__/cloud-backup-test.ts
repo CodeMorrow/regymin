@@ -64,15 +64,22 @@ function build(over: Partial<Parameters<typeof buildBackup>[0]> = {}) {
   });
 }
 
+/** The checks on a row are the same in both formats. These tests change a row by name, so they write one object per
+ *  row, which is the earlier format; the compact one has tests of its own below. */
+function asObjectRows(raw: unknown) {
+  return isObject(raw) && raw.format === BACKUP_FORMAT && 'dailyEntries' in raw ? { ...raw, format: 1 } : raw;
+}
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
 /** Whatever `parseBackup` accepts, unwrapped -- or a failed test naming the reason. */
 function parsed(raw: unknown) {
-  const result = parseBackup(raw);
+  const result = parseBackup(asObjectRows(raw));
   if (!result.ok) throw new Error(`expected a valid backup, got: ${result.reason}`);
   return result.payload;
 }
 
 function reasonFor(raw: unknown): string {
-  const result = parseBackup(raw);
+  const result = parseBackup(asObjectRows(raw));
   if (result.ok) throw new Error('expected the backup to be rejected');
   return result.reason;
 }
@@ -128,6 +135,94 @@ describe('encodeBackup', () => {
     const notes = 'felt "strong"\nback a bit tight';
     const payload = build({ dailyEntries: [makeEntry('2026-08-10', { notes })] });
     expect(parsed(JSON.parse(encodeBackup(payload))).dailyEntries[0].notes).toBe(notes);
+  });
+});
+
+describe('the compact encoding', () => {
+  // A row used to repeat every field name, which was most of a lift's bytes and why the cloud limit came sooner than it
+  // should. Names are written once and rows are arrays; the reader rebuilds the same records and validates them as before.
+  const wire = (payload: ReturnType<typeof build>) => JSON.parse(encodeBackup(payload));
+
+  it('writes each field name once, not once per row', () => {
+    // The number a stored document carries: 1 is one object per row, 2 is this.
+    expect(wire(build()).format).toBe(2);
+    const payload = build({
+      liftEntries: [makeLift({ exerciseName: 'Barbell Squat' }), makeLift({ exerciseName: 'Barbell Deadlift' })],
+    });
+    const json = encodeBackup(payload);
+    expect(json.split('"exerciseName"')).toHaveLength(2);
+    expect(wire(payload).liftRows[0]).toEqual(expect.arrayContaining(['Barbell Squat']));
+    expect(backupByteLength(json)).toBeLessThan(backupByteLength(JSON.stringify(payload)));
+  });
+
+  it('carries every field of every row out and back, nulls and booleans included', () => {
+    const payload = build({
+      dailyEntries: [
+        makeEntry('2026-08-09', { weight: 229.2, lifeHappened: true, notes: 'a,b "c"', finisher: null }),
+        makeEntry('2026-08-10'),
+      ],
+      liftEntries: [
+        makeLift({ assisted: true, rir: 0, weight: null, loadLabel: 'Green', variation: 'B' }),
+        makeLift({ exerciseName: 'Plank', reps: '45s', rir: null }),
+      ],
+    });
+    expect(parsed(wire(payload))).toEqual(payload);
+  });
+
+  it('loses no field from a row that has one the others lack', () => {
+    const extra = { ...makeLift({ exerciseName: 'Plank' }), tempo: '3-1-1' };
+    const payload = build({ liftEntries: [makeLift(), extra] });
+    const doc = wire(payload);
+    expect(doc.liftColumns).toContain('tempo');
+    expect(doc.liftRows[0][doc.liftColumns.indexOf('tempo')]).toBeNull();
+    expect(doc.liftRows[1][doc.liftColumns.indexOf('tempo')]).toBe('3-1-1');
+  });
+
+  it('round-trips an empty backup', () => {
+    const payload = build({ dailyEntries: [], liftEntries: [] });
+    expect(parsed(wire(payload))).toEqual(payload);
+  });
+
+  it('still reads a backup written in the earlier format, one object per row', () => {
+    const payload = build({ liftEntries: [makeLift({ rir: 3 })] });
+    const legacy = { ...JSON.parse(JSON.stringify(payload)), format: 1 };
+    expect(legacy.liftEntries[0].exerciseName).toBe('Barbell Deadlift');
+    expect(parsed(legacy)).toEqual({ ...payload, format: BACKUP_FORMAT });
+  });
+
+  it('reads a field the row lacks as missing, and ignores a column it does not know', () => {
+    const doc = wire(build({ liftEntries: [makeLift({ rir: 2 })] }));
+    doc.liftColumns.push('somethingNew');
+    doc.liftRows[0].push('x');
+    expect(parsed(doc).liftEntries[0]).toMatchObject({ exerciseName: 'Barbell Deadlift', rir: 2 });
+    const short = wire(build({ liftEntries: [makeLift({ rir: 2 })] }));
+    short.liftRows[0] = short.liftRows[0].slice(0, short.liftColumns.indexOf('rir'));
+    expect(parsed(short).liftEntries[0].rir).toBeNull();
+  });
+
+  it('rejects a row that is not a row, or has lost its date or name, as before', () => {
+    const base = () => wire(build());
+    const notRow = base();
+    notRow.dailyRows[0] = 'oops';
+    expect(reasonFor(notRow)).toMatch(/Daily entry 1 has no date/);
+
+    const noDate = base();
+    noDate.liftRows[0][noDate.liftColumns.indexOf('date')] = '';
+    expect(reasonFor(noDate)).toMatch(/Lift 1 has no date/);
+
+    const noName = base();
+    noName.liftRows[0][noName.liftColumns.indexOf('exerciseName')] = null;
+    expect(reasonFor(noName)).toMatch(/Lift 1 has no exercise name/);
+  });
+
+  it('rejects columns or rows that are not lists, rather than restoring nothing', () => {
+    const noColumns = wire(build());
+    noColumns.liftColumns = 'date';
+    expect(reasonFor(noColumns)).toMatch(/no lift entries/);
+
+    const noRows = wire(build());
+    delete noRows.dailyRows;
+    expect(reasonFor(noRows)).toMatch(/no daily entries/);
   });
 });
 
@@ -517,16 +612,16 @@ describe('how long the backup limit lasts', () => {
 
   // These pin a measurement, not a requirement: if a new column or a longer name moves them, the limit has moved
   // too, and known-issues item 12 should say so.
-  it('holds one year of the heaviest logging but not two', () => {
-    const year = loggedYears(1, true);
-    expect(year).toBeGreaterThan(400_000);
-    expect(year).toBeLessThan(MAX_BACKUP_BYTES);
-    expect(loggedYears(2, true)).toBeGreaterThan(MAX_BACKUP_BYTES);
+  it('holds three years of the heaviest logging but not four', () => {
+    const years = (n: number) => loggedYears(n, true);
+    expect(years(1)).toBeGreaterThan(200_000);
+    expect(years(3)).toBeLessThan(MAX_BACKUP_BYTES);
+    expect(years(4)).toBeGreaterThan(MAX_BACKUP_BYTES);
   });
 
-  it('holds about three years of typical logging', () => {
-    expect(loggedYears(3, false)).toBeLessThan(MAX_BACKUP_BYTES);
-    expect(loggedYears(4, false)).toBeGreaterThan(MAX_BACKUP_BYTES);
+  it('holds about eight years of typical logging', () => {
+    expect(loggedYears(8, false)).toBeLessThan(MAX_BACKUP_BYTES);
+    expect(loggedYears(9, false)).toBeGreaterThan(MAX_BACKUP_BYTES);
   });
 
   it('is measured against the limit item 12 states', () => {
