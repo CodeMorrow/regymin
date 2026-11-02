@@ -160,6 +160,7 @@ describe('the History screen', () => {
     mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Posterior', programs: ['Posterior'] }]);
     await renderHistory();
 
+    expect(await screen.findByText('See the session')).toBeTruthy();
     await fireEvent.press(await screen.findByLabelText('See the Posterior session on 2026-08-12'));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/lifting',
@@ -174,6 +175,8 @@ describe('the History screen', () => {
     ]);
     await renderHistory();
 
+    expect(await screen.findByText('See Mobility')).toBeTruthy();
+    expect(screen.getByText('See Posterior')).toBeTruthy();
     await fireEvent.press(await screen.findByLabelText('See the Mobility session on 2026-08-12'));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/lifting',
