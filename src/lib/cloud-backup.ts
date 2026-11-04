@@ -133,15 +133,16 @@ export interface BackupSummary {
 /**
  * Raised instead of overwriting the stored backup, when doing so would lose something.
  *
- * The cloud holds one document, and it is the only copy that survives a lost phone. Two things
+ * The cloud holds one document, and it is the only copy that survives a lost phone. Three things
  * make replacing it a decision rather than a tap: this phone holds less than the backup does
- * (a new phone that has not restored yet, or a phone that was just reset), or the stored backup
- * cannot be read by this build -- which is not the same as it being empty, since it may hold data
+ * (a new phone that has not restored yet, or a phone that was just reset), the stored backup is
+ * not the one this phone last wrote or restored ('elsewhere': another device, or a sign-in since),
+ * or the stored backup cannot be read by this build -- which is not the same as it being empty, since it may hold data
  * from a newer version of the app.
  */
 export class BackupNeedsConfirmation extends Error {
   constructor(
-    readonly reason: 'smaller' | 'different' | 'unreadable',
+    readonly reason: 'smaller' | 'different' | 'elsewhere' | 'unreadable',
     /** What this phone would upload. */
     readonly local: BackupSummary,
     /** What is stored now; null when it could not be read. */

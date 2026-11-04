@@ -282,6 +282,24 @@ describe('backing up over a backup it would shrink', () => {
     expect(message).not.toMatch(/with less/i);
   });
 
+  it('says so when the stored backup is not the one this phone last backed up or restored', async () => {
+    mockedSync.backupNow.mockRejectedValue(
+      new BackupNeedsConfirmation('elsewhere', { ...LOCAL, days: 120, lifts: 340 }, STORED, 'Not this phone\'s.')
+    );
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
+    const { title, message } = confirmation();
+    expect(title).toBe('Replace a backup this phone did not write?');
+    expect(message).toContain('120 days and 340 lifts');
+    expect(message).toMatch(/not the one this phone last backed up or restored/);
+    expect(message).toMatch(/cannot be recovered|can't be recovered/);
+    expect(message).toMatch(/restore first/i);
+    expect(message).not.toMatch(/with less|different days/i);
+  });
+
   it('says "1 day" for a single day the phone lacks, and names no more than three', async () => {
     mockedSync.backupNow.mockRejectedValueOnce(
       new BackupNeedsConfirmation('different', LOCAL, STORED, 'Days differ.', ['2026-02-01'])

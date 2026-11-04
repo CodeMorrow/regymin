@@ -240,6 +240,14 @@ function describeReplace(error: BackupNeedsConfirmation): [title: string, messag
         'If those days are on another device or an earlier install, restore first -- that replaces anything logged on this phone since.',
     ];
   }
+  if (error.reason === 'elsewhere') {
+    return [
+      'Replace a backup this phone did not write?',
+      `The backup in the cloud holds ${counts(stored)}${span}, saved ${formatWhen(stored.createdAt)}. It is not the one this phone last backed up or restored, so it may hold changes made on another device, or before you signed in. This phone has ${counts(local)}.\n\n` +
+        'Backing up now replaces it with what is on this phone, and the older backup cannot be recovered. ' +
+        'If you use another device, restore first -- that replaces anything logged on this phone since.',
+    ];
+  }
   return [
     'Replace your backup with less?',
     `The backup in the cloud holds ${counts(stored)}${span}. This phone has ${counts(local)}.\n\n` +

@@ -75,6 +75,8 @@ function load(options: Options = {}) {
     currentSession: jest.fn(async () => SESSION as CloudSession | null),
     signIn: jest.fn(async () => SESSION),
     recordBackupAt: jest.fn(async () => {}),
+    // By default this phone wrote the stored backup (see `stored`), the single-phone case.
+    lastBackupAt: jest.fn(async () => STORED_AT as string | null),
   };
   const rest = {
     writeBackupDocument: jest.fn(async () => {}),
@@ -260,6 +262,8 @@ describe('backupNow', () => {
   });
 });
 
+const STORED_AT = '2026-08-01T00:00:00.000Z';
+
 /** A backup document as the cloud would hold it, with this many days and lifts in it. */
 function stored(days: number, lifts = 0, dates?: string[]) {
   const { id: _id, ...settings } = SETTINGS;
@@ -270,7 +274,7 @@ function stored(days: number, lifts = 0, dates?: string[]) {
     liftEntries: Array.from({ length: lifts }, (_, i) => lift({ id: i + 1, exerciseName: `Exercise ${i}` })),
     settings,
     appVersion: '1.0.0',
-    createdAt: '2026-08-01T00:00:00.000Z',
+    createdAt: STORED_AT,
   });
   return { json: encodeBackup(payload) };
 }
@@ -445,6 +449,72 @@ describe('backupNow: what it will not overwrite without asking', () => {
     expect(rest.fetchBackupDocument.mock.invocationCallOrder[0]).toBeLessThan(
       rest.writeBackupDocument.mock.invocationCallOrder[0]
     );
+  });
+
+  describe('a stored backup this phone did not write last', () => {
+    // The days and counts can match while the contents do not: a second device edited the same day. The
+    // phone cannot compare contents without asking on every ordinary edit, but it can tell that the stored
+    // backup is not the one it last wrote or restored.
+    const SAME_DAYS = stored(2, 1, ['2026-08-09', '2026-08-10']);
+
+    it('asks when the stored backup is from a different moment than this phone last backed up', async () => {
+      const { sync, rest, auth, BackupNeedsConfirmation } = load();
+      auth.lastBackupAt.mockResolvedValue('2026-07-30T00:00:00.000Z');
+      rest.fetchBackupDocument.mockResolvedValue(SAME_DAYS);
+
+      const error = await sync.backupNow(DB).catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(BackupNeedsConfirmation);
+      expect(error).toMatchObject({ reason: 'elsewhere', stored: { days: 2, lifts: 1 }, local: { days: 2, lifts: 1 } });
+      expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+      expect(auth.recordBackupAt).not.toHaveBeenCalled();
+    });
+
+    it('asks when this phone has no record of a backup, such as after signing in again', async () => {
+      const { sync, rest, auth } = load();
+      auth.lastBackupAt.mockResolvedValue(null);
+      rest.fetchBackupDocument.mockResolvedValue(SAME_DAYS);
+
+      await expect(sync.backupNow(DB)).rejects.toMatchObject({ reason: 'elsewhere' });
+      expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+    });
+
+    it('does not ask when the stored backup is the one this phone last wrote', async () => {
+      const { sync, rest } = load();
+      rest.fetchBackupDocument.mockResolvedValue(SAME_DAYS);
+
+      await sync.backupNow(DB);
+
+      expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ask when there is no stored backup, whatever this phone remembers', async () => {
+      const { sync, rest, auth } = load();
+      auth.lastBackupAt.mockResolvedValue(null);
+      rest.fetchBackupDocument.mockResolvedValue(null);
+
+      await sync.backupNow(DB);
+
+      expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
+    });
+
+    it('writes once told to replace, without looking', async () => {
+      const { sync, rest, auth } = load();
+      auth.lastBackupAt.mockResolvedValue(null);
+      rest.fetchBackupDocument.mockResolvedValue(SAME_DAYS);
+
+      await sync.backupNow(DB, { replace: true });
+
+      expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
+    });
+
+    it('still names the days it would lose before it says only that the backup is from elsewhere', async () => {
+      const { sync, rest, auth } = load();
+      auth.lastBackupAt.mockResolvedValue(null);
+      rest.fetchBackupDocument.mockResolvedValue(stored(2, 0, ['2026-07-01', '2026-08-10']));
+
+      await expect(sync.backupNow(DB)).rejects.toMatchObject({ reason: 'different', missingDays: ['2026-07-01'] });
+    });
   });
 
   describe('a stored backup this app cannot read', () => {
@@ -623,5 +693,22 @@ describe('restoreBackup', () => {
     queries.replaceAllData.mockRejectedValue(new Error('disk full'));
 
     await expect(sync.restoreBackup(DB, {} as never)).rejects.toThrow('disk full');
+  });
+
+  it('remembers the restored backup as this phone\'s last, so the next backup does not ask about it', async () => {
+    const { sync, auth } = load();
+
+    await sync.restoreBackup(DB, { createdAt: '2026-08-01T00:00:00.000Z' } as never);
+
+    expect(auth.recordBackupAt).toHaveBeenCalledWith('2026-08-01T00:00:00.000Z');
+  });
+
+  it('does not remember a backup it failed to restore', async () => {
+    const { sync, queries, auth } = load();
+    queries.replaceAllData.mockRejectedValue(new Error('disk full'));
+
+    await sync.restoreBackup(DB, { createdAt: '2026-08-01T00:00:00.000Z' } as never).catch(() => {});
+
+    expect(auth.recordBackupAt).not.toHaveBeenCalled();
   });
 });

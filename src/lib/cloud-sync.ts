@@ -8,7 +8,7 @@ import {
   replaceAllData,
   serializeWrite,
 } from '@/db/queries';
-import { currentSession, recordBackupAt, signIn } from '@/lib/cloud-auth';
+import { currentSession, lastBackupAt, recordBackupAt, signIn } from '@/lib/cloud-auth';
 import {
   BackupNeedsConfirmation,
   buildBackup,
@@ -127,8 +127,9 @@ export async function backupNow(
  *
  * Fewer days or fewer lifts is the test, not a ratio: a backup can shrink for an innocent reason
  * (a day was cleared), and the cost of asking then is one tap, where the cost of not asking when it
- * mattered is the only offsite copy. Equal counts with different contents are not caught; that is
- * ordinary backing up. A stored backup that cannot be read is asked about too, since unreadable is
+ * mattered is the only offsite copy. Contents are not compared, since any edit since the last backup
+ * differs; instead a stored backup that is not the one this phone last wrote or restored is asked about,
+ * which is how a second device's edits to a shared day are caught. A stored backup that cannot be read is asked about too, since unreadable is
  * not empty. A failure to fetch it at all is not swallowed: the backup fails, and nothing is
  * written, rather than overwriting what could not be looked at.
  */
@@ -164,6 +165,14 @@ async function refuseToLose(config: FirebaseConfig, session: CloudSession, paylo
       was,
       'The backup in the cloud holds days this phone does not have.',
       missing
+    );
+  }
+  if (was.createdAt !== (await lastBackupAt())) {
+    throw new BackupNeedsConfirmation(
+      'elsewhere',
+      local,
+      was,
+      'The backup in the cloud is not the one this phone last backed up or restored.'
     );
   }
 }
@@ -202,4 +211,6 @@ export async function loadRemoteBackup(): Promise<RemoteBackup | null> {
 /** Overwrites the device with a backup that has already been fetched and shown. */
 export async function restoreBackup(db: SQLiteDatabase, payload: BackupPayload): Promise<void> {
   await serializeWrite(() => replaceAllData(db, payload));
+  // This phone now holds that backup, so the next backup is not "from elsewhere".
+  if (payload.createdAt) await recordBackupAt(payload.createdAt);
 }
