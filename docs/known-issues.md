@@ -100,7 +100,7 @@ Priority is the order to take them in: **P1** stores or deletes the wrong data, 
 
 ### P2
 
-**30a. One exercise has one row per day, whichever program it is under.** The table is unique on `(date, exercise_name)`, so typing into an exercise that two programs share (ten do, and 81 swap options reach another program's) under a second program moves that day's row to it, and the first program's numbers for it are overwritten (`upsertLiftEntry`'s `ON CONFLICT ... day_type = excluded.day_type`). Item 30 stopped the silent *delete*; this is the overwrite that remains, and it needs a schema change (unique on date, program and exercise) plus a migration and a look at every reader that assumes one row per exercise per day. *Review (2026-11-10), read.*
+**30a. One exercise has one row per day, whichever program it is under.** The table is unique on `(date, exercise_name)`, so typing into an exercise that two programs share (ten do, and swap options can reach another program's exercises) under a second program moves that day's row to it, and the first program's numbers for it are overwritten (`upsertLiftEntry`'s `ON CONFLICT ... day_type = excluded.day_type`). Item 30 stopped the silent *delete*; this is the overwrite that remains, and it needs a schema change (unique on date, program and exercise) plus a migration and a look at every reader that assumes one row per exercise per day. *Review (2026-11-10), read.*
 
 **34. Lifting text inputs stay editable during Save**, the defect #33 fixed on Log (`lifting.tsx:577`, `:595`, `:637` use `editable={!isLoading}` with no `isSaving`). Text typed while the transaction runs shows on screen, is not stored, and is then called saved. *Probe.*
 
@@ -132,7 +132,7 @@ Priority is the order to take them in: **P1** stores or deletes the wrong data, 
 
 ### Test gaps
 
-The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sit there. Of 100 mutations 89 were killed; two survivors are equivalent. The nine real survivors, each wants a test that fails when it moves (the first, the lift DELETE, is pinned since #67):
+The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sit there. Of 100 mutations 89 were killed; two survivors are equivalent. Of the nine real survivors, eight remain (the lift DELETE is pinned since #67); each wants a test that fails when it moves:
 
 | Mutation | Location | What is unpinned |
 |---|---|---|

@@ -485,15 +485,29 @@ describe('the Lifting screen', () => {
     expect(mocked.upsertLiftEntry).not.toHaveBeenCalled();
   });
 
-  it('clears a blank row only under the program on screen, never the same day\'s other programs', async () => {
-    // The day loads filtered by program, so a blank field is blank for this program only.
-    await renderLifting();
+  it.each(['Full Body', 'Posterior'] as const)(
+    "clears a blank row only under the program on screen (%s), on the date on screen",
+    async (program) => {
+      // The day loads filtered by program, so a blank field is blank for this program only. Run under
+      // more than one program, so a delete that passed a fixed program, or none, would show.
+      // A day other than today, so a delete under today's date would show too.
+      mockParams = { date: '2026-03-10', program };
+      await render(<LiftingScreen />);
+      const shown = exercisesFor(program).map((e) => e.name);
+      await waitFor(() => expect(screen.getByText(shown[0])).toBeTruthy());
+      mocked.deleteLiftEntry.mockClear();
 
-    await fireEvent.press(screen.getByLabelText('Save'));
+      await fireEvent.press(screen.getByLabelText('Save'));
 
-    await waitFor(() => expect(mocked.deleteLiftEntry).toHaveBeenCalled());
-    for (const call of mocked.deleteLiftEntry.mock.calls) expect(call[3]).toBe('Full Body');
-  });
+      await waitFor(() => expect(mocked.deleteLiftEntry).toHaveBeenCalled());
+      const calls = mocked.deleteLiftEntry.mock.calls;
+      for (const call of calls) {
+        expect(call[1]).toBe('2026-03-10');
+        expect(call[3]).toBe(program);
+      }
+      expect(calls.map((call) => call[2]).sort()).toEqual([...shown].sort());
+    }
+  );
 
   it('does not ask for effort on a timed hold', async () => {
     // "How many did you have left" is a question about reps. A plank measured in seconds
