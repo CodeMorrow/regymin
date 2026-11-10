@@ -530,8 +530,21 @@ export async function upsertLiftEntry(
   );
 }
 
-export async function deleteLiftEntry(db: SQLiteDatabase, date: string, exerciseName: string): Promise<void> {
-  await db.runAsync('DELETE FROM lift_entries WHERE date = ? AND exercise_name = ?', [date, exerciseName]);
+/**
+ * Only the row under this program: a day can hold sessions under more than one, and a screen that shows
+ * one program has not seen the others, so it must not delete what it never loaded.
+ */
+export async function deleteLiftEntry(
+  db: SQLiteDatabase,
+  date: string,
+  exerciseName: string,
+  dayType: DayType
+): Promise<void> {
+  await db.runAsync('DELETE FROM lift_entries WHERE date = ? AND exercise_name = ? AND day_type = ?', [
+    date,
+    exerciseName,
+    dayType,
+  ]);
 }
 
 /**

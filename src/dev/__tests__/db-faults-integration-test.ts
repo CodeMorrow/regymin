@@ -80,7 +80,7 @@ const WRITES: Record<string, (db: SQLiteDatabase) => Promise<unknown>> = {
   setReminderTimes: (db) => queries.setReminderTimes(db, { dailyMin: 600, weeklyMin: 600 }),
   setHealthSyncEnabled: (db) => queries.setHealthSyncEnabled(db, true),
   upsertLiftEntry: (db) => queries.upsertLiftEntry(db, { ...LIFT, exerciseName: 'Other', weight: 1 }),
-  deleteLiftEntry: (db) => queries.deleteLiftEntry(db, D, 'Barbell Deadlift'),
+  deleteLiftEntry: (db) => queries.deleteLiftEntry(db, D, 'Barbell Deadlift', LIFT.dayType),
   replaceAllData: (db) =>
     queries.replaceAllData(
       db,

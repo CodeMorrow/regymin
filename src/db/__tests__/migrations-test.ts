@@ -1204,9 +1204,29 @@ describe('queries round-trip on the migrated schema', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ weight: 190, reps: '8,8,8' });
 
-    await deleteLiftEntry(db, '2026-08-05', 'Barbell Bench Press');
+    await deleteLiftEntry(db, '2026-08-05', 'Barbell Bench Press', 'Upper 1');
     rows = await listLiftEntriesForDate(db, '2026-08-05', 'Upper 1');
     expect(rows).toHaveLength(0);
+  });
+
+  it('deletes a lift only under the program it is asked about, leaving the same day\'s other programs', async () => {
+    // The Lifting screen loads a day filtered by program, so a blank field on it means "nothing logged
+    // under this program", not "nothing logged today": saving Posterior must not delete Full Body's sets.
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const lift = { loadLabel: null, variation: null, assisted: false, rir: null, weight: 185, reps: '8,8,7' };
+    await upsertLiftEntry(db, { ...lift, date: '2026-08-05', dayType: 'Full Body', exerciseName: 'Barbell Deadlift' });
+    await upsertLiftEntry(db, { ...lift, date: '2026-08-05', dayType: 'Posterior', exerciseName: 'Hip Thrust' });
+
+    await deleteLiftEntry(db, '2026-08-05', 'Barbell Deadlift', 'Posterior');
+
+    expect(await listLiftEntriesForDate(db, '2026-08-05', 'Full Body')).toHaveLength(1);
+    expect(await listLiftEntriesForDate(db, '2026-08-05', 'Posterior')).toHaveLength(1);
+
+    await deleteLiftEntry(db, '2026-08-05', 'Barbell Deadlift', 'Full Body');
+
+    expect(await listLiftEntriesForDate(db, '2026-08-05', 'Full Body')).toHaveLength(0);
+    expect(await listLiftEntriesForDate(db, '2026-08-05', 'Posterior')).toHaveLength(1);
   });
 
   it('lists distinct lift dates within a range', async () => {

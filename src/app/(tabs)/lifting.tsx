@@ -367,7 +367,7 @@ export default function LiftingScreen() {
               // the signal that work happened; an effort chip with nothing beside it is a
               // tap, and writing it would put an exercise in your history you never did.
               if (!weight && !reps && !assisted) {
-                await deleteLiftEntry(db, date, ex.name);
+                await deleteLiftEntry(db, date, ex.name, dayType);
                 continue;
               }
               const kind = exerciseByName(ex.name)?.load ?? 'lb';

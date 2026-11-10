@@ -485,6 +485,16 @@ describe('the Lifting screen', () => {
     expect(mocked.upsertLiftEntry).not.toHaveBeenCalled();
   });
 
+  it('clears a blank row only under the program on screen, never the same day\'s other programs', async () => {
+    // The day loads filtered by program, so a blank field is blank for this program only.
+    await renderLifting();
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.deleteLiftEntry).toHaveBeenCalled());
+    for (const call of mocked.deleteLiftEntry.mock.calls) expect(call[3]).toBe('Full Body');
+  });
+
   it('does not ask for effort on a timed hold', async () => {
     // "How many did you have left" is a question about reps. A plank measured in seconds
     // and a carry measured in yards have no answer to it.
