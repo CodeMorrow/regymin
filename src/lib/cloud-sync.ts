@@ -211,6 +211,7 @@ export async function loadRemoteBackup(): Promise<RemoteBackup | null> {
 /** Overwrites the device with a backup that has already been fetched and shown. */
 export async function restoreBackup(db: SQLiteDatabase, payload: BackupPayload): Promise<void> {
   await serializeWrite(() => replaceAllData(db, payload));
-  // This phone now holds that backup, so the next backup is not "from elsewhere".
-  if (payload.createdAt) await recordBackupAt(payload.createdAt);
+  // This phone now holds that backup, so the next backup is not "from elsewhere". The data is already
+  // replaced, so a keychain failure must not report the restore as failed; the next backup just asks.
+  if (payload.createdAt) await recordBackupAt(payload.createdAt).catch(() => {});
 }

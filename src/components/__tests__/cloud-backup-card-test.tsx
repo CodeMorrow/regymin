@@ -292,7 +292,7 @@ describe('backing up over a backup it would shrink', () => {
 
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
     const { title, message } = confirmation();
-    expect(title).toBe('Replace a backup this phone did not write?');
+    expect(title).toBe('Replace a backup this phone may not have written?');
     expect(message).toContain('120 days and 340 lifts');
     expect(message).toMatch(/not the one this phone last backed up or restored/);
     expect(message).toMatch(/cannot be recovered|can't be recovered/);

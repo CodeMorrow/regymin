@@ -31,7 +31,7 @@ import {
 interface StoredCredential {
   uid: string;
   refreshToken: string;
-  /** When the last successful backup finished, ISO. Kept alongside the credential because
+  /** When the backup this phone last wrote or restored was made, ISO. Kept alongside the credential because
    *  it is meaningless without one -- signing out clears both together. */
   lastBackupAt?: string;
 }

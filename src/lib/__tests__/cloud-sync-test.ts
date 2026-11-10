@@ -508,6 +508,23 @@ describe('backupNow: what it will not overwrite without asking', () => {
       expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
     });
 
+    it('says smaller before it says elsewhere', async () => {
+      const { sync, rest, auth } = load();
+      auth.lastBackupAt.mockResolvedValue(null);
+      rest.fetchBackupDocument.mockResolvedValue(stored(5, 1));
+
+      await expect(sync.backupNow(DB)).rejects.toMatchObject({ reason: 'smaller' });
+    });
+
+    it('asks about a stored backup with no time on it, since nothing says this phone wrote it', async () => {
+      const { sync, rest } = load();
+      const noTime = { json: JSON.stringify({ ...JSON.parse(SAME_DAYS.json), createdAt: '' }) };
+      rest.fetchBackupDocument.mockResolvedValue(noTime);
+
+      await expect(sync.backupNow(DB)).rejects.toMatchObject({ reason: 'elsewhere' });
+      expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+    });
+
     it('still names the days it would lose before it says only that the backup is from elsewhere', async () => {
       const { sync, rest, auth } = load();
       auth.lastBackupAt.mockResolvedValue(null);
@@ -701,6 +718,24 @@ describe('restoreBackup', () => {
     await sync.restoreBackup(DB, { createdAt: '2026-08-01T00:00:00.000Z' } as never);
 
     expect(auth.recordBackupAt).toHaveBeenCalledWith('2026-08-01T00:00:00.000Z');
+  });
+
+  it('still reports the restore as done when the keychain will not take the note', async () => {
+    // The database was already replaced; failing here would say nothing changed, and skip the reload.
+    const { sync, queries, auth } = load();
+    auth.recordBackupAt.mockRejectedValue(new Error('keychain'));
+
+    await expect(sync.restoreBackup(DB, { createdAt: '2026-08-01T00:00:00.000Z' } as never)).resolves.toBeUndefined();
+
+    expect(queries.replaceAllData).toHaveBeenCalledTimes(1);
+  });
+
+  it('records nothing for a backup with no time on it', async () => {
+    const { sync, auth } = load();
+
+    await sync.restoreBackup(DB, { createdAt: '' } as never);
+
+    expect(auth.recordBackupAt).not.toHaveBeenCalled();
   });
 
   it('does not remember a backup it failed to restore', async () => {
