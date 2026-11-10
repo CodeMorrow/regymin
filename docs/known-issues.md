@@ -47,6 +47,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 20a | The date stepper stuck on a day a timezone skipped (Samoa at 2011-12-31, Kiritimati at 1995-01-01), because adding a day to local midnight landed back on the same day; it now steps by the calendar, labels the day by its own date, and CI runs its tests in both zones | #55 |
 | — | On the Log screen, coming back to the tab while a save or a clear was still writing reloaded the day under it, so a Health fill could look saved when the database held the older snapshot; the focus reload now waits for the write. (The wheel was already locked during a save. Its own finisher write is not covered by the guard: coming back from the finisher page inside that write could show no finisher until the next load, though nothing stored is wrong; the window is a fraction of a second.) | #56 |
 | — | The backup guard compared days and counts only, so a second device editing a day the backup already held (same days, different contents) was replaced without a question; it also asks now when the stored backup is not the one this phone last backed up or restored (`lastBackupAt`; a cloud restore records the restored backup's time). Contents are still not compared, since any edit since the last backup differs. One side effect: the first backup after signing in again, or from a new phone, asks once | #64 |
+| 30 | Saving one program on the Lifting screen deleted the same day's sets under another program: the day loads filtered by program, so a blank field is blank for that program only, but the blank-row delete matched date and exercise name alone; it now matches the program too (`deleteLiftEntry` takes it, required). A database test and a screen test pin it | #67 |
 | 12a | The cloud backup repeated every field name on every row, which was most of a lift's bytes and put the 900 KB ceiling about three years away; rows are now arrays under one list of field names, about 2.4 times smaller for typical logging, and a backup in the earlier format is still read (the same checks run on both) | #60 |
 | 12b | A launch where the database upgrade failed left its connection open, and every *Try Again* opened another (expo-sqlite's provider never closes a database whose init threw); the upgrade now closes it before reporting the failure | #62 |
 | — | History opened only one of a day's two sessions (a program and a stretch, or two programs), and with a retired program name listed it offered none; each session the day holds that the Lifting screen can show now has its own link (*See the session*, or *See Mobility* and so on when there are several), and the row is still listed under the same program as before | #57 |
@@ -91,8 +92,6 @@ Priority is the order to take them in: **P1** stores or deletes the wrong data, 
 
 ### P1
 
-**30. Saving one program on the Lifting screen deletes sets logged under another program the same day.** The day loads filtered by program (`day_type`), but a blank row is deleted by `(date, exercise_name)` only (`lifting.tsx:369-371`, `db/queries.ts:365-374` and `:533-535`; `UNIQUE(date, exercise_name)`). Log Full Body, open the Posterior chip the same date (those fields read blank), tap *Save* (enabled without typing): the Full Body rows are deleted. Ten exercises are shared between programs and 81 swap options reach another program's. *Probe.* Changing the DELETE to drop every lift on the date survives the whole suite. Item 41 makes it easier to reach.
-
 **31. Saving today freezes partial Health totals for good.** Save writes every field on screen, Health-filled ones included, and Health only fills blanks afterwards (`log.tsx:385-404`, `health.ts:395-413`). At 7am the form is pre-filled with 450 kcal, 30 g protein, 1200 steps; tap Save to log the weigh-in and the day keeps those numbers while Health reaches 2300, 190 and 9000. The day then reads as a protein miss and a calorie hit, feeds the weekly averages and the adherence gate in front of the cut suggestion, and saving removes today's reminder. *Probe.*
 
 **32. A weigh-in on a scheduled day counts as a completed training session.** The workout chip defaults to the scheduled program and Save writes it; `workoutCompletion` counts any day tagged with one (`log.tsx:227`, `:397`; `calculations.ts:676-679`, `:814`). Mon/Wed/Fri schedule, weigh in on all three, never lift: the review shows "Training 3 of 3" and History labels each day "Full Body". Against *honest over flattering*. The deload clock is not affected (it reads lift rows). `log-screen-test.tsx:1154-1156` pins the default as intended. *Probe.*
@@ -100,6 +99,8 @@ Priority is the order to take them in: **P1** stores or deletes the wrong data, 
 **33. Log and Lifting stay on yesterday's date after midnight.** `date` is seeded from `today` once at mount (`log.tsx:97`, `lifting.tsx:96`); `useToday` updates on foreground but nothing moves `date`. Log at 10pm, leave the app suspended on that tab, open it at 7am: the header still says yesterday, and typing this morning's weight and saving overwrites yesterday and leaves today empty. Lifting does the same with a session. Only the dashboard's *Log today* passes the date. No test covers it. *Read.*
 
 ### P2
+
+**30a. One exercise has one row per day, whichever program it is under.** The table is unique on `(date, exercise_name)`, so typing into an exercise that two programs share (ten do, and 81 swap options reach another program's) under a second program moves that day's row to it, and the first program's numbers for it are overwritten (`upsertLiftEntry`'s `ON CONFLICT ... day_type = excluded.day_type`). Item 30 stopped the silent *delete*; this is the overwrite that remains, and it needs a schema change (unique on date, program and exercise) plus a migration and a look at every reader that assumes one row per exercise per day. *Review (2026-11-10), read.*
 
 **34. Lifting text inputs stay editable during Save**, the defect #33 fixed on Log (`lifting.tsx:577`, `:595`, `:637` use `editable={!isLoading}` with no `isSaving`). Text typed while the transaction runs shows on screen, is not stored, and is then called saved. *Probe.*
 
@@ -121,7 +122,7 @@ Priority is the order to take them in: **P1** stores or deletes the wrong data, 
 
 ### P3
 
-**41. The Lifting screen never applies your schedule to its default program.** It uses `DEFAULT_TRAINING_DAYS` (`lifting.tsx:90`); the comment at `:86-89` says settings correct it, but that effect only sets equipment and variations. A Tue/Thu/Sat schedule opens Full Body on Thursday where the schedule says Posterior. Raises the reach of item 30. *Read.*
+**41. The Lifting screen never applies your schedule to its default program.** It uses `DEFAULT_TRAINING_DAYS` (`lifting.tsx:90`); the comment at `:86-89` says settings correct it, but that effect only sets equipment and variations. A Tue/Thu/Sat schedule opens Full Body on Thursday where the schedule says Posterior. *Read.*
 
 **42. History omits days that have lifts but no daily entry** (`history.tsx:77`: the list is built from daily entries, and lifting writes no daily row). Lift on Monday and never open Log: Monday is not listed and its *See the session* link has nowhere to hang. *Read.*
 
@@ -131,11 +132,10 @@ Priority is the order to take them in: **P1** stores or deletes the wrong data, 
 
 ### Test gaps
 
-The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sit there. Of 100 mutations 89 were killed; two survivors are equivalent. The nine real survivors, each wants a test that fails when it moves:
+The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sit there. Of 100 mutations 89 were killed; two survivors are equivalent. The nine real survivors, each wants a test that fails when it moves (the first, the lift DELETE, is pinned since #67):
 
 | Mutation | Location | What is unpinned |
 |---|---|---|
-| `DELETE ... WHERE date = ? AND exercise_name = ?` to `WHERE date = ?` | `queries.ts:534` | deleting one lift leaves the day's others (item 30) |
 | `local.days < was.days \|\| local.lifts < was.lifts` to days only | `cloud-sync.ts:150` | the fewer-lifts half of the backup guard |
 | 404 treated as missing on every request | `firebase-rest.ts:280` | a 404 on the upload would read as success |
 | `dates.length < 2` to `<= 2` | `deload.ts:127` | `deloadDates` agreeing with `deloadStatus` at exactly two lift days |
@@ -145,7 +145,7 @@ The screen tests mock `@/db/queries` wholesale and the database tests never driv
 | `under = target < 2200` to `<=` | `calculations.ts:141` | "already under" at exactly 2200 |
 | `atFloor` `<` to `<=` | `calculations.ts:1146` | the wording of the adherence hold |
 
-Suggested sequence: 30 first (data loss, with the screen-through-database test), then 31, 32, 33 and 34 (they share the Log and Lifting screens), then 36, 37 and 38 together (the number rules), then the rest by number. 44 and 45 need a decision before work.
+Suggested sequence: 30 is done (#67); next 31, 32, 33 and 34 (they share the Log and Lifting screens), then 36, 37 and 38 together (the number rules), then the rest by number. 44 and 45 need a decision before work.
 
 ## Open: unverified, and untested on a device
 
