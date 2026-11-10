@@ -294,7 +294,8 @@ describe('backing up over a backup it would shrink', () => {
     const { title, message } = confirmation();
     expect(title).toBe('Replace a backup this phone may not have written?');
     expect(message).toContain('120 days and 340 lifts');
-    expect(message).toMatch(/not the one this phone last backed up or restored/);
+    expect(message).toContain('has no record of backing up or restoring it');
+    expect(message).not.toMatch(/is not the one/);
     expect(message).toMatch(/cannot be recovered|can't be recovered/);
     expect(message).toMatch(/restore first/i);
     expect(message).not.toMatch(/with less|different days/i);
@@ -552,6 +553,9 @@ describe('restoring', () => {
     await waitFor(() => expect(mockedSync.restoreBackup).toHaveBeenCalledWith(mockDb, PAYLOAD));
     expect(onRestored).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('Restored 41 days and 96 lifts.')).toBeTruthy();
+    // The phone now holds that backup, so the card says so without waiting for a refocus.
+    expect(await screen.findByText(/Last backed up/)).toBeTruthy();
+    expect(screen.queryByText(/Nothing backed up yet/)).toBeNull();
     // Fetched once, before the confirmation: the restore must not re-fetch a different backup.
     expect(mockedSync.loadRemoteBackup).toHaveBeenCalledTimes(1);
   });

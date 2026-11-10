@@ -118,7 +118,9 @@ export async function backupNow(
     appVersion: appVersion(),
     schemaVersion: payload.schemaVersion,
   });
-  await recordBackupAt(createdAt);
+  // The cloud copy is already replaced, so a keychain failure must not report the backup as failed;
+  // the next backup just asks.
+  await recordBackupAt(createdAt).catch(() => {});
   return summarizeBackup(payload);
 }
 

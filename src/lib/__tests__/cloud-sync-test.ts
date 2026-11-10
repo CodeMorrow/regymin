@@ -747,3 +747,62 @@ describe('restoreBackup', () => {
     expect(auth.recordBackupAt).not.toHaveBeenCalled();
   });
 });
+
+describe('what the phone remembers between a backup, a restore and the next backup', () => {
+  // The guard rests on one identity: the time a backup is written with is the time the phone records,
+  // and the time a restore records is the time the stored backup carries. Wired end to end here, with
+  // the phone's memory and the cloud's one document both real.
+  function wired() {
+    const ctx = load();
+    let remembered: string | null = null;
+    let document: { json: string } | null = null;
+    ctx.auth.recordBackupAt.mockImplementation((async (when: string) => {
+      remembered = when;
+    }) as never);
+    ctx.auth.lastBackupAt.mockImplementation(async () => remembered);
+    ctx.rest.writeBackupDocument.mockImplementation((async (_c: unknown, _s: unknown, doc: { json: string }) => {
+      document = doc;
+    }) as never);
+    ctx.rest.fetchBackupDocument.mockImplementation(async () => document);
+    return { ...ctx, cloud: (doc: { json: string } | null) => (document = doc), forget: () => (remembered = null) };
+  }
+
+  it('does not ask on the second backup from the same phone', async () => {
+    const { sync, rest } = wired();
+
+    await sync.backupNow(DB);
+    await sync.backupNow(DB);
+
+    expect(rest.writeBackupDocument).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not ask on a backup right after restoring the stored one', async () => {
+    const { sync, cloud, forget, rest } = wired();
+    cloud(stored(2, 1, ['2026-08-09', '2026-08-10']));
+    forget();
+    const remote = await sync.loadRemoteBackup();
+
+    await sync.restoreBackup(DB, remote!.payload);
+    await sync.backupNow(DB);
+
+    expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks on a backup when the stored one was never backed up or restored here', async () => {
+    const { sync, cloud, rest } = wired();
+    cloud(stored(2, 1, ['2026-08-09', '2026-08-10']));
+
+    await expect(sync.backupNow(DB)).rejects.toMatchObject({ reason: 'elsewhere' });
+    expect(rest.writeBackupDocument).not.toHaveBeenCalled();
+  });
+
+  it('still reports a backup as done when the keychain will not take the note', async () => {
+    // The cloud copy was already replaced; saying it failed would be false.
+    const { sync, rest, auth } = load();
+    auth.recordBackupAt.mockRejectedValue(new Error('keychain'));
+
+    await expect(sync.backupNow(DB)).resolves.toMatchObject({ days: 2, lifts: 1 });
+
+    expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
+  });
+});

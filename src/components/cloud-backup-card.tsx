@@ -125,6 +125,7 @@ export function CloudBackupCard({
             runCloud('restore', async () => {
               await restoreBackup(db, remote.payload);
               setNote(`Restored ${remote.summary.days} days and ${remote.summary.lifts} lifts.`);
+              setLastBackup(remote.summary.createdAt || null);
               onRestored();
             }),
         },
@@ -243,7 +244,7 @@ function describeReplace(error: BackupNeedsConfirmation): [title: string, messag
   if (error.reason === 'elsewhere') {
     return [
       'Replace a backup this phone may not have written?',
-      `The backup in the cloud holds ${counts(stored)}${span}, saved ${formatWhen(stored.createdAt)}. It is not the one this phone last backed up or restored, so it may hold changes made on another device, or before you signed in. This phone has ${counts(local)}.\n\n` +
+      `The backup in the cloud holds ${counts(stored)}${span}, saved ${formatWhen(stored.createdAt)}. This phone has no record of backing up or restoring it, so it may hold changes made on another device, or before you signed in. This phone has ${counts(local)}.\n\n` +
         'Backing up now replaces it with what is on this phone, and the older backup cannot be recovered. ' +
         'If you use another device, restore first -- that replaces anything logged on this phone since.',
     ];
