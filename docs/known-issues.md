@@ -67,7 +67,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 
 ## Open: defects and risks
 
-**12. The cloud backup has a hard size ceiling, about eight years of typical logging away.** One document, refused above `MAX_BACKUP_BYTES` (900,000) with a pointer to the file export. Since #60 rows are written as arrays under one list of field names (format 2; format 1 is still read), which halved the size. Measured on generated data (cloud-backup-test): a year of typical logging (the usual numbers daily, three sessions a week) is about 112 KB, so eight years fit (with about 1% to spare, so call it seven to eight) and nine do not; the heaviest year the app invites (every field, a note, a run, five sessions a week) is about 232 KB, so three years fit and four do not. When it is reached, *Back up now* is refused with a pointer to the file export, so the stored copy is left as it was and nothing is lost, but the cloud holds nothing newer, and the gap grows with every day logged. The way out is more than one document, which touches the Firestore rules (item 21); not built. A build older than #60 cannot read a format-2 backup and says so (*uses a format Regymin does not recognize*) rather than restoring part of it. *Measured on generated data; real use is unverified.*
+**12. The cloud backup has a hard size ceiling, about eight years of typical logging away.** One document, refused above `MAX_BACKUP_BYTES` (900,000) with a pointer to the file export. Since #60 rows are written as arrays under one list of field names (format 2; format 1 is still read), which halved the size. Measured on generated data (cloud-backup-test): a year of typical logging (the usual numbers daily, three sessions a week) is about 112 KB, so eight years fit (with about 1% to spare, so call it seven to eight) and nine do not; the heaviest year the app invites (every field, a note, a run, five sessions a week) is about 232 KB, so three years fit and four do not. When it is reached, *Back up now* is refused with a pointer to the file export, so the stored copy is left as it was and nothing is lost, but the cloud holds nothing newer, and the gap grows with every day logged. The way out is more than one document, which touches the Firestore rules (item 21); not built. The file export it points at cannot be restored by the app (item 44), so past the ceiling the only current copy is one the app cannot read back. A build older than #60 cannot read a format-2 backup and says so (*uses a format Regymin does not recognize*) rather than restoring part of it. *Measured on generated data; real use is unverified.*
 
 **18a. The daily reminders run out after 45 days of not opening the app, and follow a timezone change only when it is opened.** A repeating daily notification cannot skip a day, so the daily reminder is one notification per day for the next 45 (`DAILY_HORIZON_DAYS`), refilled whenever the app is opened. Someone who stops opening the app gets reminders for six weeks and then none, which is when a nudge would matter most. They are also fixed instants, so after travelling to another timezone they fire at the old wall-clock time until the app is next brought forward (it then notices the changed UTC offset and reschedules); a calendar trigger would follow the phone's clock but its month numbering differs between two triggers in the library and cannot be checked without a device. Not verified on a device: the scheduling, the date triggers, and the pending list have only run against a fake scheduler. *Known: by design, accepted with the decision to skip logged days.*
 
@@ -82,6 +82,70 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 - When the database cannot be opened the error boundary offers only *Try Again* (it now shows what failed, #47) and no export. A failed upgrade now closes its connection, so retrying no longer accumulates them. Not run against the native SQLite on a device. *review.*
 
 **28. The cloud timeout is per request.** The 30 s limit (and 60 s for the upload, #43) applies to each request, so *Back up now* (token refresh, the guard's read, the write) can stay busy for two minutes in the worst case (30 s, 30 s and 60 s). A backup near the ceiling needs about 25 s at 400 kbit/s up and fits; below about 200 kbit/s it would still fail. `send` also replaces any signal a future caller passes. Left as it is on purpose: one deadline over the whole backup would have to be set at or above the 120 s the three requests can already take to leave the upload its 60 s, so it would shorten nothing worth shortening; the worst case is long but bounded and shows a busy button, not a hang. Revisit only if a real backup is seen to time out. *Known: review (the arithmetic is an estimate).*
+
+## Open: found by the whole-project review, 2026-11-10
+
+An independent review of the whole project at `ff352f3` (read the code, ran probe tests and 100 mutations; 1841 tests, `tsc` and lint were clean to begin with). Everything below is **review**: reported by that reviewer, with a probe test where it says *probe*, and not re-derived here. Nothing is fixed yet. It found no half-written database, and nothing new in security or privacy; the platform calls it checked against the SDK 57 docs matched.
+
+Priority is the order to take them in: **P1** stores or deletes the wrong data, or gives a wrong number the user acts on, in ordinary use; **P2** is wrong in a narrower case, or a gap with a workaround; **P3** is limited in reach or likely to be rare. Within a priority, the order is the suggested one.
+
+### P1
+
+**30. Saving one program on the Lifting screen deletes sets logged under another program the same day.** The day loads filtered by program (`day_type`), but a blank row is deleted by `(date, exercise_name)` only (`lifting.tsx:369-371`, `db/queries.ts:365-374` and `:533-535`; `UNIQUE(date, exercise_name)`). Log Full Body, open the Posterior chip the same date (those fields read blank), tap *Save* (enabled without typing): the Full Body rows are deleted. Ten exercises are shared between programs and 81 swap options reach another program's. *Probe.* Changing the DELETE to drop every lift on the date survives the whole suite. Item 41 makes it easier to reach.
+
+**31. Saving today freezes partial Health totals for good.** Save writes every field on screen, Health-filled ones included, and Health only fills blanks afterwards (`log.tsx:385-404`, `health.ts:395-413`). At 7am the form is pre-filled with 450 kcal, 30 g protein, 1200 steps; tap Save to log the weigh-in and the day keeps those numbers while Health reaches 2300, 190 and 9000. The day then reads as a protein miss and a calorie hit, feeds the weekly averages and the adherence gate in front of the cut suggestion, and saving removes today's reminder. *Probe.*
+
+**32. A weigh-in on a scheduled day counts as a completed training session.** The workout chip defaults to the scheduled program and Save writes it; `workoutCompletion` counts any day tagged with one (`log.tsx:227`, `:397`; `calculations.ts:676-679`, `:814`). Mon/Wed/Fri schedule, weigh in on all three, never lift: the review shows "Training 3 of 3" and History labels each day "Full Body". Against *honest over flattering*. The deload clock is not affected (it reads lift rows). `log-screen-test.tsx:1154-1156` pins the default as intended. *Probe.*
+
+**33. Log and Lifting stay on yesterday's date after midnight.** `date` is seeded from `today` once at mount (`log.tsx:97`, `lifting.tsx:96`); `useToday` updates on foreground but nothing moves `date`. Log at 10pm, leave the app suspended on that tab, open it at 7am: the header still says yesterday, and typing this morning's weight and saving overwrites yesterday and leaves today empty. Lifting does the same with a session. Only the dashboard's *Log today* passes the date. No test covers it. *Read.*
+
+### P2
+
+**34. Lifting text inputs stay editable during Save**, the defect #33 fixed on Log (`lifting.tsx:577`, `:595`, `:637` use `editable={!isLoading}` with no `isSaving`). Text typed while the transaction runs shows on screen, is not stored, and is then called saved. *Probe.*
+
+**35. After a cloud restore or Reset, the Lifting tab keeps its pre-restore form**, and Save deletes rows the restore brought in (the effect at `lifting.tsx:197-234` has dependencies a restore does not change). New phone, open Lifting (blank), restore a backup holding today's session, return: still blank; Save issues a delete for each blank exercise of today's restored session. *Read.*
+
+**36. A lift you stopped doing warns "Strength is drifting down" indefinitely.** The trend takes the last five estimable sessions per exercise with no recency bound (`strength.ts:196-206`, `index.tsx:153-154`). Bench 225×8,8,8 / 8,8,7 / 6,6,6 in January, then a variation: in November the cut warning still names Barbell Bench Press. Rotating variations is the intended use. *Probe.*
+
+**37. The review suggests a cut "with solid adherence" when adherence is unknown.** `adherencePct == null` skips the gate and falls to the cut wording (`calculations.ts:1165`, `:1179-1181`, from `:885-891` and `:179`). Height or age unset, three flat weeks: *Flat for two straight weeks with solid adherence* beside Protein *No target set*. The floor check is skipped too (the target is null). Against *null is not zero*. *Probe.*
+
+**38. The floating-point fix in #44 and #50 is incomplete.** Each week is rounded to a tenth, but the mean of the two is a float compared against ±0.5, -1.5, 0.2 and 1 (`calculations.ts:1106`). In a cut, -1.4 then +0.4 (exactly -0.5) reads as -0.49999999999999994, so *Hold, too close to call* instead of *Stay the course*; +1.4 and -0.4 miss the rising branch; in a surplus +0.7 and -0.3 (exactly 0.2) reads *Eat a little more*. 18 pairs within ±2.5 lb misclassify for -1.5, ±0.5 and 1, and the 0.2 pairs are extra. *Probe.*
+
+**39. Reset all data leaves five settings in the form, and the next Save writes them back:** `runDays`, `equipment`, `variations`, `trainingTime`, `trainingPlace` (`settings.tsx:385-403` resets the rest). *Read.*
+
+**40. A negative deficit cannot be typed, so the surplus phase is unreachable.** Every Settings field uses `keyboardType="decimal-pad"`, which has no minus key on iPhone, while the hint at `settings.tsx:76` says "or negative to gain" (`:457`). *Read; not run on a device.*
+
+**44. The database-file export cannot be put back on a phone**, and item 12 understates what that means. There is no import path (searched) and `app.json` sets no file-sharing keys; the device checklist calls the file "the only way back if the upgrade misbehaves". Past the 900 KB ceiling the only current backup is one the app cannot restore. *Read; not tried on a device.* Needs a decision: build an import, or stop pointing at the export as a recovery.
+
+**45. No sanity bounds on typed measurements.** "2285" for 228.5 is stored and moves the weekly average by about 290 lb, which feeds the targets and the suggestion; with a comma-decimal region, `parseFloat("228,5")` stores 228 and drops the tenth the 0.5 lb band depends on (`log.tsx:387`, `calculations.ts:33-38`). *Read.*
+
+### P3
+
+**41. The Lifting screen never applies your schedule to its default program.** It uses `DEFAULT_TRAINING_DAYS` (`lifting.tsx:90`); the comment at `:86-89` says settings correct it, but that effect only sets equipment and variations. A Tue/Thu/Sat schedule opens Full Body on Thursday where the schedule says Posterior. Raises the reach of item 30. *Read.*
+
+**42. History omits days that have lifts but no daily entry** (`history.tsx:77`: the list is built from daily entries, and lifting writes no daily row). Lift on Monday and never open Log: Monday is not listed and its *See the session* link has nowhere to hang. *Read.*
+
+**43. Settings Save is enabled while a cloud restore is writing** (`settings.tsx:465`; the card's busy state is not visible to the screen). A Save tapped during the row-at-a-time restore queues behind it and writes the pre-restore form over the restored settings; the comment at `:238-240` covers the period after the restore but not during. *Read.*
+
+**46. Smaller.** A "just for today" swap on the Lifting screen survives stepping to another date (`lifting.tsx:309`; *read*). Quantity queries are not `strictStartDate`, so a step sample spanning midnight counts whole on both days (`health-source.ts:193`; needs a device). A token response without `expiresIn` gives a NaN `expiresAt` that `isSessionExpired` never treats as expired, and a 401 then shows *Sign in again* while the card offers only Sign out (`firebase-rest.ts:127`, `:138`; plausible). Reads are not serialized, so a focus reload or `ReminderKeeper` read during a restore can see half-restored rows until the next focus (plausible, transient).
+
+### Test gaps
+
+The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sit there. Of 100 mutations 89 were killed; two survivors are equivalent. The nine real survivors, each wants a test that fails when it moves:
+
+| Mutation | Location | What is unpinned |
+|---|---|---|
+| `DELETE ... WHERE date = ? AND exercise_name = ?` to `WHERE date = ?` | `queries.ts:534` | deleting one lift leaves the day's others (item 30) |
+| `local.days < was.days \|\| local.lifts < was.lifts` to days only | `cloud-sync.ts:150` | the fewer-lifts half of the backup guard |
+| 404 treated as missing on every request | `firebase-rest.ts:280` | a 404 on the upload would read as success |
+| `dates.length < 2` to `<= 2` | `deload.ts:127` | `deloadDates` agreeing with `deloadStatus` at exactly two lift days |
+| maintain `<= -0.5` to `<` | `calculations.ts:943` | the maintenance boundary at exactly -0.5 |
+| maintain `>= 0.5` to `>` | `calculations.ts:951` | the maintenance boundary at exactly +0.5 |
+| surplus `>= 1` to `>` | `calculations.ts:971` | the surplus ceiling at exactly 1 |
+| `under = target < 2200` to `<=` | `calculations.ts:141` | "already under" at exactly 2200 |
+| `atFloor` `<` to `<=` | `calculations.ts:1146` | the wording of the adherence hold |
+
+Suggested sequence: 30 first (data loss, with the screen-through-database test), then 31, 32, 33 and 34 (they share the Log and Lifting screens), then 36, 37 and 38 together (the number rules), then the rest by number. 44 and 45 need a decision before work.
 
 ## Open: unverified, and untested on a device
 
@@ -106,4 +170,5 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 ## Open: code health
 
 - `calculations.ts` is about 1,150 lines mixing dates, targets, the schedule, run helpers, adherence and the suggestion engine.
+- Unused outside tests: `parseTimeOfDay`, `formatTimeOfDay`'s `clock24` option, `suggestedTrainingDays`, `missingEquipment`, `sessionProgress`, `components/ui/collapsible.tsx`; `reminderTriggers` takes a `dailyMin` it ignores; `external-link.tsx`, `app-tabs.web.tsx`, `animated-icon.web.tsx` and the android blocks in `app.json` and `eas.json` serve platforms the app does not ship on; the comment at `cloud-backup.ts:67-68` ("Serialized rather than nested") is stale, variations go out as an object. *Review (2026-11-10).*
 - `db/queries.ts` imports a type from `lib/cloud-backup`, and four `lib` files (`export-file`, `health-source`, `firebase-rest`, `reminder-source`) import `@/dev/faults`, so production code depends on the dev module (a no-op in production).
