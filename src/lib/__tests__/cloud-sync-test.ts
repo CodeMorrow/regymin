@@ -752,7 +752,15 @@ describe('what the phone remembers between a backup, a restore and the next back
   // The guard rests on one identity: the time a backup is written with is the time the phone records,
   // and the time a restore records is the time the stored backup carries. Wired end to end here, with
   // the phone's memory and the cloud's one document both real.
+  // Each reading of the clock is a second later than the last, so a backup that recorded "now" instead of
+  // the time it wrote would differ from it; with the real clock the two readings usually share a millisecond.
+  afterEach(() => jest.restoreAllMocks());
   function wired() {
+    const realToISOString = Date.prototype.toISOString;
+    let tick = 0;
+    jest.spyOn(Date.prototype, 'toISOString').mockImplementation(function () {
+      return realToISOString.call(new Date(Date.UTC(2026, 7, 20, 0, 0, tick++)));
+    });
     const ctx = load();
     let remembered: string | null = null;
     let document: { json: string } | null = null;
