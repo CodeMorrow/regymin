@@ -3,9 +3,27 @@ import { addDays, differenceInCalendarDays, parseISO } from 'date-fns';
 import type { DailyEntry } from '@/db/schema';
 
 import { toDateKey } from '@/lib/dates';
-import { CALORIE_FLOOR, type MacroTargets, type TrainingPhase, calculateTargets, trainingPhase, weightForTargets } from '@/lib/targets';
+import {
+  CALORIE_FLOOR,
+  type MacroTargets,
+  type TrainingPhase,
+  calculateTargets,
+  trainingPhase,
+  weightForTargets,
+} from '@/lib/targets';
 import { DEFAULT_TRAINING_DAYS, plannedSessionDays } from '@/lib/schedule';
-import { type NonNegotiable, SOLID_ADHERENCE_DAYS, type WeeklySummary, allWeeklySummaries, completedWeeks, lowEnergyDayCount, lowSleepQualityDayCount, nonNegotiables, proteinAdherencePct, workoutCompletion } from '@/lib/weekly';
+import {
+  type NonNegotiable,
+  SOLID_ADHERENCE_DAYS,
+  type WeeklySummary,
+  allWeeklySummaries,
+  completedWeeks,
+  lowEnergyDayCount,
+  lowSleepQualityDayCount,
+  nonNegotiables,
+  proteinAdherencePct,
+  workoutCompletion,
+} from '@/lib/weekly';
 
 /** The cut the weekly review suggests, as a calorie change per day: the larger first. */
 const CUT_RANGE_CAL = [-150, -100] as const;
