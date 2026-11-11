@@ -101,6 +101,15 @@ describe('progressAgainst', () => {
     expect(progressAgainst(swapped, entries)).toMatchObject({ logged: 3, total: 3, isComplete: true });
   });
 
+  it('completes for every program, including the extras', () => {
+    // Mobility and Core are selectable sessions too, and a finisher after ten minutes of
+    // mobility is a legitimate thing to want.
+    for (const program of ['Full Body', 'Posterior', 'Push/Pull', 'Mobility', 'Core'] as const) {
+      const names = exercisesFor(program, 'A').map((e) => e.name);
+      expect(progressAgainst(names, names.map((n) => entryFor(n))).isComplete).toBe(true);
+    }
+  });
+
   it('is not complete when the list is empty', () => {
     // An empty session is not a finished one, and reporting 0 of 0 as complete would offer
     // a finisher for a workout nobody did.
