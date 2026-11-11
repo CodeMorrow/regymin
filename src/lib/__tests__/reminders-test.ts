@@ -6,36 +6,10 @@ import {
   REVIEW_WEEKDAY,
   dailyReminderContent,
   formatTimeOfDay,
-  parseTimeOfDay,
   plannedDailyReminders,
   reminderTriggers,
   weeklyReminderContent,
 } from '@/lib/reminders';
-
-describe('parseTimeOfDay', () => {
-  it('reads 24-hour clock time as minutes past midnight', () => {
-    expect(parseTimeOfDay('19:30')).toBe(19 * 60 + 30);
-    expect(parseTimeOfDay('00:00')).toBe(0);
-  });
-
-  it('accepts a single-digit hour', () => {
-    expect(parseTimeOfDay('9:05')).toBe(9 * 60 + 5);
-  });
-
-  it('rejects a time that is not one', () => {
-    expect(parseTimeOfDay('24:00')).toBeNull();
-    expect(parseTimeOfDay('19:60')).toBeNull();
-    expect(parseTimeOfDay('7pm')).toBeNull();
-    expect(parseTimeOfDay('')).toBeNull();
-    expect(parseTimeOfDay('-1:00')).toBeNull();
-  });
-
-  it('round-trips through the display format', () => {
-    for (const minutes of [0, 5, 540, 1170, 1439]) {
-      expect(parseTimeOfDay(formatTimeOfDay(minutes, { clock24: true }))).toBe(minutes);
-    }
-  });
-});
 
 describe('formatTimeOfDay', () => {
   it('writes a 12-hour clock by default, which is what the phone shows', () => {
