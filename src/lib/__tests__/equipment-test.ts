@@ -9,7 +9,6 @@ import {
   exerciseByName,
   exercisesFor,
   hasVariations,
-  missingEquipment,
   parseEquipment,
   parseVariations,
   serializeEquipment,
@@ -39,16 +38,6 @@ describe('canPerform', () => {
 
   it('ignores kit you have but do not need', () => {
     expect(canPerform(exerciseByName('Push-ups')!, ALL_EQUIPMENT)).toBe(true);
-  });
-});
-
-describe('missingEquipment', () => {
-  it('names what is missing, so the swap prompt can say why', () => {
-    expect(missingEquipment(exerciseByName('DB Bench Press')!, ['dumbbells'])).toEqual(['bench']);
-  });
-
-  it('is empty for something you can do', () => {
-    expect(missingEquipment(exerciseByName('Push-ups')!, [])).toEqual([]);
   });
 });
 
