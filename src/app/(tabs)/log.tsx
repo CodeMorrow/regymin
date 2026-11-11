@@ -37,6 +37,7 @@ import {
   healthFilledKeys,
   type HealthKey,
   type LogFieldKey,
+  type LogForm,
 } from '@/lib/log-form';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
@@ -62,16 +63,6 @@ const FIELDS: { key: LogFieldKey; label: string; unit: string; keyboard: 'decima
   { key: 'steps', label: 'Steps', unit: '', keyboard: 'number-pad' },
 ];
 
-const emptyValues: Record<LogFieldKey, string> = {
-  weight: '',
-  waistInches: '',
-  calories: '',
-  protein: '',
-  water: '',
-  sleepHours: '',
-  steps: '',
-};
-
 export default function LogScreen() {
   const db = useSQLiteContext();
   const router = useRouter();
@@ -79,21 +70,16 @@ export default function LogScreen() {
   const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
   const today = useToday();
   const [date, setDate] = useState(() => linkedDay(dateParam) ?? today);
-  const [values, setValues] = useState<Record<LogFieldKey, string>>(emptyValues);
-  const [workoutType, setWorkoutType] = useState(workoutTypeForDate(date, DEFAULT_TRAINING_DAYS));
-  // Empty string means "not rated" -- no option is selected, and it saves as null.
-  const [energy, setEnergy] = useState('');
-  const [sleepQuality, setSleepQuality] = useState('');
-  const [lifeHappened, setLifeHappened] = useState(false);
-  const [runDistance, setRunDistance] = useState('');
-  const [runDuration, setRunDuration] = useState('');
+  const [form, setForm] = useState<LogForm>(() =>
+    entryToForm(blankDailyEntry(date), workoutTypeForDate(date, DEFAULT_TRAINING_DAYS))
+  );
+  const { values, workoutType, energy, sleepQuality, lifeHappened, runDistance, runDuration, notes } = form;
   /** Written by the wheel, shown here, never editable as text -- a field would let the log
    *  disagree with what you actually spun. */
   const [finisher, setFinisher] = useState<string | null>(null);
   /** Revealed on demand, like the Lifting screen's. A wheel sitting at the bottom of every
    *  run day reads as something you owe. */
   const [wheel, setWheel] = useState<Finisher[] | null>(null);
-  const [notes, setNotes] = useState('');
   /** Fields filled from Health rather than typed, so the screen can say where they came from. */
   const [fromHealth, setFromHealth] = useState<Set<HealthKey>>(new Set());
   const [unreadable, setUnreadable] = useState<HealthPart[]>([]);
@@ -176,18 +162,10 @@ export default function LogScreen() {
           filled = healthFilledKeys(stored, entry);
         }
 
-        const form = entryToForm(entry, workoutTypeForDate(date, settings.trainingDays, settings.runDays));
-        setValues(form.values);
+        setForm(entryToForm(entry, workoutTypeForDate(date, settings.trainingDays, settings.runDays)));
         setFromHealth(filled);
         setUnreadable(notRead);
-        setWorkoutType(form.workoutType);
-        setEnergy(form.energy);
-        setSleepQuality(form.sleepQuality);
-        setLifeHappened(form.lifeHappened);
-        setRunDistance(form.runDistance);
-        setRunDuration(form.runDuration);
         setFinisher(entry.finisher);
-        setNotes(form.notes);
         dirtyRef.current = false;
         setSaved(false);
       } catch (error) {
@@ -317,14 +295,10 @@ export default function LogScreen() {
               }
               // Today has no entry again, so today's reminder comes back.
               if (date === today) rescheduleReminders(db).catch(() => {});
-              setValues(emptyValues);
-              setEnergy('');
-              setSleepQuality('');
-              setLifeHappened(false);
-              setRunDistance('');
-              setRunDuration('');
+              // Everything blanks except the workout, which is a default rather than something
+              // the cleared day held.
+              setForm((prev) => entryToForm(blankDailyEntry(date), prev.workoutType));
               setFinisher(null);
-              setNotes('');
               setFromHealth(new Set());
               setHasEntry(false);
               dirtyRef.current = false;
@@ -338,16 +312,7 @@ export default function LogScreen() {
   };
 
   const handleSave = () => {
-    const entry = formToPatch(date, {
-      values,
-      workoutType,
-      energy,
-      sleepQuality,
-      lifeHappened,
-      runDistance,
-      runDuration,
-      notes,
-    });
+    const entry = formToPatch(date, form);
     run(
       async () => {
         writingRef.current = true;
@@ -406,7 +371,7 @@ export default function LogScreen() {
           value={workoutType}
           onChange={(next) => {
             markDirty();
-            setWorkoutType(next);
+            setForm((prev) => ({ ...prev, workoutType: next }));
           }}
           wrap
           disabled={isSaving || isLoading}
@@ -426,7 +391,7 @@ export default function LogScreen() {
                 value={runDistance}
                 onChangeText={(text) => {
                   markDirty();
-                  setRunDistance(text);
+                  setForm((prev) => ({ ...prev, runDistance: text }));
                   dropHealthNote('runDistance');
                 }}
                 keyboardType="decimal-pad"
@@ -441,7 +406,7 @@ export default function LogScreen() {
                 value={runDuration}
                 onChangeText={(text) => {
                   markDirty();
-                  setRunDuration(text);
+                  setForm((prev) => ({ ...prev, runDuration: text }));
                   dropHealthNote('runDuration');
                 }}
                 keyboardType="numbers-and-punctuation"
@@ -509,7 +474,7 @@ export default function LogScreen() {
               value={values[f.key]}
               onChangeText={(text) => {
                 markDirty();
-                setValues((prev) => ({ ...prev, [f.key]: text }));
+                setForm((prev) => ({ ...prev, values: { ...prev.values, [f.key]: text } }));
                 dropHealthNote(f.key);
               }}
               keyboardType={f.keyboard}
@@ -533,7 +498,7 @@ export default function LogScreen() {
           // Re-tapping clears back to unrated, matching the energy scale.
           onChange={(v) => {
             markDirty();
-            setSleepQuality((prev) => (prev === v ? '' : v));
+            setForm((prev) => ({ ...prev, sleepQuality: prev.sleepQuality === v ? '' : v }));
           }}
           accessibilityLabelFor={(v) => `Sleep quality ${v} of 5`}
           disabled={isSaving || isLoading}
@@ -554,7 +519,7 @@ export default function LogScreen() {
           // there's no way to undo a mis-tap on a field that's legitimately optional.
           onChange={(v) => {
             markDirty();
-            setEnergy((prev) => (prev === v ? '' : v));
+            setForm((prev) => ({ ...prev, energy: prev.energy === v ? '' : v }));
           }}
           accessibilityLabelFor={(v) => `Energy ${v} of 5`}
           disabled={isSaving || isLoading}
@@ -568,7 +533,7 @@ export default function LogScreen() {
             value={lifeHappened}
             onValueChange={(next) => {
               markDirty();
-              setLifeHappened(next);
+              setForm((prev) => ({ ...prev, lifeHappened: next }));
             }}
             disabled={isSaving || isLoading}
             trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
@@ -589,7 +554,7 @@ export default function LogScreen() {
           value={notes}
           onChangeText={(text) => {
             markDirty();
-            setNotes(text);
+            setForm((prev) => ({ ...prev, notes: text }));
           }}
           multiline
           style={styles.notesInput}
