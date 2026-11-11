@@ -1,11 +1,11 @@
-import { addDays, differenceInCalendarDays, format, parseISO, startOfWeek, subDays } from 'date-fns';
+import { addDays, differenceInCalendarDays, parseISO, startOfWeek, subDays } from 'date-fns';
 
 import { EXTRA_PROGRAMS, PROGRAMS, RETIRED_PROGRAMS, type ScheduledProgram } from '@/constants/exercises';
 import type { DailyEntry } from '@/db/schema';
 
-export function toDateKey(date: Date): string {
-  return format(date, 'yyyy-MM-dd');
-}
+import { toDateKey } from '@/lib/dates';
+
+export * from './dates';
 
 /** The one place "is this a usable number" is defined -- null for NaN/Infinity. */
 export function toFiniteOrNull(n: number): number | null {
