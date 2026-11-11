@@ -1,5 +1,5 @@
 import { DATABASE_VERSION } from '@/db/schema';
-import type { DailyEntry, LiftEntry, Settings } from '@/db/schema';
+import type { BackupLift, BackupPayload, DailyEntry, LiftEntry, Settings } from '@/db/schema';
 import { ALL_EQUIPMENT, VARIATIONS, parseEquipment, parseVariations, type Variation } from '@/constants/exercises';
 import { linkedDay } from '@/lib/linked-day';
 import { DEFAULT_TRAINING_DAYS, toFiniteOrNull } from '@/lib/calculations';
@@ -27,20 +27,7 @@ const LEGACY_BACKUP_FORMAT = 1;
  *  limit rather than up against it. Measured (see cloud-backup-test). */
 export const MAX_BACKUP_BYTES = 900_000;
 
-/** A lift as backed up: everything except the local AUTOINCREMENT rowid, which is
- *  meaningless off this device. */
-export type BackupLift = Omit<LiftEntry, 'id'>;
-
-export interface BackupPayload {
-  format: number;
-  /** `PRAGMA user_version` when the backup was taken -- which columns it contains. */
-  schemaVersion: number;
-  createdAt: string; // ISO 8601
-  appVersion: string;
-  dailyEntries: DailyEntry[];
-  liftEntries: BackupLift[];
-  settings: Omit<Settings, 'id'>;
-}
+export type { BackupLift, BackupPayload } from '@/db/schema';
 
 export type ParseResult =
   | { ok: true; payload: BackupPayload }

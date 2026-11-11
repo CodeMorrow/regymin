@@ -8,8 +8,7 @@ import {
   serializeEquipment,
   serializeVariations,
 } from '@/constants/exercises';
-import type { DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
-import type { BackupPayload } from '@/lib/cloud-backup';
+import type { BackupPayload, DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
 import type { StrengthSet } from '@/lib/strength';
 import {
   DEFAULT_DEFICIT_CALORIES,
