@@ -1,16 +1,18 @@
-import { addDays, differenceInCalendarDays, parseISO, startOfWeek, subDays } from 'date-fns';
+import { addDays, differenceInCalendarDays, parseISO } from 'date-fns';
 
 import type { DailyEntry } from '@/db/schema';
 
 import { toDateKey } from '@/lib/dates';
 import { CALORIE_FLOOR, type MacroTargets, type TrainingPhase, calculateTargets, trainingPhase, weightForTargets } from '@/lib/targets';
-import { DEFAULT_TRAINING_DAYS, isTrainingProgram, plannedSessionDays } from '@/lib/schedule';
+import { DEFAULT_TRAINING_DAYS, plannedSessionDays } from '@/lib/schedule';
+import { type NonNegotiable, SOLID_ADHERENCE_DAYS, type WeeklySummary, allWeeklySummaries, completedWeeks, lowEnergyDayCount, lowSleepQualityDayCount, nonNegotiables, proteinAdherencePct, workoutCompletion } from '@/lib/weekly';
 
 export * from './dates';
 export * from './measure';
 export * from './targets';
 export * from './schedule';
 export * from './run';
+export * from './weekly';
 
 /** The cut the weekly review suggests, as a calorie change per day: the larger first. */
 const CUT_RANGE_CAL = [-150, -100] as const;
@@ -43,177 +45,6 @@ function floorHold(
   };
 }
 
-export interface WeeklySummary {
-  weekStart: string;
-  avgWeight: number | null;
-  changeFromPriorWeek: number | null;
-  /** Waist for the week, in inches. Usually a single measurement rather than an average --
-   *  it is measured weekly, not daily. */
-  avgWaist: number | null;
-  /** Inches gained (+) or lost (-) versus the prior week, or null if either week has no
-   *  measurement. Skipping a week must not read as a change of zero. */
-  waistChangeFromPriorWeek: number | null;
-  avgCalories: number | null;
-  avgProtein: number | null;
-  avgWater: number | null;
-  avgSleepHours: number | null;
-  avgSleepQuality: number | null;
-  avgSteps: number | null;
-  avgEnergy: number | null;
-  daysLogged: number;
-  /** Days this week with a weight -- what `avgWeight` stands on. Not `daysLogged`, which also
-   *  counts a day with only calories. Derived, never stored. */
-  weighIns: number;
-  /** The same count for the week before, which `changeFromPriorWeek` is measured against. */
-  priorWeighIns: number;
-}
-
-/**
- * Whether a day was actually logged.
- *
- * Weight or calories, because those are the two the daily entry exists for -- and because
- * a row is not proof of one. The finisher wheel writes a row on its own, so a day that
- * exists only because you spun a wheel has to stay distinguishable from a day you filled
- * in. Defined once here and shared, so the weekly count and the 30-day count cannot
- * quietly disagree about what "logged" means.
- */
-export function isDayLogged(entry: DailyEntry): boolean {
-  return entry.weight != null || entry.calories != null;
-}
-
-function avgOf(values: (number | null)[]): number | null {
-  const nonNull = values.filter((v): v is number => v != null);
-  if (nonNull.length === 0) return null;
-  return nonNull.reduce((sum, v) => sum + v, 0) / nonNull.length;
-}
-
-/** Mon-Sun ISO week summary for the week containing `date`. */
-export function weeklySummaryForDate(entries: DailyEntry[], date: string): WeeklySummary {
-  const weekStart = toDateKey(startOfWeek(parseISO(date), { weekStartsOn: 1 }));
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
-  const priorWeekStart = toDateKey(subDays(parseISO(weekStart), 7));
-  const priorWeekEnd = toDateKey(subDays(parseISO(weekStart), 1));
-
-  const thisWeek = entries.filter((e) => e.date >= weekStart && e.date <= weekEnd);
-  const priorWeek = entries.filter((e) => e.date >= priorWeekStart && e.date <= priorWeekEnd);
-
-  const avgWeight = avgOf(thisWeek.map((e) => e.weight));
-  const priorAvgWeight = avgOf(priorWeek.map((e) => e.weight));
-  const avgWaist = avgOf(thisWeek.map((e) => e.waistInches));
-  const priorAvgWaist = avgOf(priorWeek.map((e) => e.waistInches));
-
-  return {
-    weekStart,
-    avgWeight,
-    changeFromPriorWeek: avgWeight != null && priorAvgWeight != null ? avgWeight - priorAvgWeight : null,
-    avgWaist,
-    waistChangeFromPriorWeek: avgWaist != null && priorAvgWaist != null ? avgWaist - priorAvgWaist : null,
-    avgCalories: avgOf(thisWeek.map((e) => e.calories)),
-    avgProtein: avgOf(thisWeek.map((e) => e.protein)),
-    avgWater: avgOf(thisWeek.map((e) => e.water)),
-    avgSleepHours: avgOf(thisWeek.map((e) => e.sleepHours)),
-    avgSleepQuality: avgOf(thisWeek.map((e) => e.sleepQuality)),
-    avgSteps: avgOf(thisWeek.map((e) => e.steps)),
-    avgEnergy: avgOf(thisWeek.map((e) => e.energyRating)),
-    daysLogged: thisWeek.filter(isDayLogged).length,
-    weighIns: thisWeek.filter((e) => e.weight != null).length,
-    priorWeighIns: priorWeek.filter((e) => e.weight != null).length,
-  };
-}
-
-/**
- * All ISO weeks (Mon-Sun) from the first logged entry through the week containing `asOfDate`
- * (today when omitted), most recent first.
- *
- * Takes the day rather than reading the clock for the callers that already have one: the
- * weekly review is asked about a specific day, and a list that quietly stopped at the real
- * today would review the wrong week for any other.
- */
-export function allWeeklySummaries(entries: DailyEntry[], asOfDate?: string): WeeklySummary[] {
-  if (entries.length === 0) return [];
-  const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
-  const firstWeekStart = startOfWeek(parseISO(sorted[0].date), { weekStartsOn: 1 });
-  const asOf = asOfDate ? parseISO(asOfDate) : new Date();
-
-  const summaries: WeeklySummary[] = [];
-  let cursor = firstWeekStart;
-  while (cursor <= asOf) {
-    summaries.push(weeklySummaryForDate(entries, toDateKey(cursor)));
-    cursor = addDays(cursor, 7);
-  }
-  return summaries.reverse();
-}
-
-/**
- * Filters to weeks that have fully elapsed as of `asOfDate`, most recent first.
- *
- * The current in-progress week is deliberately excluded from anything that draws a
- * conclusion from a trend: its average covers however many days happen to have been
- * logged so far, so a Monday weigh-in alone becomes a whole "week" that reads as a
- * huge swing against the prior full week. Display surfaces (History) can happily show
- * the partial week; the review and the suggestion engine must not act on it.
- */
-export function completedWeeks(weeks: WeeklySummary[], asOfDate: string): WeeklySummary[] {
-  return weeks.filter((w) => toDateKey(addDays(parseISO(w.weekStart), 6)) < asOfDate);
-}
-
-/**
- * Percentage of the week's seven calendar days that hit the protein target.
- *
- * Denominated by all 7 days, not by days logged: a day with no protein entry is a day
- * the target wasn't demonstrably hit, and dividing by days-logged would let someone who
- * logged only their two best days show 100% adherence.
- */
-export function proteinAdherencePct(
-  entries: DailyEntry[],
-  weekStart: string,
-  proteinTarget: number | null
-): number | null {
-  if (proteinTarget == null || proteinTarget <= 0) return null;
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
-  const hits = entries.filter(
-    (e) => e.date >= weekStart && e.date <= weekEnd && e.protein != null && e.protein >= proteinTarget
-  ).length;
-  return Math.round((hits / 7) * 100);
-}
-
-/**
- * Training days completed in the week, against the split's planned lift days.
- *
- * A day counts if it was tagged with a lifting day type on the Log screen *or* has lift
- * entries recorded on the Lifting screen. Counting only the tag reported real sessions as
- * missed -- you can log every set and rep for an exercise without ever touching the Log
- * tab's workout picker, and that undercount feeds the weekly review and the adherence
- * picture behind the calorie suggestion.
- */
-export function workoutCompletion(
-  entries: DailyEntry[],
-  weekStart: string,
-  liftDates: readonly string[] = [],
-  plannedSessions: number = DEFAULT_TRAINING_DAYS.length
-): { logged: number; planned: number; pct: number } {
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
-  const inWeek = (date: string) => date >= weekStart && date <= weekEnd;
-  const planned = Math.max(0, plannedSessions);
-
-  // A Set of dates, so a day that is both tagged and lifted counts once. Note this counts
-  // sessions, not scheduled sessions: a Monday workout done on Tuesday still counts, which
-  // is the whole point of the schedule being a recommendation.
-  const trainedDates = new Set<string>();
-  for (const e of entries) {
-    if (inWeek(e.date) && isTrainingProgram(e.workoutType)) trainedDates.add(e.date);
-  }
-  for (const date of liftDates) {
-    if (inWeek(date)) trainedDates.add(date);
-  }
-
-  const logged = trainedDates.size;
-  // planned can only be 0 through a corrupt setting, but dividing by it would put NaN on
-  // the dashboard rather than failing anywhere visible.
-  const pct = planned === 0 ? 0 : Math.round((Math.min(logged, planned) / planned) * 100);
-  return { logged, planned, pct };
-}
-
 /**
  * The fewest weigh-ins a week may stand on before its average is compared with another's.
  *
@@ -241,10 +72,6 @@ const FAST_LOSS_LB_PER_WEEK = 1.5;
  */
 const SURPLUS_FLOOR_LB_PER_WEEK = 0.2;
 const SURPLUS_CEILING_LB_PER_WEEK = 1;
-/** "Solid adherence" is defined by the weekly review question "Did I hit my protein target
- *  most days (5+/7)?" -- expressed as days rather than a round percentage so the threshold
- *  stays tied to that definition instead of drifting to an invented number. */
-const SOLID_ADHERENCE_DAYS = 5;
 const SOLID_ADHERENCE_PCT = Math.round((SOLID_ADHERENCE_DAYS / 7) * 100);
 /**
  * Waist loss, in inches, big enough to be a measurement rather than tape noise.
@@ -254,94 +81,8 @@ const SOLID_ADHERENCE_PCT = Math.round((SOLID_ADHERENCE_DAYS / 7) * 100);
  * calorie cut on the strength of how you happened to hold the tape.
  */
 const MEANINGFUL_WAIST_LOSS_IN = 0.25;
-/** Energy/mood ratings strictly below this count as a "low" day. */
-const LOW_ENERGY_RATING = 3;
 /** This many low-energy days in a week means sleep/stress is the problem, not calories. */
 const LOW_ENERGY_DAYS_TRIGGER = 3;
-/** Sleep-quality ratings strictly below this count as a badly-slept night. */
-const LOW_SLEEP_QUALITY_RATING = 3;
-
-/** Days in the week rated below 3 on the 1-5 energy scale. Unrated days don't count --
- *  a day you never rated is not evidence of a bad one. */
-export function lowEnergyDayCount(entries: DailyEntry[], weekStart: string): number {
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
-  return entries.filter(
-    (e) => e.date >= weekStart && e.date <= weekEnd && e.energyRating != null && e.energyRating < LOW_ENERGY_RATING
-  ).length;
-}
-
-/** Nights in the week rated below 3 on the 1-5 sleep-quality scale. Unrated nights don't
- *  count -- a night you never rated is not evidence of a bad one. */
-export function lowSleepQualityDayCount(entries: DailyEntry[], weekStart: string): number {
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
-  return entries.filter(
-    (e) => e.date >= weekStart && e.date <= weekEnd && e.sleepQuality != null && e.sleepQuality < LOW_SLEEP_QUALITY_RATING
-  ).length;
-}
-
-/**
- * Percentage of the week's seven days that came in at or under the calorie target.
- *
- * Denominated by all 7 days for the same reason as protein: a day with nothing logged is
- * not a day you demonstrably stayed under anything.
- */
-export function calorieAdherencePct(
-  entries: DailyEntry[],
-  weekStart: string,
-  calorieTarget: number | null
-): number | null {
-  if (calorieTarget == null || calorieTarget <= 0) return null;
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
-  const hits = entries.filter(
-    (e) => e.date >= weekStart && e.date <= weekEnd && e.calories != null && e.calories <= calorieTarget
-  ).length;
-  return Math.round((hits / 7) * 100);
-}
-
-/** One of the plan's three non-negotiables, scored for a week. */
-export interface NonNegotiable {
-  label: string;
-  /** null when it cannot be scored at all (no targets set) -- which is not the same as
-   *  failed, and must not render as three broken promises because height is blank. */
-  met: boolean | null;
-  detail: string;
-}
-
-/**
- * The three things the week is held to: protein, calories, training.
- *
- * Protein and calories use the same 5-of-7 bar as the suggestion engine's adherence gate,
- * so "solid adherence" means one thing across the app. Training is all-or-nothing against
- * the split's planned days -- there is no partial credit for three of four sessions here,
- * because the point of a non-negotiable is that it is binary.
- */
-export function nonNegotiables(
-  entries: DailyEntry[],
-  weekStart: string,
-  targets: { calorieTarget: number; proteinTarget: number } | null,
-  liftDates: readonly string[] = [],
-  plannedSessions: number = DEFAULT_TRAINING_DAYS.length
-): NonNegotiable[] {
-  const proteinPct = proteinAdherencePct(entries, weekStart, targets?.proteinTarget ?? null);
-  const caloriePct = calorieAdherencePct(entries, weekStart, targets?.calorieTarget ?? null);
-  const workouts = workoutCompletion(entries, weekStart, liftDates, plannedSessions);
-
-  const daysOf = (pct: number) => Math.round((pct / 100) * 7);
-  const score = (pct: number | null): Omit<NonNegotiable, 'label'> =>
-    pct == null
-      ? { met: null, detail: 'No target set' }
-      : { met: daysOf(pct) >= SOLID_ADHERENCE_DAYS, detail: `${daysOf(pct)} of 7 days` };
-
-  return [
-    { label: 'Protein', ...score(proteinPct) },
-    { label: 'Calories', ...score(caloriePct) },
-    {
-      label: 'Training',
-      met: workouts.logged >= workouts.planned,
-      detail: `${workouts.logged} of ${workouts.planned} sessions`,
-    },
-  ];
-}
 
 export interface CalorieSuggestion {
   kind: 'cut' | 'add' | 'hold' | 'insufficient-data';
