@@ -1,0 +1,213 @@
+import {
+  LOG_FIELD_KEYS,
+  blankDailyEntry,
+  entryToForm,
+  formToPatch,
+  healthFilledKeys,
+  type LogForm,
+} from '@/lib/log-form';
+import { makeEntry } from './fixtures';
+
+const DATE = '2026-11-09';
+
+function blankForm(over: Partial<LogForm> = {}): LogForm {
+  return {
+    values: { weight: '', waistInches: '', calories: '', protein: '', water: '', sleepHours: '', steps: '' },
+    workoutType: 'Rest/Walk',
+    energy: '',
+    sleepQuality: '',
+    lifeHappened: false,
+    runDistance: '',
+    runDuration: '',
+    notes: '',
+    ...over,
+  };
+}
+
+describe('blankDailyEntry', () => {
+  it('is an entry with a date and nothing else recorded', () => {
+    expect(blankDailyEntry(DATE)).toEqual(makeEntry(DATE));
+  });
+});
+
+describe('entryToForm', () => {
+  it('shows an empty day as empty fields and the default workout', () => {
+    expect(entryToForm(blankDailyEntry(DATE), 'Full Body')).toEqual(blankForm({ workoutType: 'Full Body' }));
+  });
+
+  it('writes every stored number as text', () => {
+    const entry = makeEntry(DATE, {
+      weight: 201.4,
+      waistInches: 34.5,
+      calories: 2100,
+      protein: 160,
+      water: 80,
+      sleepHours: 7.5,
+      steps: 9000,
+      energyRating: 4,
+      sleepQuality: 2,
+    });
+    const form = entryToForm(entry, 'Rest/Walk');
+    expect(form.values).toEqual({
+      weight: '201.4',
+      waistInches: '34.5',
+      calories: '2100',
+      protein: '160',
+      water: '80',
+      sleepHours: '7.5',
+      steps: '9000',
+    });
+    expect(form.energy).toBe('4');
+    expect(form.sleepQuality).toBe('2');
+  });
+
+  it('keeps a zero, which is a value and not an absence', () => {
+    const form = entryToForm(makeEntry(DATE, { steps: 0, energyRating: 0 }), 'Rest/Walk');
+    expect(form.values.steps).toBe('0');
+    expect(form.energy).toBe('0');
+  });
+
+  it('prefers the stored workout over the default', () => {
+    expect(entryToForm(makeEntry(DATE, { workoutType: 'Run' }), 'Full Body').workoutType).toBe('Run');
+  });
+
+  it('shows a stored run duration as a clock and a missing note as empty', () => {
+    const form = entryToForm(makeEntry(DATE, { runDistanceMi: 3.1, runDurationSec: 1782 }), 'Run');
+    expect(form.runDistance).toBe('3.1');
+    expect(form.runDuration).toBe('29:42');
+    expect(form.notes).toBe('');
+  });
+
+  it('carries the flag and the note', () => {
+    const form = entryToForm(makeEntry(DATE, { lifeHappened: true, notes: 'travel' }), 'Rest/Walk');
+    expect(form.lifeHappened).toBe(true);
+    expect(form.notes).toBe('travel');
+  });
+});
+
+describe('formToPatch', () => {
+  it('never contains a finisher, which the wheel owns', () => {
+    expect('finisher' in formToPatch(DATE, blankForm())).toBe(false);
+  });
+
+  it('turns an empty form into nulls, keeping the date, workout and flag', () => {
+    expect(formToPatch(DATE, blankForm({ workoutType: 'Run' }))).toEqual({
+      date: DATE,
+      weight: null,
+      waistInches: null,
+      calories: null,
+      protein: null,
+      water: null,
+      sleepHours: null,
+      steps: null,
+      energyRating: null,
+      sleepQuality: null,
+      lifeHappened: false,
+      workoutType: 'Run',
+      runDistanceMi: null,
+      runDurationSec: null,
+      notes: null,
+    });
+  });
+
+  it('reads calories, protein and steps as whole numbers and the rest as measurements', () => {
+    const patch = formToPatch(
+      DATE,
+      blankForm({
+        values: {
+          weight: '185.4',
+          waistInches: '34.5',
+          calories: '2100.7',
+          protein: '150.9',
+          water: '64.5',
+          sleepHours: '7.5',
+          steps: '8000.9',
+        },
+      })
+    );
+    expect(patch).toMatchObject({
+      weight: 185.4,
+      waistInches: 34.5,
+      calories: 2100,
+      protein: 150,
+      water: 64.5,
+      sleepHours: 7.5,
+      steps: 8000,
+    });
+  });
+
+  it('reads the ratings as whole numbers and an unrated one as null', () => {
+    expect(formToPatch(DATE, blankForm({ energy: '3', sleepQuality: '5' }))).toMatchObject({
+      energyRating: 3,
+      sleepQuality: 5,
+    });
+    expect(formToPatch(DATE, blankForm({ energy: '', sleepQuality: '' }))).toMatchObject({
+      energyRating: null,
+      sleepQuality: null,
+    });
+  });
+
+  it('saves an empty note as null and a real one as typed', () => {
+    expect(formToPatch(DATE, blankForm({ notes: '' })).notes).toBeNull();
+    expect(formToPatch(DATE, blankForm({ notes: 'knee sore' })).notes).toBe('knee sore');
+  });
+
+  it('reads the run distance as a measurement and the duration as a clock or minutes', () => {
+    expect(formToPatch(DATE, blankForm({ runDistance: '3.1', runDuration: '29:42' }))).toMatchObject({
+      runDistanceMi: 3.1,
+      runDurationSec: 1782,
+    });
+    // A bare number is minutes.
+    expect(formToPatch(DATE, blankForm({ runDuration: '30' })).runDurationSec).toBe(1800);
+  });
+
+  it('carries the flag and the workout through', () => {
+    expect(formToPatch(DATE, blankForm({ lifeHappened: true, workoutType: 'Posterior' }))).toMatchObject({
+      lifeHappened: true,
+      workoutType: 'Posterior',
+    });
+  });
+
+  it('writes back what it was shown', () => {
+    const entry = makeEntry(DATE, {
+      weight: 201.4,
+      calories: 2100,
+      protein: 160,
+      steps: 9000,
+      energyRating: 4,
+      runDistanceMi: 3.1,
+      runDurationSec: 1782,
+      workoutType: 'Run',
+      notes: 'ok',
+    });
+    const { finisher: _finisher, ...expected } = entry;
+    expect(formToPatch(DATE, entryToForm(entry, 'Rest/Walk'))).toEqual(expected);
+  });
+});
+
+describe('healthFilledKeys', () => {
+  it('is empty when Health added nothing', () => {
+    const stored = makeEntry(DATE, { weight: 200 });
+    expect(healthFilledKeys(stored, stored).size).toBe(0);
+  });
+
+  it.each(LOG_FIELD_KEYS)('names %s when it was blank and Health supplied it', (key) => {
+    const merged = makeEntry(DATE, { [key]: 5 });
+    expect([...healthFilledKeys(makeEntry(DATE), merged)]).toEqual([key]);
+  });
+
+  it('names the run distance and duration', () => {
+    const merged = makeEntry(DATE, { runDistanceMi: 3, runDurationSec: 1800 });
+    expect([...healthFilledKeys(makeEntry(DATE), merged)].sort()).toEqual(['runDistance', 'runDuration']);
+  });
+
+  it('does not name a value you had already entered', () => {
+    const stored = makeEntry(DATE, { weight: 200, runDistanceMi: 2, runDurationSec: 900 });
+    const merged = makeEntry(DATE, { weight: 200, steps: 7000, runDistanceMi: 2, runDurationSec: 900 });
+    expect([...healthFilledKeys(stored, merged)]).toEqual(['steps']);
+  });
+
+  it('does not name a field Health left blank', () => {
+    expect(healthFilledKeys(makeEntry(DATE), makeEntry(DATE)).size).toBe(0);
+  });
+});

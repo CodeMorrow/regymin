@@ -28,10 +28,16 @@ import { LoadFailure } from '@/components/load-failure';
 import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
 import { hasLoggedRun } from '@/lib/session';
 import { useAsyncAction } from '@/hooks/use-async-action';
-import type { DailyEntryPatch } from '@/db/queries';
-import type { DailyEntry } from '@/db/schema';
 import { describeUnreadable, type HealthPart } from '@/lib/health';
 import { linkedDay } from '@/lib/linked-day';
+import {
+  blankDailyEntry,
+  entryToForm,
+  formToPatch,
+  healthFilledKeys,
+  type HealthKey,
+  type LogFieldKey,
+} from '@/lib/log-form';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
 import {
@@ -39,18 +45,14 @@ import {
   DEFAULT_TRAINING_DAYS,
   SLEEP_QUALITY_OPTIONS,
   workoutTypeForDate,
-  formatDuration,
   parseDurationInput,
-  parseIntInput,
   parseNumberInput,
   runPace,
   RUN_LABEL,
   WORKOUT_TYPE_OPTIONS,
 } from '@/lib/calculations';
 
-type FieldKey = 'weight' | 'waistInches' | 'calories' | 'protein' | 'water' | 'sleepHours' | 'steps';
-
-const FIELDS: { key: FieldKey; label: string; unit: string; keyboard: 'decimal-pad' | 'number-pad' }[] = [
+const FIELDS: { key: LogFieldKey; label: string; unit: string; keyboard: 'decimal-pad' | 'number-pad' }[] = [
   { key: 'weight', label: 'Weight', unit: 'lb', keyboard: 'decimal-pad' },
   { key: 'waistInches', label: 'Waist', unit: 'in', keyboard: 'decimal-pad' },
   { key: 'calories', label: 'Calories', unit: 'kcal', keyboard: 'number-pad' },
@@ -60,25 +62,7 @@ const FIELDS: { key: FieldKey; label: string; unit: string; keyboard: 'decimal-p
   { key: 'steps', label: 'Steps', unit: '', keyboard: 'number-pad' },
 ];
 
-const FIELD_KEYS = ['weight', 'waistInches', 'calories', 'protein', 'water', 'sleepHours', 'steps'] as const;
-
-/** What can carry a "From Health" note: the seven value fields, and the two run fields, which
- *  live on their own card. */
-type HealthKey = FieldKey | 'runDistance' | 'runDuration';
-
-/** FieldKey -> the DailyEntry property it maps to. Only `protein` and `water` differ in
- *  name, but going through a map keeps the provenance check honest if that changes. */
-const STORED_KEY: Record<FieldKey, keyof DailyEntry> = {
-  weight: 'weight',
-  waistInches: 'waistInches',
-  calories: 'calories',
-  protein: 'protein',
-  water: 'water',
-  sleepHours: 'sleepHours',
-  steps: 'steps',
-};
-
-const emptyValues: Record<FieldKey, string> = {
+const emptyValues: Record<LogFieldKey, string> = {
   weight: '',
   waistInches: '',
   calories: '',
@@ -95,7 +79,7 @@ export default function LogScreen() {
   const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
   const today = useToday();
   const [date, setDate] = useState(() => linkedDay(dateParam) ?? today);
-  const [values, setValues] = useState<Record<FieldKey, string>>(emptyValues);
+  const [values, setValues] = useState<Record<LogFieldKey, string>>(emptyValues);
   const [workoutType, setWorkoutType] = useState(workoutTypeForDate(date, DEFAULT_TRAINING_DAYS));
   // Empty string means "not rated" -- no option is selected, and it saves as null.
   const [energy, setEnergy] = useState('');
@@ -178,60 +162,32 @@ export default function LogScreen() {
         if (signal.cancelled) return;
         setHasEntry(existing != null);
 
-        const stored: DailyEntry = existing ?? {
-          date,
-          weight: null,
-          waistInches: null,
-          sleepQuality: null,
-          lifeHappened: false,
-          runDistanceMi: null,
-          runDurationSec: null,
-          finisher: null,
-          calories: null,
-          protein: null,
-          water: null,
-          sleepHours: null,
-          steps: null,
-          energyRating: null,
-          workoutType: null,
-          notes: null,
-        };
+        const stored = existing ?? blankDailyEntry(date);
 
         // Health only ever fills blanks, so a value you typed is never replaced.
         let entry = stored;
-        const filled = new Set<HealthKey>();
+        let filled = new Set<HealthKey>();
         let notRead: HealthPart[] = [];
         if (settings.healthSyncEnabled) {
           const health = await readHealthDay(date);
           if (signal.cancelled) return;
           entry = mergeHealthIntoEntry(stored, health);
           notRead = health.unreadable ?? [];
-          for (const key of FIELD_KEYS) {
-            if (stored[STORED_KEY[key]] == null && entry[STORED_KEY[key]] != null) filled.add(key);
-          }
-          if (stored.runDistanceMi == null && entry.runDistanceMi != null) filled.add('runDistance');
-          if (stored.runDurationSec == null && entry.runDurationSec != null) filled.add('runDuration');
+          filled = healthFilledKeys(stored, entry);
         }
 
-        setValues({
-          weight: entry.weight?.toString() ?? '',
-          waistInches: entry.waistInches?.toString() ?? '',
-          calories: entry.calories?.toString() ?? '',
-          protein: entry.protein?.toString() ?? '',
-          water: entry.water?.toString() ?? '',
-          sleepHours: entry.sleepHours?.toString() ?? '',
-          steps: entry.steps?.toString() ?? '',
-        });
+        const form = entryToForm(entry, workoutTypeForDate(date, settings.trainingDays, settings.runDays));
+        setValues(form.values);
         setFromHealth(filled);
         setUnreadable(notRead);
-        setWorkoutType(entry.workoutType ?? workoutTypeForDate(date, settings.trainingDays, settings.runDays));
-        setEnergy(entry.energyRating?.toString() ?? '');
-        setSleepQuality(entry.sleepQuality?.toString() ?? '');
-        setLifeHappened(entry.lifeHappened);
-        setRunDistance(entry.runDistanceMi?.toString() ?? '');
-        setRunDuration(formatDuration(entry.runDurationSec));
+        setWorkoutType(form.workoutType);
+        setEnergy(form.energy);
+        setSleepQuality(form.sleepQuality);
+        setLifeHappened(form.lifeHappened);
+        setRunDistance(form.runDistance);
+        setRunDuration(form.runDuration);
         setFinisher(entry.finisher);
-        setNotes(entry.notes ?? '');
+        setNotes(form.notes);
         dirtyRef.current = false;
         setSaved(false);
       } catch (error) {
@@ -382,26 +338,16 @@ export default function LogScreen() {
   };
 
   const handleSave = () => {
-    const entry: DailyEntryPatch = {
-      date,
-      weight: parseNumberInput(values.weight),
-      waistInches: parseNumberInput(values.waistInches),
-      calories: parseIntInput(values.calories),
-      protein: parseIntInput(values.protein),
-      water: parseNumberInput(values.water),
-      sleepHours: parseNumberInput(values.sleepHours),
-      steps: parseIntInput(values.steps),
-      energyRating: parseIntInput(energy),
-      sleepQuality: parseIntInput(sleepQuality),
-      lifeHappened,
+    const entry = formToPatch(date, {
+      values,
       workoutType,
-      runDistanceMi: parseNumberInput(runDistance),
-      runDurationSec: parseDurationInput(runDuration),
-      // `finisher` is deliberately absent. The wheel owns that column and writes it the
-      // moment it lands; including it here would write this screen's copy back over a
-      // finisher spun on the Lifting screen since this one was last read.
-      notes: notes || null,
-    };
+      energy,
+      sleepQuality,
+      lifeHappened,
+      runDistance,
+      runDuration,
+      notes,
+    });
     run(
       async () => {
         writingRef.current = true;
