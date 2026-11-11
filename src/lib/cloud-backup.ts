@@ -64,8 +64,6 @@ export function buildBackup(input: BackupInput): BackupPayload {
     liftEntries: input.liftEntries.map(({ id: _id, ...lift }) => lift),
     settings: {
       ...settingsFields(input.settings),
-      // Serialized rather than nested, so the payload matches the column exactly and a
-      // restore cannot introduce a shape the database has no place for.
       variations: input.settings.variations,
     },
   };
