@@ -141,6 +141,11 @@ describe('formToPatch', () => {
       energyRating: 3,
       sleepQuality: 5,
     });
+    // Whole numbers even from a stray decimal: the scale has no 3.7.
+    expect(formToPatch(DATE, blankForm({ energy: '3.7', sleepQuality: '4.2' }))).toMatchObject({
+      energyRating: 3,
+      sleepQuality: 4,
+    });
     expect(formToPatch(DATE, blankForm({ energy: '', sleepQuality: '' }))).toMatchObject({
       energyRating: null,
       sleepQuality: null,
