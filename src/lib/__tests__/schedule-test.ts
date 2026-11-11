@@ -5,7 +5,6 @@ import {
   isTrainingProgram,
   parseTrainingDays,
   programForDate,
-  serializeTrainingDays,
   workoutCompletion,
   workoutTypeForDate,
   formatDuration,
@@ -169,11 +168,11 @@ describe('workoutCompletion', () => {
 
 describe('training day storage', () => {
   it('round-trips through the stored string', () => {
-    expect(parseTrainingDays(serializeTrainingDays([1, 3, 5]))).toEqual([1, 3, 5]);
+    expect(parseTrainingDays(serializeWeekdays([1, 3, 5]))).toEqual([1, 3, 5]);
   });
 
   it('stores days in week order regardless of input order', () => {
-    expect(serializeTrainingDays([5, 1, 3])).toBe('1,3,5');
+    expect(serializeWeekdays([5, 1, 3])).toBe('1,3,5');
   });
 
   it('falls back to the default rather than an empty week', () => {
@@ -197,8 +196,8 @@ describe('training day storage', () => {
     // would leave no training days at all reverts to the default rather than making
     // every week 0 of 0 and the Training non-negotiable meaningless.
     expect(parseTrainingDays('8,9')).toEqual(DEFAULT_TRAINING_DAYS);
-    expect(serializeTrainingDays([])).toBe('');
-    expect(parseTrainingDays(serializeTrainingDays([]))).toEqual(DEFAULT_TRAINING_DAYS);
+    expect(serializeWeekdays([])).toBe('');
+    expect(parseTrainingDays(serializeWeekdays([]))).toEqual(DEFAULT_TRAINING_DAYS);
   });
 });
 

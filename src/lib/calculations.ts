@@ -294,8 +294,6 @@ export function serializeWeekdays(days: readonly number[]): string {
   return orderTrainingDays(days).join(',');
 }
 
-export const serializeTrainingDays = serializeWeekdays;
-
 /**
  * Parses the `run_days` column.
  *
