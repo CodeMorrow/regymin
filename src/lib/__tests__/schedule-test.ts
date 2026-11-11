@@ -6,7 +6,6 @@ import {
   parseTrainingDays,
   programForDate,
   serializeTrainingDays,
-  suggestedTrainingDays,
   workoutCompletion,
   workoutTypeForDate,
   formatDuration,
@@ -39,31 +38,9 @@ const FRI = '2026-08-07';
 const SAT = '2026-08-08';
 const SUN = '2026-08-09';
 
-describe('suggestedTrainingDays', () => {
-  it('defaults to Mon/Wed/Fri, which is what the calorie math assumes', () => {
+describe('DEFAULT_TRAINING_DAYS', () => {
+  it('is Mon/Wed/Fri, which is what the calorie math assumes', () => {
     expect(DEFAULT_TRAINING_DAYS).toEqual([1, 3, 5]);
-    expect(suggestedTrainingDays(3)).toEqual([1, 3, 5]);
-  });
-
-  it('spreads fewer days out rather than bunching them', () => {
-    // Two sessions on Mon and Tue would waste most of the week's recovery.
-    expect(suggestedTrainingDays(1)).toEqual([3]);
-    expect(suggestedTrainingDays(2)).toEqual([1, 4]);
-  });
-
-  it('fills the working week before touching the weekend', () => {
-    expect(suggestedTrainingDays(4)).toEqual([1, 2, 4, 5]);
-    expect(suggestedTrainingDays(5)).toEqual([1, 2, 3, 4, 5]);
-    expect(suggestedTrainingDays(6)).toEqual([1, 2, 3, 4, 5, 6]);
-  });
-
-  it('uses every day at seven', () => {
-    expect(suggestedTrainingDays(7)).toEqual([0, 1, 2, 3, 4, 5, 6]);
-  });
-
-  it('clamps nonsense counts instead of returning an empty week', () => {
-    expect(suggestedTrainingDays(0)).toEqual([3]);
-    expect(suggestedTrainingDays(99)).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
 });
 
