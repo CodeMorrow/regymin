@@ -32,5 +32,7 @@ describe('formatDay', () => {
     // Pacific/Apia is what makes this case bite.
     expect(formatDay('2011-12-30')).toBe('Dec 30');
     expect(formatDay('2011-12-30', { weekday: true })).toBe('Fri, Dec 30');
+    // Kiritimati skipped 31 December 1994, which is what its CI run is for.
+    expect(formatDay('1994-12-31')).toBe('Dec 31');
   });
 });
