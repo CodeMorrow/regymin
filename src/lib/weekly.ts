@@ -49,14 +49,24 @@ function avgOf(values: (number | null)[]): number | null {
   return nonNull.reduce((sum, v) => sum + v, 0) / nonNull.length;
 }
 
+/** The Sunday that ends the week starting on `weekStart`. */
+export function weekEndOf(weekStart: string): string {
+  return toDateKey(addDays(parseISO(weekStart), 6));
+}
+
+/** The entries dated within the seven days starting at `weekStart`, ends included. */
+export function entriesInWeek<T extends { date: string }>(entries: T[], weekStart: string): T[] {
+  const weekEnd = weekEndOf(weekStart);
+  return entries.filter((e) => e.date >= weekStart && e.date <= weekEnd);
+}
+
 /** Mon-Sun ISO week summary for the week containing `date`. */
 export function weeklySummaryForDate(entries: DailyEntry[], date: string): WeeklySummary {
   const weekStart = toDateKey(startOfWeek(parseISO(date), { weekStartsOn: 1 }));
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
   const priorWeekStart = toDateKey(subDays(parseISO(weekStart), 7));
   const priorWeekEnd = toDateKey(subDays(parseISO(weekStart), 1));
 
-  const thisWeek = entries.filter((e) => e.date >= weekStart && e.date <= weekEnd);
+  const thisWeek = entriesInWeek(entries, weekStart);
   const priorWeek = entries.filter((e) => e.date >= priorWeekStart && e.date <= priorWeekEnd);
 
   const avgWeight = avgOf(thisWeek.map((e) => e.weight));
@@ -116,7 +126,7 @@ export function allWeeklySummaries(entries: DailyEntry[], asOfDate?: string): We
  * the partial week; the review and the suggestion engine must not act on it.
  */
 export function completedWeeks(weeks: WeeklySummary[], asOfDate: string): WeeklySummary[] {
-  return weeks.filter((w) => toDateKey(addDays(parseISO(w.weekStart), 6)) < asOfDate);
+  return weeks.filter((w) => weekEndOf(w.weekStart) < asOfDate);
 }
 
 /**
@@ -132,9 +142,8 @@ export function proteinAdherencePct(
   proteinTarget: number | null
 ): number | null {
   if (proteinTarget == null || proteinTarget <= 0) return null;
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
-  const hits = entries.filter(
-    (e) => e.date >= weekStart && e.date <= weekEnd && e.protein != null && e.protein >= proteinTarget
+  const hits = entriesInWeek(entries, weekStart).filter(
+    (e) => e.protein != null && e.protein >= proteinTarget
   ).length;
   return Math.round((hits / 7) * 100);
 }
@@ -154,7 +163,7 @@ export function workoutCompletion(
   liftDates: readonly string[] = [],
   plannedSessions: number = DEFAULT_TRAINING_DAYS.length
 ): { logged: number; planned: number; pct: number } {
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
+  const weekEnd = weekEndOf(weekStart);
   const inWeek = (date: string) => date >= weekStart && date <= weekEnd;
   const planned = Math.max(0, plannedSessions);
 
@@ -190,18 +199,16 @@ const LOW_SLEEP_QUALITY_RATING = 3;
 /** Days in the week rated below 3 on the 1-5 energy scale. Unrated days don't count --
  *  a day you never rated is not evidence of a bad one. */
 export function lowEnergyDayCount(entries: DailyEntry[], weekStart: string): number {
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
-  return entries.filter(
-    (e) => e.date >= weekStart && e.date <= weekEnd && e.energyRating != null && e.energyRating < LOW_ENERGY_RATING
+  return entriesInWeek(entries, weekStart).filter(
+    (e) => e.energyRating != null && e.energyRating < LOW_ENERGY_RATING
   ).length;
 }
 
 /** Nights in the week rated below 3 on the 1-5 sleep-quality scale. Unrated nights don't
  *  count -- a night you never rated is not evidence of a bad one. */
 export function lowSleepQualityDayCount(entries: DailyEntry[], weekStart: string): number {
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
-  return entries.filter(
-    (e) => e.date >= weekStart && e.date <= weekEnd && e.sleepQuality != null && e.sleepQuality < LOW_SLEEP_QUALITY_RATING
+  return entriesInWeek(entries, weekStart).filter(
+    (e) => e.sleepQuality != null && e.sleepQuality < LOW_SLEEP_QUALITY_RATING
   ).length;
 }
 
@@ -217,9 +224,8 @@ export function calorieAdherencePct(
   calorieTarget: number | null
 ): number | null {
   if (calorieTarget == null || calorieTarget <= 0) return null;
-  const weekEnd = toDateKey(addDays(parseISO(weekStart), 6));
-  const hits = entries.filter(
-    (e) => e.date >= weekStart && e.date <= weekEnd && e.calories != null && e.calories <= calorieTarget
+  const hits = entriesInWeek(entries, weekStart).filter(
+    (e) => e.calories != null && e.calories <= calorieTarget
   ).length;
   return Math.round((hits / 7) * 100);
 }
