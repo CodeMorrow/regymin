@@ -25,5 +25,5 @@ jobs:
       - run: TZ=Asia/Tokyo npx jest --ci
       - run: TZ=America/Los_Angeles npx jest --ci
       # Zones that skipped a calendar day, where local midnight of that day does not exist.
-      - run: TZ=Pacific/Apia npx jest --ci src/components/__tests__/date-stepper-test.tsx src/lib/__tests__/linked-day-test.ts
-      - run: TZ=Pacific/Kiritimati npx jest --ci src/components/__tests__/date-stepper-test.tsx src/lib/__tests__/linked-day-test.ts
+      - run: TZ=Pacific/Apia npx jest --ci src/components/__tests__/date-stepper-test.tsx src/lib/__tests__/linked-day-test.ts src/lib/__tests__/dates-test.ts
+      - run: TZ=Pacific/Kiritimati npx jest --ci src/components/__tests__/date-stepper-test.tsx src/lib/__tests__/linked-day-test.ts src/lib/__tests__/dates-test.ts
