@@ -38,23 +38,12 @@ export const REVIEW_WEEKDAY = 2;
 
 const MINUTES_PER_DAY = 24 * 60;
 
-export function parseTimeOfDay(raw: string): number | null {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(raw.trim());
-  if (!match) return null;
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  if (hour > 23 || minute > 59) return null;
-  return hour * 60 + minute;
-}
-
-/** For display. Twelve-hour by default because that is what the phone's clock shows; the
- *  24-hour form exists so the value can round-trip through a text field. */
-export function formatTimeOfDay(minutes: TimeOfDay, options: { clock24?: boolean } = {}): string {
+/** For display, in the twelve-hour form the phone's clock shows. */
+export function formatTimeOfDay(minutes: TimeOfDay): string {
   if (minutes == null) return 'Off';
   const hour = Math.floor(minutes / 60);
   const minute = minutes % 60;
   const mm = String(minute).padStart(2, '0');
-  if (options.clock24) return `${String(hour).padStart(2, '0')}:${mm}`;
   // Midnight is 12 AM and noon is 12 PM. Both come out wrong from a naive modulo.
   const meridiem = hour < 12 ? 'AM' : 'PM';
   const display = hour % 12 === 0 ? 12 : hour % 12;

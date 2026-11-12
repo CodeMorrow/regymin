@@ -125,6 +125,21 @@ export interface Settings {
   healthSyncEnabled: boolean;
 }
 
+/** A lift as backed up: everything except the local AUTOINCREMENT rowid, which is
+ *  meaningless off this device. */
+export type BackupLift = Omit<LiftEntry, 'id'>;
+
+export interface BackupPayload {
+  format: number;
+  /** `PRAGMA user_version` when the backup was taken -- which columns it contains. */
+  schemaVersion: number;
+  createdAt: string; // ISO 8601
+  appVersion: string;
+  dailyEntries: DailyEntry[];
+  liftEntries: BackupLift[];
+  settings: Omit<Settings, 'id'>;
+}
+
 /** Bump this and append a matching step to `MIGRATIONS` for every schema change.
  *  Steps run in sequence, each in its own transaction with the version it ends on, so a database
  *  created at any older version catches up by replaying only the steps it hasn't seen yet. */

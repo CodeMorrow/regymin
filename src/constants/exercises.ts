@@ -1216,11 +1216,6 @@ export function canPerform(exercise: Exercise, available: readonly Equipment[]):
   return exercise.equipment.every((kit) => available.includes(kit));
 }
 
-/** What you are short of, so a swap prompt can say why rather than just offering one. */
-export function missingEquipment(exercise: Exercise, available: readonly Equipment[]): Equipment[] {
-  return exercise.equipment.filter((kit) => !available.includes(kit));
-}
-
 /**
  * Alternatives to an exercise, matched on movement pattern and filtered by your kit.
  *

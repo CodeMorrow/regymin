@@ -8,15 +8,13 @@ import {
   serializeEquipment,
   serializeVariations,
 } from '@/constants/exercises';
-import type { DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
-import type { BackupPayload } from '@/lib/cloud-backup';
+import type { BackupPayload, DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
 import type { StrengthSet } from '@/lib/strength';
 import {
   DEFAULT_DEFICIT_CALORIES,
   DEFAULT_TRAINING_DAYS,
   parseRunDays,
   parseTrainingDays,
-  serializeTrainingDays,
   serializeWeekdays,
   toFiniteOrNull,
 } from '@/lib/calculations';
@@ -271,7 +269,7 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
       toSqlNumber(settings.age),
       toSqlNumber(settings.deficitTarget),
       settings.healthSyncEnabled ? 1 : 0,
-      serializeTrainingDays(settings.trainingDays),
+      serializeWeekdays(settings.trainingDays),
       serializeWeekdays(settings.runDays),
       serializeEquipment(settings.equipment),
       serializeVariations(settings.variations),
@@ -591,7 +589,7 @@ export async function resetAllData(db: SQLiteDatabase): Promise<void> {
       DELETE FROM lift_entries;
       UPDATE settings SET start_weight = NULL, goal_weight = NULL, height_inches = NULL, age = NULL,
         deficit_target = ${DEFAULT_DEFICIT_CALORIES}, health_sync_enabled = 0,
-        training_days = '${serializeTrainingDays(DEFAULT_TRAINING_DAYS)}', run_days = '',
+        training_days = '${serializeWeekdays(DEFAULT_TRAINING_DAYS)}', run_days = '',
         equipment = '${serializeEquipment(ALL_EQUIPMENT)}', variations = '',
         daily_reminder_min = NULL, weekly_reminder_min = NULL,
         training_time = NULL, training_place = NULL WHERE id = 1;

@@ -1,5 +1,3 @@
-import { exercisesFor, type ProgramName, type Variation } from '@/constants/exercises';
-
 /** The slice of a lift this cares about. Structural rather than `LiftEntry`, so the
  *  Lifting screen can pass what is currently on screen -- the button should react as you
  *  type, not only after a save. */
@@ -45,32 +43,19 @@ export function hasLoggedWork(entry: LoggedWork): boolean {
  * still a run, and so is one you measured on a watch that lost the clock. Requiring both
  * would make the wheel unreachable after a perfectly real session.
  *
- * This is the run's equivalent of `sessionProgress().isComplete` -- what the finisher
+ * This is the run's equivalent of `progressAgainst().isComplete` -- what the finisher
  * offer waits for, so it is offered after the work rather than instead of it.
  */
 export function hasLoggedRun(distanceMi: number | null, durationSec: number | null): boolean {
   return (distanceMi != null && distanceMi > 0) || (durationSec != null && durationSec > 0);
 }
 
-export function sessionProgress(
-  program: ProgramName,
-  variation: Variation,
-  entries: readonly LoggedWork[]
-): SessionProgress {
-  // The variation decides which exercises count. Without it a session run as B would be
-  // measured against A's list and could never complete.
-  return progressAgainst(
-    exercisesFor(program, variation).map((e) => e.name),
-    entries
-  );
-}
-
 /**
- * The same count against an explicit list.
+ * How many of the session's exercises have work logged against them.
  *
- * Exists because a session on screen is not always the program's list: an exercise swapped
- * for today replaces one of them, and measuring against the unswapped list would leave the
- * session permanently one short.
+ * Counted against the list on screen, not the program's own: an exercise swapped for today
+ * replaces one of them, and measuring against the unswapped list would leave the session
+ * permanently one short.
  */
 export function progressAgainst(
   scheduledNames: readonly string[],

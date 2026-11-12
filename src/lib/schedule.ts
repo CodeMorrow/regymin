@@ -19,21 +19,6 @@ const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 /** Mon/Wed/Fri -- three sessions, which is what the TDEE multiplier already assumes. */
 export const DEFAULT_TRAINING_DAYS = [1, 3, 5];
 
-/** A sensible spread for a given number of training days, used to seed the picker. The
- *  days are yours to change afterwards; this only decides where the picker starts. */
-export function suggestedTrainingDays(count: number): number[] {
-  const spreads: Record<number, number[]> = {
-    1: [3],
-    2: [1, 4],
-    3: [1, 3, 5],
-    4: [1, 2, 4, 5],
-    5: [1, 2, 3, 4, 5],
-    6: [1, 2, 3, 4, 5, 6],
-    7: [0, 1, 2, 3, 4, 5, 6],
-  };
-  return spreads[Math.min(7, Math.max(1, Math.round(count)))];
-}
-
 /** Weekday numbers in Mon-first order, deduplicated -- the canonical shape everything
  *  downstream expects, regardless of the order they were picked or stored in. */
 function orderTrainingDays(days: readonly number[]): number[] {
@@ -46,8 +31,6 @@ function orderTrainingDays(days: readonly number[]): number[] {
 export function serializeWeekdays(days: readonly number[]): string {
   return orderTrainingDays(days).join(',');
 }
-
-export const serializeTrainingDays = serializeWeekdays;
 
 /**
  * Parses the `run_days` column.
