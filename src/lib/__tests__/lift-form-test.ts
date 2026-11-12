@@ -1,3 +1,4 @@
+import { exerciseByName } from '@/constants/exercises';
 import { BLANK_INPUT, liftRowFor, type ExerciseInput } from '@/lib/lift-form';
 
 const DATE = '2026-11-09';
@@ -68,6 +69,7 @@ describe('liftRowFor: which column the load goes in', () => {
   });
 
   it('puts a band in the label column and never the numeric one', () => {
+    expect(exerciseByName('Band Pull-Aparts')?.load).toBe('band');
     const row = rowFor({ weight: 'Green', reps: '15' }, { exerciseName: 'Band Pull-Aparts', dayType: 'Mobility' });
     expect(row).toMatchObject({ weight: null, loadLabel: 'Green' });
   });
@@ -87,6 +89,7 @@ describe('liftRowFor: which column the load goes in', () => {
 
   it('never labels an exercise that is not a band', () => {
     // Plank is loaded by nothing; whatever is typed in the weight box is read as a number.
+    expect(exerciseByName('Plank')?.load).toBe('none');
     expect(rowFor({ weight: '10', reps: '45s' }, { exerciseName: 'Plank' })).toMatchObject({
       weight: 10,
       loadLabel: null,
