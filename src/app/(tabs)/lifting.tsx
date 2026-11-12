@@ -53,16 +53,12 @@ import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
 import { FinisherWheel } from '@/components/finisher-wheel';
 import { progressAgainst } from '@/lib/session';
 import { deloadPlan, deloadStatus, deloadedExercises } from '@/lib/deload';
-import { DEFAULT_TRAINING_DAYS, parseIntInput, parseNumberInput, programForDate } from '@/lib/calculations';
+import { DEFAULT_TRAINING_DAYS, programForDate } from '@/lib/calculations';
 import { linkedDay } from '@/lib/linked-day';
+import { BLANK_INPUT, liftRowFor, type ExerciseInput } from '@/lib/lift-form';
 import { MAX_RIR } from '@/lib/strength';
 
-type ExerciseInput = { weight: string; reps: string; assisted: boolean; rir: string };
 type ExerciseInputs = Record<string, ExerciseInput>;
-
-/** An exercise with nothing entered against it. Shared so the swap path and the save path
- *  cannot disagree about what "empty" is. */
-const BLANK_INPUT: ExerciseInput = { weight: '', reps: '', assisted: false, rir: '' };
 
 /** Whether a routing parameter names a program this screen can actually show. Retired
  *  names still sit in old lift rows, and History can link to one. */
@@ -348,6 +344,12 @@ export default function LiftingScreen() {
     router.push({ pathname: '/finisher', params: { name: circuit.name } });
   };
 
+  /** Edits one exercise's inputs. An exercise with no entry yet (a swapped-in one) starts blank. */
+  const setField = (name: string, patch: Partial<ExerciseInput>) => {
+    setDirty(true);
+    setInputs((prev) => ({ ...prev, [name]: { ...(prev[name] ?? BLANK_INPUT), ...patch } }));
+  };
+
   const handleSave = () => {
     run(
       async () => {
@@ -358,34 +360,11 @@ export default function LiftingScreen() {
         await serializeWrite(() =>
           db.withTransactionAsync(async () => {
             for (const ex of session) {
-              // Defaulted rather than indexed: `inputs` is keyed by the *scheduled* names,
-              // and a swapped-in exercise has no key until it is typed into. Destructuring
-              // it directly threw, which rolled the transaction back and lost the whole
-              // session -- every weight, not just the swapped one.
-              const { weight, reps, assisted, rir } = inputs[ex.name] ?? BLANK_INPUT;
-              // A rating on its own is deliberately not enough to keep the row. Reps are
-              // the signal that work happened; an effort chip with nothing beside it is a
-              // tap, and writing it would put an exercise in your history you never did.
-              if (!weight && !reps && !assisted) {
-                await deleteLiftEntry(db, date, ex.name, dayType);
-                continue;
-              }
-              const kind = exerciseByName(ex.name)?.load ?? 'lb';
-              await upsertLiftEntry(db, {
-                date,
-                dayType,
-                exerciseName: ex.name,
-                // A band goes to the label column, never to the numeric one -- parsing
-                // "Green" as a number would silently store null and lose it.
-                weight: kind === 'band' ? null : parseNumberInput(weight),
-                loadLabel: kind === 'band' ? weight || null : null,
-                reps: reps || null,
-                variation: hasVariations(dayType) ? variation : null,
-                assisted,
-                // Empty means unrated, and unrated is not zero: zero is the claim that the
-                // set went to failure, which the estimate reads as a maximal effort.
-                rir: parseIntInput(rir),
-              });
+              // `inputs` is keyed by the *scheduled* names, and a swapped-in exercise has no
+              // key until it is typed into; liftRowFor reads that as blank.
+              const row = liftRowFor({ date, dayType, variation, exerciseName: ex.name, input: inputs[ex.name] });
+              if (row) await upsertLiftEntry(db, row);
+              else await deleteLiftEntry(db, date, ex.name, dayType);
             }
           })
         );
@@ -563,10 +542,7 @@ export default function LiftingScreen() {
               </ThemedText>
               <ThemedTextInput
                 value={inputs[ex.name]?.weight ?? ''}
-                onChangeText={(text) => {
-                  setDirty(true);
-                  setInputs((prev) => ({ ...prev, [ex.name]: { ...(prev[ex.name] ?? BLANK_INPUT), weight: text } }));
-                }}
+                onChangeText={(text) => setField(ex.name, { weight: text })}
                 keyboardType={load === 'band' ? 'default' : 'decimal-pad'}
                 inputMode={load === 'band' ? 'text' : 'decimal'}
                 style={styles.input}
@@ -584,10 +560,7 @@ export default function LiftingScreen() {
               </ThemedText>
               <ThemedTextInput
                 value={inputs[ex.name]?.reps ?? ''}
-                onChangeText={(text) => {
-                  setDirty(true);
-                  setInputs((prev) => ({ ...prev, [ex.name]: { ...(prev[ex.name] ?? BLANK_INPUT), reps: text } }));
-                }}
+                onChangeText={(text) => setField(ex.name, { reps: text })}
                 style={styles.input}
                 placeholder={metricPlaceholder(metric)}
                 accessibilityLabel={`${ex.name}, ${metricLabel(metric).toLowerCase()}`}
@@ -630,10 +603,7 @@ export default function LiftingScreen() {
               </ThemedText>
               <Switch
                 value={inputs[ex.name]?.assisted ?? false}
-                onValueChange={(next) => {
-                  setDirty(true);
-                  setInputs((prev) => ({ ...prev, [ex.name]: { ...(prev[ex.name] ?? BLANK_INPUT), assisted: next } }));
-                }}
+                onValueChange={(next) => setField(ex.name, { assisted: next })}
                 disabled={isLoading}
                 trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
               />
