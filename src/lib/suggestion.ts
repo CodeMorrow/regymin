@@ -1,8 +1,7 @@
-import { addDays, differenceInCalendarDays, parseISO } from 'date-fns';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 
 import type { DailyEntry } from '@/db/schema';
 
-import { toDateKey } from '@/lib/dates';
 import {
   CALORIE_FLOOR,
   type MacroTargets,
@@ -18,6 +17,7 @@ import {
   type WeeklySummary,
   allWeeklySummaries,
   completedWeeks,
+  entriesInWeek,
   lowEnergyDayCount,
   lowSleepQualityDayCount,
   nonNegotiables,
@@ -171,7 +171,6 @@ export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInp
   const adherencePct = proteinAdherencePct(entries, week.weekStart, weekTargets?.proteinTarget ?? null);
   const lowEnergyDays = lowEnergyDayCount(entries, week.weekStart);
   const lowSleepQualityDays = lowSleepQualityDayCount(entries, week.weekStart);
-  const weekEnd = toDateKey(addDays(parseISO(week.weekStart), 6));
   // Lift days and run days, unioned rather than summed -- a day you do both still carries
   // one workout type and can only be logged as one session.
   const plannedSessions = plannedSessionDays(inputs.trainingDays ?? DEFAULT_TRAINING_DAYS, inputs.runDays ?? []);
@@ -181,7 +180,7 @@ export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInp
     adherencePct,
     lowEnergyDays,
     lowSleepQualityDays,
-    lifeHappenedDays: entries.filter((e) => e.date >= week.weekStart && e.date <= weekEnd && e.lifeHappened).length,
+    lifeHappenedDays: entriesInWeek(entries, week.weekStart).filter((e) => e.lifeHappened).length,
     nonNegotiables: nonNegotiables(
       entries,
       week.weekStart,
@@ -233,7 +232,7 @@ function steadyStateSuggestion(
       if (held) return held;
       return {
         kind: 'cut',
-        deltaRange: [-200, -100],
+        deltaRange: [TRIM_RANGE_CAL[0], TRIM_RANGE_CAL[1]],
         headline: 'Trim it back a little',
         rationale: `Up ${avgChange.toFixed(1)} lb/week on average. A small reduction should settle it without turning maintenance into another cut.`,
       };
@@ -253,7 +252,7 @@ function steadyStateSuggestion(
     if (held) return held;
     return {
       kind: 'cut',
-      deltaRange: [-200, -100],
+      deltaRange: [TRIM_RANGE_CAL[0], TRIM_RANGE_CAL[1]],
       headline: 'Gaining faster than you can use',
       rationale: `Up ${avgChange.toFixed(1)} lb/week. Past about ${SURPLUS_CEILING_LB_PER_WEEK} lb/week the extra is mostly fat regardless of how the training is going.`,
     };
@@ -408,7 +407,7 @@ export function suggestCalorieAdjustment(
       kind: 'hold',
       deltaRange: null,
       headline: 'Hold — look at sleep and stress first',
-      rationale: `${joined.charAt(0).toUpperCase()}${joined.slice(1)} this week. When that happens, sleep and stress are usually the real driver, not calories. Cutting further here tends to make both worse.`,
+      rationale: `${capitalize(joined)} this week. When that happens, sleep and stress are usually the real driver, not calories. Cutting further here tends to make both worse.`,
     };
   }
 
