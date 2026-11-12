@@ -14,6 +14,7 @@ import { SELECTABLE_PROGRAMS } from '@/constants/exercises';
 import { listDailyEntries, listLiftDays } from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
 import { allWeeklySummaries, formatDuration, formatWeight, runPace, type WeeklySummary } from '@/lib/calculations';
+import { formatDay } from '@/lib/dates';
 
 type Mode = 'Daily' | 'Weekly';
 const MODES: Mode[] = ['Daily', 'Weekly'];
@@ -88,7 +89,7 @@ export default function HistoryScreen() {
               accessibilityLabel={`Edit ${item.date}`}>
               <Card style={styles.row}>
                 <ThemedView style={styles.rowLeft}>
-                  <ThemedText type="defaultBold">{formatDayLabel(item.date)}</ThemedText>
+                  <ThemedText type="defaultBold">{formatDay(item.date, { weekday: true })}</ThemedText>
                   {/* What you actually did, not just what the day was labelled. The run and
                       the finisher were recorded and then never appeared again anywhere. */}
                   <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
@@ -133,7 +134,7 @@ export default function HistoryScreen() {
           renderItem={({ item }) => (
             <Card style={styles.weekCard}>
               <ThemedView style={styles.weekHeading}>
-                <ThemedText type="defaultBold">Week of {formatDayLabel(item.weekStart)}</ThemedText>
+                <ThemedText type="defaultBold">Week of {formatDay(item.weekStart, { weekday: true })}</ThemedText>
                 <ThemedText
                   type="smallBold"
                   themeColor={
@@ -186,15 +187,6 @@ function describeDay(entry: DailyEntry, program: string | undefined): string {
   if (entry.finisher) parts.push(entry.finisher);
 
   return parts.length > 0 ? parts.join(' · ') : 'No workout logged';
-}
-
-/** "Mon, Aug 3" -- a bare ISO string is hard to place at a glance while scrolling. */
-function formatDayLabel(date: string): string {
-  return new Date(`${date}T00:00:00`).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
 }
 
 function Empty({ message }: { message: string }) {

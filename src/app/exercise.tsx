@@ -12,6 +12,7 @@ import { Spacing } from '@/constants/theme';
 import { exerciseByName } from '@/constants/exercises';
 import { listAllLiftDates, listLiftEntriesForExercise } from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
+import { formatDay } from '@/lib/dates';
 import { describeLiftSession } from '@/lib/lift-format';
 import { isMixedWindow, shownTrend, strengthTrends, type LiftTrend } from '@/lib/strength';
 import { deloadDates } from '@/lib/deload';
@@ -203,7 +204,7 @@ export default function ExerciseScreen() {
             <ThemedView key={entry.id} style={styles.historyRow}>
               <ThemedText type="defaultBold">{describeLiftSession(entry, exercise?.metric)}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                {formatDate(entry.date)}
+                {formatDay(entry.date, { year: true })}
               </ThemedText>
             </ThemedView>
           ))
@@ -261,10 +262,6 @@ function describeTrend(trend: Pick<LiftTrend, 'changePct' | 'direction'>, sessio
   if (trend.direction === 'flat') return `Holding steady across ${sessions} sessions`;
   const word = trend.direction === 'up' ? 'Up' : 'Down';
   return `${word} ${pct}% across ${sessions} sessions`;
-}
-
-function formatDate(date: string): string {
-  return new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 const styles = StyleSheet.create({

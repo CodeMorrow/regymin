@@ -1,3 +1,4 @@
+import { parseISO, subDays } from 'date-fns';
 import { useMemo } from 'react';
 import { StyleSheet, View, type ViewProps } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
@@ -7,6 +8,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { formatWeight, toDateKey } from '@/lib/calculations';
+import { formatDay } from '@/lib/dates';
 import { computeWeightChartData } from '@/lib/weight-chart';
 import type { DailyEntry } from '@/db/schema';
 
@@ -59,8 +61,7 @@ export function WeightChart({
 
   if (!hasData) return null;
 
-  const startLabel = new Date(`${asOfDate ?? toDateKey(new Date())}T00:00:00`);
-  startLabel.setDate(startLabel.getDate() - (windowDays - 1));
+  const startLabel = formatDay(toDateKey(subDays(parseISO(asOfDate ?? toDateKey(new Date())), windowDays - 1)));
 
   return (
     <View style={style} {...rest}>
@@ -129,7 +130,7 @@ export function WeightChart({
 
       <ThemedView style={styles.footer}>
         <ThemedText type="small" themeColor="textSecondary">
-          {startLabel.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+          {startLabel}
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           Today

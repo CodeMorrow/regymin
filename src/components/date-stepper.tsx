@@ -3,6 +3,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useToday } from '@/hooks/use-today';
+import { formatDay } from '@/lib/dates';
 import { EARLIEST_DAY } from '@/lib/linked-day';
 
 interface DateStepperProps {
@@ -40,7 +41,7 @@ export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
       </Pressable>
 
       <ThemedText type="defaultBold" style={styles.label} numberOfLines={1}>
-        {isToday ? 'Today' : formatLabel(date)}
+        {isToday ? 'Today' : formatDay(date, { weekday: true })}
       </ThemedText>
 
       <Pressable
@@ -66,18 +67,6 @@ export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
 function shiftDay(date: string, delta: number): string {
   const [year, month, day] = date.split('-').map(Number);
   return new Date(Date.UTC(year, month - 1, day + delta)).toISOString().slice(0, 10);
-}
-
-/** "Mon, Aug 3" reads faster than a bare ISO date when stepping through days. */
-function formatLabel(date: string): string {
-  const [year, month, day] = date.split('-').map(Number);
-  // In UTC for the same reason as `shiftDay`: a day the local zone skipped would otherwise read as the next one.
-  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
 }
 
 const styles = StyleSheet.create({

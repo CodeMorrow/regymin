@@ -42,6 +42,7 @@ import {
   toDateKey,
   type WeeklyReview,
 } from '@/lib/calculations';
+import { formatDay } from '@/lib/dates';
 
 const CHART_WINDOW_DAYS = 30;
 // Extra days of history fetched before the display window so the trailing rolling
@@ -313,7 +314,7 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
   return (
     <>
       <ThemedText type="sectionTitle" themeColor="textSecondary" style={styles.reviewHeading}>
-        WEEKLY REVIEW · WEEK OF {formatWeekLabel(review.week.weekStart)}
+        WEEKLY REVIEW · WEEK OF {formatDay(review.week.weekStart)}
       </ThemedText>
 
       <Card style={styles.reviewCard}>
@@ -406,11 +407,6 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
       </Card>
     </>
   );
-}
-
-/** "Aug 3" -- matches how History labels dates, rather than a bare ISO string. */
-function formatWeekLabel(date: string): string {
-  return new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
 /**

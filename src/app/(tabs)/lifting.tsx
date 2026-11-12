@@ -54,6 +54,7 @@ import { FinisherWheel } from '@/components/finisher-wheel';
 import { progressAgainst } from '@/lib/session';
 import { deloadPlan, deloadStatus, deloadedExercises } from '@/lib/deload';
 import { DEFAULT_TRAINING_DAYS, programForDate } from '@/lib/calculations';
+import { formatDay } from '@/lib/dates';
 import { linkedDay } from '@/lib/linked-day';
 import { BLANK_INPUT, liftRowFor, type ExerciseInput } from '@/lib/lift-form';
 import { MAX_RIR } from '@/lib/strength';
@@ -662,7 +663,7 @@ function describeRirOption(value: string): string {
 function describePrevious(entry: LiftEntry | null | undefined, metric?: Metric): string {
   if (!entry) return 'No previous session logged';
   const parts = describeLiftSession(entry, metric);
-  const when = new Date(`${entry.date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const when = formatDay(entry.date);
   return `Last: ${parts} (${when})`;
 }
 
