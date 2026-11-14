@@ -69,6 +69,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | Dead code removed: `parseTimeOfDay`, `formatTimeOfDay`'s `clock24` option, `suggestedTrainingDays`, `missingEquipment`, `sessionProgress`, `components/ui/collapsible.tsx`, the `serializeTrainingDays` alias and a stale comment in `cloud-backup.ts`. `BackupPayload` and `BackupLift` moved to `db/schema`, so `db/queries.ts` no longer imports from `lib/cloud-backup` | #68 |
 | — | What Save writes, and what a load shows, on the Log screen and which lift row (or delete) each exercise gets on the Lifting screen are now pure, tested functions (`log-form.ts`, `lift-form.ts`) instead of logic inside the screens; the week-range expression repeated six times is one helper (`weekEndOf`, `entriesInWeek`); five day-label copies are one `formatDay`, which also stays correct in a zone that skipped the day; the Settings screen's Check Health sentence and schedule preview are pure functions (`describeHealthCheck`, `describeSchedule`). No behaviour changed apart from the skipped-day labels and the Reset fix (item 39, in the row below) | #70, #71, #72, #73, #74 |
 | 39 | *Reset all data* left `runDays`, `equipment`, `variations`, `trainingTime` and `trainingPlace` in the form, and the next Save wrote them back into the emptied database; it now reloads the form from the database after the wipe. A screen test pins it | #74 |
+| 31 | Saving today froze partial Health totals: Health only fills blank fields, so a 7am total saved with the weigh-in stayed at its 7am value and fed the weekly averages and the adherence gate. On today, the running totals still marked *From Health* (calories, protein, water, steps, run distance and time) are now shown but left out of the write, with a note saying which; a weigh-in, sleep, anything you typed over and every past day save as before. The cost: a day's Health totals reach the database only when the day is saved after it ends, or typed over. A screen test and unit tests pin it | #77 |
 
 ## Open: defects and risks
 
@@ -96,11 +97,9 @@ Priority is the order to take them in: **P1** stores or deletes the wrong data, 
 
 ### P1
 
-**31. Saving today freezes partial Health totals for good.** Save writes every field on screen, Health-filled ones included, and Health only fills blanks afterwards (`formToPatch` at `log-form.ts:72`, sent from `log.tsx:315`; `health.ts:418-436`). At 7am the form is pre-filled with 450 kcal, 30 g protein, 1200 steps; tap Save to log the weigh-in and the day keeps those numbers while Health reaches 2300, 190 and 9000. The day then reads as a protein miss and a calorie hit, feeds the weekly averages and the adherence gate in front of the cut suggestion, and saving removes today's reminder. *Probe.*
+**32. A weigh-in on a scheduled day counts as a completed training session.** The workout chip defaults to the scheduled program and Save writes it; `workoutCompletion` counts any day tagged with one (`log.tsx:171`, `log-form.ts:61` and `:102`; `weekly.ts:175`, `:259`). Mon/Wed/Fri schedule, weigh in on all three, never lift: the review shows "Training 3 of 3" and History labels each day "Full Body". Against *honest over flattering*. The deload clock is not affected (it reads lift rows). `log-screen-test.tsx:1154-1156` pins the default as intended. *Probe.*
 
-**32. A weigh-in on a scheduled day counts as a completed training session.** The workout chip defaults to the scheduled program and Save writes it; `workoutCompletion` counts any day tagged with one (`log.tsx:165`, `log-form.ts:61` and `:86`; `weekly.ts:175`, `:259`). Mon/Wed/Fri schedule, weigh in on all three, never lift: the review shows "Training 3 of 3" and History labels each day "Full Body". Against *honest over flattering*. The deload clock is not affected (it reads lift rows). `log-screen-test.tsx:1154-1156` pins the default as intended. *Probe.*
-
-**33. Log and Lifting stay on yesterday's date after midnight.** `date` is seeded from `today` once at mount (`log.tsx:72`, `lifting.tsx:93`); `useToday` updates on foreground but nothing moves `date`. Log at 10pm, leave the app suspended on that tab, open it at 7am: the header still says yesterday, and typing this morning's weight and saving overwrites yesterday and leaves today empty. Lifting does the same with a session. Only the dashboard's *Log today* passes the date. No test covers it. *Read.*
+**33. Log and Lifting stay on yesterday's date after midnight.** `date` is seeded from `today` once at mount (`log.tsx:74`, `lifting.tsx:93`); `useToday` updates on foreground but nothing moves `date`. Log at 10pm, leave the app suspended on that tab, open it at 7am: the header still says yesterday, and typing this morning's weight and saving overwrites yesterday and leaves today empty. Lifting does the same with a session. Only the dashboard's *Log today* passes the date. No test covers it. *Read.*
 
 ### P2
 
@@ -120,7 +119,7 @@ Priority is the order to take them in: **P1** stores or deletes the wrong data, 
 
 **44. The database-file export cannot be put back on a phone**, and item 12 understates what that means. There is no import path (searched) and `app.json` sets no file-sharing keys; the device checklist calls the file "the only way back if the upgrade misbehaves". Past the 900 KB ceiling the only current backup is one the app cannot restore. *Read; not tried on a device.* Needs a decision: build an import, or stop pointing at the export as a recovery.
 
-**45. No sanity bounds on typed measurements.** "2285" for 228.5 is stored and moves the weekly average by about 290 lb, which feeds the targets and the suggestion; with a comma-decimal region, `parseFloat("228,5")` stores 228 and drops the tenth the 0.5 lb band depends on (`log-form.ts:76`, `measure.ts:24-29`). *Read.*
+**45. No sanity bounds on typed measurements.** "2285" for 228.5 is stored and moves the weekly average by about 290 lb, which feeds the targets and the suggestion; with a comma-decimal region, `parseFloat("228,5")` stores 228 and drops the tenth the 0.5 lb band depends on (`log-form.ts:92`, `measure.ts:24-29`). *Read.*
 
 ### P3
 
@@ -147,7 +146,7 @@ The screen tests mock `@/db/queries` wholesale and the database tests never driv
 | `under = target < 2200` to `<=` | `suggestion.ts:47` | "already under" at exactly 2200 |
 | `atFloor` `<` to `<=` | `suggestion.ts:425` | the wording of the adherence hold |
 
-Suggested sequence: 30 is done (#67); next 31, 32, 33 and 34 (they share the Log and Lifting screens), then 36, 37 and 38 together (the number rules), then the rest by number. 44 and 45 need a decision before work.
+Suggested sequence: 30 and 31 are done (#67, #77); next 32, 33 and 34 (they share the Log and Lifting screens), then 36, 37 and 38 together (the number rules), then the rest by number. 44 and 45 need a decision before work.
 
 ## Open: unverified, and untested on a device
 
