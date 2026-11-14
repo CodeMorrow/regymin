@@ -65,6 +65,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 17 | *Reset all data* asked once and did not offer to export first; the confirmation now has a *Back up first* button | #31 |
 | 19 | CSV export ran free text (notes, exercise names, reps and the like) starting with `=`, `+`, `-`, `@`, a tab or a return as a spreadsheet formula | #28 |
 | 24 | A run total could be short with no failure (a GPS run plus a treadmill run with no distance); a total is now given only when every run has that measurement | #26 |
+| 39 | *Reset all data* left `runDays`, `equipment`, `variations`, `trainingTime` and `trainingPlace` in the form, and the next Save wrote them back into the emptied database; it now reloads the form from the database after the wipe. A screen test pins it | #74 |
 
 ## Open: defects and risks
 
@@ -111,8 +112,6 @@ Priority is the order to take them in: **P1** stores or deletes the wrong data, 
 **37. The review suggests a cut "with solid adherence" when adherence is unknown.** `adherencePct == null` skips the gate and falls to the cut wording (`calculations.ts:1165`, `:1179-1181`, from `:885-891` and `:179`). Height or age unset, three flat weeks: *Flat for two straight weeks with solid adherence* beside Protein *No target set*. The floor check is skipped too (the target is null). Against *null is not zero*. *Probe.*
 
 **38. The floating-point fix in #44 and #50 is incomplete.** Each week is rounded to a tenth, but the mean of the two is a float compared against ±0.5, -1.5, 0.2 and 1 (`calculations.ts:1106`). In a cut, -1.4 then +0.4 (exactly -0.5) reads as -0.49999999999999994, so *Hold, too close to call* instead of *Stay the course*; +1.4 and -0.4 miss the rising branch; in a surplus +0.7 and -0.3 (exactly 0.2) reads *Eat a little more*. 18 pairs within ±2.5 lb misclassify for -1.5, ±0.5 and 1, and the 0.2 pairs are extra. *Probe.*
-
-**39. Reset all data leaves five settings in the form, and the next Save writes them back:** `runDays`, `equipment`, `variations`, `trainingTime`, `trainingPlace` (`settings.tsx:385-403` resets the rest). *Read.*
 
 **40. A negative deficit cannot be typed, so the surplus phase is unreachable.** Every Settings field uses `keyboardType="decimal-pad"`, which has no minus key on iPhone, while the hint at `settings.tsx:76` says "or negative to gain" (`:457`). *Read; not run on a device.*
 
