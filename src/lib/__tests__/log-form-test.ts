@@ -18,6 +18,7 @@ function blankForm(over: Partial<LogForm> = {}): LogForm {
   return {
     values: { weight: '', waistInches: '', calories: '', protein: '', water: '', sleepHours: '', steps: '' },
     workoutType: 'Rest/Walk',
+    workoutChosen: true,
     energy: '',
     sleepQuality: '',
     lifeHappened: false,
@@ -36,7 +37,9 @@ describe('blankDailyEntry', () => {
 
 describe('entryToForm', () => {
   it('shows an empty day as empty fields and the default workout', () => {
-    expect(entryToForm(blankDailyEntry(DATE), 'Full Body')).toEqual(blankForm({ workoutType: 'Full Body' }));
+    expect(entryToForm(blankDailyEntry(DATE), 'Full Body')).toEqual(
+      blankForm({ workoutType: 'Full Body', workoutChosen: false })
+    );
   });
 
   it('writes every stored number as text', () => {
@@ -314,5 +317,35 @@ describe('describeStillCounting', () => {
     expect(describeStillCounting(set('runDuration', 'steps', 'protein', 'runDistance'))).toContain(
       'the protein, steps, run distance and run time from Health'
     );
+  });
+});
+
+// Item 32. The scheduled program is pre-selected as a suggestion. Saved, it read as "you trained that day",
+// so a weigh-in on a scheduled day counted as a completed session.
+describe('the workout label: a suggestion until you choose it', () => {
+  it('is not yours when the day has no label and the schedule filled one in', () => {
+    expect(entryToForm(blankDailyEntry(DATE), 'Full Body').workoutChosen).toBe(false);
+  });
+
+  it('is yours when the day already holds one', () => {
+    expect(entryToForm(makeEntry(DATE, { workoutType: 'Posterior' }), 'Full Body')).toMatchObject({
+      workoutType: 'Posterior',
+      workoutChosen: true,
+    });
+  });
+
+  it('is left out of the write when it was only a suggestion', () => {
+    const patch = formToPatch(DATE, blankForm({ workoutType: 'Full Body', workoutChosen: false }));
+    // Absent, not null: a label already stored is not this write's to erase.
+    expect('workoutType' in patch).toBe(false);
+  });
+
+  it('is written when you chose it, even if it is the one the schedule suggested', () => {
+    expect(formToPatch(DATE, blankForm({ workoutType: 'Full Body', workoutChosen: true })).workoutType).toBe('Full Body');
+  });
+
+  it('does not disturb anything else in the write', () => {
+    const patch = formToPatch(DATE, blankForm({ workoutChosen: false, lifeHappened: true, notes: 'x' }));
+    expect(patch).toMatchObject({ date: DATE, lifeHappened: true, notes: 'x' });
   });
 });

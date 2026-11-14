@@ -382,7 +382,7 @@ export default function LogScreen() {
           value={workoutType}
           onChange={(next) => {
             markDirty();
-            setForm((prev) => ({ ...prev, workoutType: next }));
+            setForm((prev) => ({ ...prev, workoutType: next, workoutChosen: true }));
           }}
           wrap
           disabled={isSaving || isLoading}

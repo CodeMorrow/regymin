@@ -1156,7 +1156,10 @@ describe('the Log screen', () => {
     // No run days are set, so whichever day it is the schedule never names it a run.
     const scheduled = workoutTypeForDate(toDateKey(new Date()), SETTINGS.trainingDays, SETTINGS.runDays);
     expect(scheduled).not.toBe('Run');
-    expect(written().workoutType).toBe(scheduled);
+    // The chip stays on what the schedule suggests, not on the run Health found...
+    expect(screen.getByLabelText(scheduled).props.accessibilityState.selected).toBe(true);
+    // ...and that suggestion is not stored: it is not a statement that you trained (item 32).
+    expect('workoutType' in written()).toBe(false);
   });
 
   it('shows no run card, and no note, when Health recorded no run', async () => {
@@ -1600,5 +1603,73 @@ describe('saving a day that is still counting', () => {
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
     expect(written()).toMatchObject({ steps: 4000 });
     expect(screen.queryByText(/still counting/)).toBeNull();
+  });
+});
+
+// Item 32. The scheduled program is pre-selected as a suggestion. Saved, it counted as a completed
+// training session, so weighing in on a scheduled day read as "Training 3 of 3" with nothing lifted.
+describe('the workout label on a scheduled day', () => {
+  const scheduled = () => workoutTypeForDate(toDateKey(new Date()), SETTINGS.trainingDays, SETTINGS.runDays);
+  /** A label that is not the suggested one, whatever day it is. */
+  const other = () => (scheduled() === 'Core' ? 'Mobility' : 'Core');
+
+  it('does not store the suggestion when you only weigh in', async () => {
+    await renderLog();
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ weight: 228 });
+    expect('workoutType' in written()).toBe(false);
+  });
+
+  it('stores the label you pick', async () => {
+    await renderLog();
+
+    await fireEvent.press(screen.getByLabelText(other()));
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written().workoutType).toBe(other());
+  });
+
+  it('stores the suggested label when you tap it yourself', async () => {
+    // Tapping the one that is already selected is still saying it.
+    await renderLog();
+
+    await fireEvent.press(screen.getByLabelText(scheduled()));
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written().workoutType).toBe(scheduled());
+  });
+
+  it('keeps the label a day already holds', async () => {
+    mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), workoutType: other(), weight: 230 }));
+    await renderLog();
+    await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.value).toBe('230'));
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written().workoutType).toBe(other());
+  });
+
+  it('does not store the label of a day you cleared, which is a suggestion again', async () => {
+    mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), workoutType: other(), weight: 230 }));
+    await renderLog();
+    await fireEvent.press(await screen.findByLabelText('Clear this day'));
+    const clear = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => {
+      clear.find((b) => b.text === 'Clear')!.onPress!();
+    });
+    await waitFor(() => expect(mocked.deleteDailyEntry).toHaveBeenCalled());
+
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect('workoutType' in written()).toBe(false);
   });
 });

@@ -14,6 +14,12 @@ export type HealthKey = LogFieldKey | 'runDistance' | 'runDuration';
 export interface LogForm {
   values: Record<LogFieldKey, string>;
   workoutType: string;
+  /**
+   * Whether the workout label is yours. A day with no stored label opens on the one the schedule
+   * suggests, and that suggestion is not a statement that you trained: stored, it counted as a completed
+   * session. It becomes yours when the day already holds one or you tap a chip.
+   */
+  workoutChosen: boolean;
   /** Empty string means "not rated" -- no option is selected, and it saves as null. */
   energy: string;
   /** As `energy`. */
@@ -59,6 +65,7 @@ export function entryToForm(entry: DailyEntry, defaultWorkoutType: string): LogF
       steps: entry.steps?.toString() ?? '',
     },
     workoutType: entry.workoutType ?? defaultWorkoutType,
+    workoutChosen: entry.workoutType != null,
     energy: entry.energyRating?.toString() ?? '',
     sleepQuality: entry.sleepQuality?.toString() ?? '',
     lifeHappened: entry.lifeHappened,
@@ -108,6 +115,8 @@ export function formToPatch(date: string, form: LogForm, leaveOut: ReadonlySet<H
     notes: form.notes || null,
   };
   for (const key of leaveOut) delete patch[COLUMN_OF[key]];
+  // Absent, not null: a label already stored is not this write's to erase.
+  if (!form.workoutChosen) delete patch.workoutType;
   return patch;
 }
 
