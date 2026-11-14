@@ -1135,7 +1135,10 @@ describe('the Log screen', () => {
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
-    expect(written()).toMatchObject({ workoutType: 'Rest/Walk', runDistanceMi: 3.1, runDurationSec: 1620 });
+    expect(written()).toMatchObject({ workoutType: 'Rest/Walk' });
+    // Today's run may not be over, so Save leaves the numbers out until the day is (item 31).
+    expect('runDistanceMi' in written()).toBe(false);
+    expect('runDurationSec' in written()).toBe(false);
   });
 
   it('leaves a day that was never named to the schedule, not to the run Health found', async () => {
@@ -1511,5 +1514,79 @@ describe('when a save fails', () => {
     await fireEvent.press(screen.getByLabelText('Save'));
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalledTimes(2));
     expect(await screen.findByLabelText('Saved ✓')).toBeTruthy();
+  });
+});
+
+// Item 31. A day's calories, protein, water, steps and runs keep growing until it is over. Save used to
+// write whatever Health had said at that moment, and Health only fills blanks, so a 7am total stayed.
+describe('saving a day that is still counting', () => {
+  const PARTIAL = { ...NO_HEALTH, weightLb: 227.6, calories: 450, proteinG: 30, steps: 1200 };
+  /** A day that is over, whatever today is. */
+  const PAST = '2026-08-12';
+
+  beforeEach(() => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mockedHealth.readHealthDay.mockResolvedValue(PARTIAL);
+  });
+
+  it('leaves the running totals out of today’s save, and keeps the weigh-in', async () => {
+    await renderLog();
+    await waitFor(() => expect(screen.getByLabelText('Steps').props.value).toBe('1200'));
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ date: toDateKey(new Date()), weight: 227.6 });
+    for (const field of ['calories', 'protein', 'steps']) expect(field in written()).toBe(false);
+  });
+
+  it('says what it left out, and why', async () => {
+    await renderLog();
+
+    expect(await screen.findByText(/Today is still counting, so Save leaves out the calories, protein and steps from Health/)).toBeTruthy();
+  });
+
+  it('still shows the totals on screen, so you can see what Health said', async () => {
+    await renderLog();
+
+    await waitFor(() => expect(screen.getByLabelText('Steps').props.value).toBe('1200'));
+  });
+
+  it('saves a total you typed over, and stops listing it as left out', async () => {
+    await renderLog();
+    await waitFor(() => expect(screen.getByLabelText('Steps').props.value).toBe('1200'));
+
+    await fireEvent.changeText(screen.getByLabelText('Steps'), '9000');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ steps: 9000 });
+    expect('calories' in written()).toBe(false);
+    expect(screen.queryByText(/steps from Health/)).toBeNull();
+  });
+
+  it('writes the totals for a day that is over, which are final', async () => {
+    mockParams = { date: PAST };
+    await renderLog();
+    await waitFor(() => expect(screen.getByLabelText('Steps').props.value).toBe('1200'));
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ date: PAST, calories: 450, protein: 30, steps: 1200 });
+    expect(screen.queryByText(/still counting/)).toBeNull();
+  });
+
+  it('has no note, and writes what you typed, when nothing came from Health', async () => {
+    mockedHealth.readHealthDay.mockResolvedValue(NO_HEALTH);
+    await renderLog();
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenCalled());
+
+    await fireEvent.changeText(screen.getByLabelText('Steps'), '4000');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ steps: 4000 });
+    expect(screen.queryByText(/still counting/)).toBeNull();
   });
 });

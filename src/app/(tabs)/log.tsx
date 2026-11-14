@@ -32,9 +32,11 @@ import { describeUnreadable, type HealthPart } from '@/lib/health';
 import { linkedDay } from '@/lib/linked-day';
 import {
   blankDailyEntry,
+  describeStillCounting,
   entryToForm,
   formToPatch,
   healthFilledKeys,
+  healthTotalsStillCounting,
   type HealthKey,
   type LogFieldKey,
   type LogForm,
@@ -122,6 +124,10 @@ export default function LogScreen() {
   // The run card appears when the day is a run, or when one is already logged -- so an
   // unplanned run is still recordable, without two fields sitting on every other day.
   const showRun = workoutType === RUN_LABEL || runDistance !== '' || runDuration !== '';
+  // Totals still marked "from Health" on a day that is not over are shown but not saved: Health only
+  // fills blanks, so a total saved now would stay at its current value for good.
+  const stillCounting = useMemo(() => healthTotalsStillCounting(date, today, fromHealth), [date, today, fromHealth]);
+  const stillCountingNote = describeStillCounting(stillCounting);
   const pace = runPace(parseNumberInput(runDistance), parseDurationInput(runDuration));
   // A run is a session, so it earns the same optional finisher a lifting day does. The
   // pool for a run is core and mobility -- more cardio after a run is the one combination
@@ -312,7 +318,7 @@ export default function LogScreen() {
   };
 
   const handleSave = () => {
-    const entry = formToPatch(date, form);
+    const entry = formToPatch(date, form, stillCounting);
     run(
       async () => {
         writingRef.current = true;
@@ -347,6 +353,11 @@ export default function LogScreen() {
         />
       }>
       {loadFailed ? <LoadFailure what="this day" onRetry={() => load({ cancelled: false })} /> : null}
+      {stillCountingNote ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {stillCountingNote}
+        </ThemedText>
+      ) : null}
       {unreadable.length > 0 ? (
         <ThemedText type="small" themeColor="textSecondary">
           Couldn&apos;t read {describeUnreadable(unreadable)} from Health just now. Blank fields below are blank
