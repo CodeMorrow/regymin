@@ -1,9 +1,13 @@
 import {
+  COUNTING_KEYS,
   LOG_FIELD_KEYS,
   blankDailyEntry,
+  describeStillCounting,
   entryToForm,
   formToPatch,
   healthFilledKeys,
+  healthTotalsStillCounting,
+  type HealthKey,
   type LogForm,
 } from '@/lib/log-form';
 import { makeEntry } from './fixtures';
@@ -214,5 +218,97 @@ describe('healthFilledKeys', () => {
 
   it('does not name a field Health left blank', () => {
     expect(healthFilledKeys(makeEntry(DATE), makeEntry(DATE)).size).toBe(0);
+  });
+});
+
+// Item 31: a day's calories, protein, water, steps and runs keep growing until it is over. Saving
+// the day at 7am wrote the 7am totals and Health, which only fills blanks, never updated them.
+describe('healthTotalsStillCounting', () => {
+  const TODAY = '2026-11-09';
+  const set = (...keys: HealthKey[]) => new Set<HealthKey>(keys);
+
+  it.each(COUNTING_KEYS)('counts %s while the day is not over', (key) => {
+    expect([...healthTotalsStillCounting(TODAY, TODAY, set(key))]).toEqual([key]);
+  });
+
+  it('counts exactly the running totals, and nothing else', () => {
+    // Named here rather than read back from the constant, so dropping or adding one fails.
+    expect([...COUNTING_KEYS]).toEqual(['calories', 'protein', 'water', 'steps', 'runDistance', 'runDuration']);
+  });
+
+  it('is empty for a day that is over, whose totals are final', () => {
+    expect(healthTotalsStillCounting('2026-11-08', TODAY, set(...COUNTING_KEYS)).size).toBe(0);
+  });
+
+  it('leaves out a weigh-in and last night\'s sleep, which are complete when they arrive', () => {
+    expect(healthTotalsStillCounting(TODAY, TODAY, set('weight', 'sleepHours')).size).toBe(0);
+  });
+
+  it('only names what actually came from Health', () => {
+    // A total you typed over is no longer in the set, and is saved like anything you typed.
+    expect([...healthTotalsStillCounting(TODAY, TODAY, set('steps', 'weight'))]).toEqual(['steps']);
+  });
+
+  it('is empty when nothing came from Health', () => {
+    expect(healthTotalsStillCounting(TODAY, TODAY, set()).size).toBe(0);
+  });
+});
+
+describe('formToPatch, leaving out what is still counting', () => {
+  const full = blankForm({
+    values: { weight: '201.4', waistInches: '', calories: '450', protein: '30', water: '20', sleepHours: '7.5', steps: '1200' },
+    runDistance: '3.1',
+    runDuration: '29:42',
+  });
+
+  it('writes everything when nothing is left out', () => {
+    expect(formToPatch(DATE, full)).toMatchObject({
+      calories: 450, protein: 30, water: 20, steps: 1200, runDistanceMi: 3.1, runDurationSec: 1782,
+    });
+  });
+
+  it.each([
+    ['calories', 'calories'],
+    ['protein', 'protein'],
+    ['water', 'water'],
+    ['steps', 'steps'],
+    ['runDistance', 'runDistanceMi'],
+    ['runDuration', 'runDurationSec'],
+  ] as const)('does not mention %s at all, rather than writing it as blank', (key, column) => {
+    const patch = formToPatch(DATE, full, new Set<HealthKey>([key]));
+    // Absent is "not mine to write": the stored value, blank or not, is left alone. Null would erase it.
+    expect(column in patch).toBe(false);
+  });
+
+  it('still writes everything else', () => {
+    const patch = formToPatch(DATE, full, new Set<HealthKey>(['calories', 'steps']));
+    expect(patch).toMatchObject({ weight: 201.4, protein: 30, water: 20, sleepHours: 7.5, runDistanceMi: 3.1 });
+    expect('calories' in patch).toBe(false);
+    expect('steps' in patch).toBe(false);
+  });
+
+  it('never contains a finisher, left out or not', () => {
+    expect('finisher' in formToPatch(DATE, full, new Set<HealthKey>(COUNTING_KEYS))).toBe(false);
+  });
+});
+
+describe('describeStillCounting', () => {
+  const set = (...keys: HealthKey[]) => new Set<HealthKey>(keys);
+
+  it('has nothing to say when nothing is left out', () => {
+    expect(describeStillCounting(set())).toBeNull();
+  });
+
+  it('names one', () => {
+    expect(describeStillCounting(set('steps'))).toBe(
+      'Today is still counting, so Save leaves out the steps from Health. Save this day again once it is over to keep them.'
+    );
+  });
+
+  it('joins two and three or more in plain words, in a fixed order', () => {
+    expect(describeStillCounting(set('steps', 'calories'))).toContain('the calories and steps from Health');
+    expect(describeStillCounting(set('runDuration', 'steps', 'protein', 'runDistance'))).toContain(
+      'the protein, steps, run distance and run time from Health'
+    );
   });
 });

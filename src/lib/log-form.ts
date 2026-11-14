@@ -68,10 +68,26 @@ export function entryToForm(entry: DailyEntry, defaultWorkoutType: string): LogF
   };
 }
 
-/** What Save writes. */
-export function formToPatch(date: string, form: LogForm): DailyEntryPatch {
+/** The `DailyEntry` field each Health-able form field is written to. */
+const COLUMN_OF: Record<HealthKey, Exclude<keyof DailyEntryPatch, 'date'>> = {
+  weight: 'weight',
+  waistInches: 'waistInches',
+  calories: 'calories',
+  protein: 'protein',
+  water: 'water',
+  sleepHours: 'sleepHours',
+  steps: 'steps',
+  runDistance: 'runDistanceMi',
+  runDuration: 'runDurationSec',
+};
+
+/**
+ * What Save writes. Anything in `leaveOut` is left out of the patch entirely, which is not the same as
+ * writing it blank: an absent field is not this write's to touch, so whatever is stored stays.
+ */
+export function formToPatch(date: string, form: LogForm, leaveOut: ReadonlySet<HealthKey> = new Set()): DailyEntryPatch {
   const { values } = form;
-  return {
+  const patch: DailyEntryPatch = {
     date,
     weight: parseNumberInput(values.weight),
     waistInches: parseNumberInput(values.waistInches),
@@ -91,6 +107,45 @@ export function formToPatch(date: string, form: LogForm): DailyEntryPatch {
     // finisher spun on the Lifting screen since the screen was last read.
     notes: form.notes || null,
   };
+  for (const key of leaveOut) delete patch[COLUMN_OF[key]];
+  return patch;
+}
+
+/**
+ * The Health fields that keep growing until the day is over. A weigh-in or last night's sleep is whole
+ * when it arrives; these are running totals, and a run later in the day adds to the day's run.
+ */
+export const COUNTING_KEYS = ['calories', 'protein', 'water', 'steps', 'runDistance', 'runDuration'] as const;
+
+/**
+ * The fields Save must not write yet: still marked as coming from Health, on a day that is not over.
+ * Health only ever fills blanks, so a total saved at 7am would stay at its 7am value for good.
+ * A total you have typed over is no longer "from Health" and is saved like anything else you typed.
+ */
+export function healthTotalsStillCounting(
+  date: string,
+  today: string,
+  fromHealth: ReadonlySet<HealthKey>
+): Set<HealthKey> {
+  if (date !== today) return new Set();
+  return new Set(COUNTING_KEYS.filter((key) => fromHealth.has(key)));
+}
+
+const COUNTING_LABEL: Record<(typeof COUNTING_KEYS)[number], string> = {
+  calories: 'calories',
+  protein: 'protein',
+  water: 'water',
+  steps: 'steps',
+  runDistance: 'run distance',
+  runDuration: 'run time',
+};
+
+/** The note shown while Save is leaving totals out, or null when it is not. */
+export function describeStillCounting(leftOut: ReadonlySet<HealthKey>): string | null {
+  const names = COUNTING_KEYS.filter((key) => leftOut.has(key)).map((key) => COUNTING_LABEL[key]);
+  if (names.length === 0) return null;
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `Today is still counting, so Save leaves out the ${list} from Health. Save this day again once it is over to keep them.`;
 }
 
 /** The fields Health filled in: blank when stored, present once merged. Health only ever
