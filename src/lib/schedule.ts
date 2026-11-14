@@ -114,6 +114,14 @@ export function weekdayNames(days: readonly number[]): string {
     .join(', ');
 }
 
+/** "Mon Full Body · Wed Posterior · Fri Push/Pull" -- shows which program lands where, so
+ *  the effect of changing the days is visible before you save. */
+export function describeSchedule(trainingDays: readonly number[]): string {
+  const ordered = orderTrainingDays(trainingDays);
+  if (ordered.length === 0) return 'No training days selected.';
+  return ordered.map((day, i) => `${WEEKDAY_NAMES[day]} ${PROGRAMS[i % PROGRAMS.length]}`).join(' · ');
+}
+
 /**
  * The training plan said back to you: which days, at what time, in what place.
  *

@@ -372,15 +372,18 @@ describe('the Settings screen', () => {
       const add = jest.spyOn(AppState, 'addEventListener').mockImplementation((() => ({ remove })) as unknown as typeof AppState.addEventListener);
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
       const view = await renderSettings();
-      await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+      // `useToday` keeps its own subscription for the life of the screen, made once at mount; this test
+      // is about the reminder note's listener, which is the one that must not stack.
+      const TODAY_HOOK = 1;
+      await waitFor(() => expect(add).toHaveBeenCalledTimes(1 + TODAY_HOOK));
 
       await fireEvent(screen.getByLabelText('Weekly review'), 'valueChange', true);
-      await waitFor(() => expect(add).toHaveBeenCalledTimes(2));
-      // The first subscription was removed before the second was added.
+      await waitFor(() => expect(add).toHaveBeenCalledTimes(2 + TODAY_HOOK));
+      // The first reminder subscription was removed before the second was added.
       expect(remove).toHaveBeenCalledTimes(1);
 
       await view.unmount();
-      expect(remove).toHaveBeenCalledTimes(2);
+      expect(remove).toHaveBeenCalledTimes(2 + TODAY_HOOK);
     });
 
     it('puts the note back if they are turned off again, and ignores the app going to the background', async () => {

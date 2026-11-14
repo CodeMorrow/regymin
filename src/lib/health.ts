@@ -36,6 +36,29 @@ export interface HealthDay {
   unreadable?: HealthPart[];
 }
 
+/** The sentence the "Check Health now" button shows: what Health returned for the day, and what
+ *  it could not read. A failed read looks like an empty day, so the two are said separately. */
+export function describeHealthCheck(day: HealthDay): string {
+  const found = Object.entries({
+    weight: day.weightLb,
+    steps: day.steps,
+    sleep: day.sleepHours,
+    cal: day.calories,
+    protein: day.proteinG,
+    water: day.waterOz,
+    'run mi': day.runDistanceMi,
+    'run sec': day.runDurationSec,
+  })
+    .filter(([, v]) => v != null)
+    .map(([k, v]) => `${k} ${v}`);
+  const missed = day.unreadable?.length ? describeUnreadable(day.unreadable) : '';
+  const parts = [
+    found.length ? `Today: ${found.join(', ')}` : missed ? 'Today' : 'Today: Health returned nothing',
+    missed && `${found.length ? 'Could' : 'could'} not read ${missed}`,
+  ].filter(Boolean);
+  return parts.join(found.length ? '. ' : ': ');
+}
+
 /** The types read. Read-only by design: MyFitnessPal, your scale and the Watch own this
  *  data, and a second writer would create duplicate entries in Health. */
 export const HEALTH_READ_TYPES = [

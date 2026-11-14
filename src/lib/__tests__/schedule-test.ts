@@ -17,6 +17,7 @@ import {
   GOLF_LABEL,
   RUN_LABEL,
   describeIntention,
+  describeSchedule,
   weekdayNames,
 } from '@/lib/calculations';
 
@@ -483,5 +484,42 @@ describe('describeIntention', () => {
     // intention that scolds is one you stop filling in.
     const line = describeIntention({ trainingDays: days, trainingTime: '6pm', trainingPlace: 'the garage' })!;
     expect(line).not.toMatch(/must|should|remember|do not|don't|failed|missed/i);
+  });
+});
+
+describe('describeSchedule', () => {
+  it('shows which program lands on which day', () => {
+    expect(describeSchedule([1, 3, 5])).toBe('Mon Full Body · Wed Posterior · Fri Push/Pull');
+  });
+
+  it('has a sentence for no days at all', () => {
+    expect(describeSchedule([])).toBe('No training days selected.');
+  });
+
+  it('lists the days in week order whatever order they were picked in, with Sunday last', () => {
+    expect(describeSchedule([0, 5, 1])).toBe('Mon Full Body · Fri Posterior · Sun Push/Pull');
+  });
+
+  it('cycles the programs once it runs out of them', () => {
+    expect(describeSchedule([1, 2, 3, 4, 5])).toBe(
+      'Mon Full Body · Tue Posterior · Wed Push/Pull · Thu Full Body · Fri Posterior'
+    );
+  });
+
+  it('ignores a day that is not a weekday and a day listed twice', () => {
+    expect(describeSchedule([1, 1, 9, 3])).toBe('Mon Full Body · Wed Posterior');
+  });
+
+  it('agrees with programForDate for every possible selection of days', () => {
+    // The text is a preview of the schedule, so it must never disagree with the schedule.
+    const dates = [SUN, MON, TUE, WED, THU, FRI, SAT];
+    for (let mask = 1; mask < 128; mask++) {
+      const days = [0, 1, 2, 3, 4, 5, 6].filter((d) => mask & (1 << d));
+      const expected = [1, 2, 3, 4, 5, 6, 0]
+        .filter((d) => days.includes(d))
+        .map((d) => `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]} ${programForDate(dates[d], days)}`)
+        .join(' · ');
+      expect(describeSchedule(days)).toBe(expected);
+    }
   });
 });

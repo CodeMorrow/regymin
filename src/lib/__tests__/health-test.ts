@@ -1,5 +1,6 @@
 import {
   buildAuthRequest,
+  describeHealthCheck,
   describeUnreadable,
   distanceInMiles,
   durationInSeconds,
@@ -732,5 +733,61 @@ describe('describeUnreadable', () => {
 
   it('is empty for nothing, so there is nothing to say', () => {
     expect(describeUnreadable([])).toBe('');
+  });
+});
+
+describe('describeHealthCheck', () => {
+  const NOTHING: HealthDay = {
+    weightLb: null,
+    steps: null,
+    sleepHours: null,
+    calories: null,
+    proteinG: null,
+    waterOz: null,
+    runDistanceMi: null,
+    runDurationSec: null,
+  };
+
+  it('lists what Health returned, in the order the Log screen shows it', () => {
+    const day = {
+      weightLb: 200,
+      steps: 5000,
+      sleepHours: 7.5,
+      calories: 2100,
+      proteinG: 150,
+      waterOz: 64,
+      runDistanceMi: 3.1,
+      runDurationSec: 1800,
+    };
+    expect(describeHealthCheck(day)).toBe(
+      'Today: weight 200, steps 5000, sleep 7.5, cal 2100, protein 150, water 64, run mi 3.1, run sec 1800'
+    );
+  });
+
+  it('counts a zero as something Health returned', () => {
+    // Zero steps is a reading; only null is the absence of one.
+    expect(describeHealthCheck({ ...NOTHING, steps: 0 })).toBe('Today: steps 0');
+  });
+
+  it('says so when Health returned nothing', () => {
+    expect(describeHealthCheck(NOTHING)).toBe('Today: Health returned nothing');
+  });
+
+  it('treats an empty unreadable list as nothing unreadable', () => {
+    expect(describeHealthCheck({ ...NOTHING, unreadable: [] })).toBe('Today: Health returned nothing');
+  });
+
+  it('adds what could not be read after what was found', () => {
+    expect(describeHealthCheck({ ...NOTHING, weightLb: 200, unreadable: ['steps', 'sleep'] })).toBe(
+      'Today: weight 200. Could not read steps and sleep'
+    );
+  });
+
+  it('says what could not be read, and not that Health was empty, when nothing was found', () => {
+    // A failed read looks like an empty day; the sentence must not claim Health had nothing.
+    expect(describeHealthCheck({ ...NOTHING, unreadable: ['weight'] })).toBe('Today: could not read weight');
+    expect(describeHealthCheck({ ...NOTHING, unreadable: ['weight', 'steps', 'runs'] })).toBe(
+      'Today: could not read weight, steps and runs'
+    );
   });
 });

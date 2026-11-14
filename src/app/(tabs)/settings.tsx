@@ -46,20 +46,20 @@ import {
 import type { DailyEntry, Settings } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
+import { useToday } from '@/hooks/use-today';
 import { buildDailyEntriesCsv, buildLiftEntriesCsv, exportFileName } from '@/lib/csv';
 import { exportCsv, exportDatabaseFile } from '@/lib/export-file';
 import { backupFileName, serializeDatabase } from '@/lib/db-backup';
-import { describeUnreadable } from '@/lib/health';
+import { describeHealthCheck } from '@/lib/health';
 import { isHealthAvailable, readHealthDay, requestHealthAccess } from '@/lib/health-source';
 import {
   calculateTargets,
   CALORIE_FLOOR,
   DEFAULT_TRAINING_DAYS,
-  programForDate,
+  describeSchedule,
   DEFAULT_DEFICIT_CALORIES,
   parseIntInput,
   parseNumberInput,
-  toDateKey,
   weightForTargets,
 } from '@/lib/calculations';
 
@@ -81,6 +81,7 @@ const REMINDERS_BLOCKED_NOTE = 'iOS is blocking notifications for Regymin. Turn 
 
 export default function SettingsScreen() {
   const db = useSQLiteContext();
+  const today = useToday();
   const [values, setValues] = useState<Record<FieldKey, string>>({
     startWeight: '',
     goalWeight: '',
@@ -308,8 +309,8 @@ export default function SettingsScreen() {
   };
 
   const currentWeight = useMemo(
-    () => weightForTargets(entries, toDateKey(new Date()), firstEntryDate, settings?.startWeight ?? null),
-    [entries, firstEntryDate, settings]
+    () => weightForTargets(entries, today, firstEntryDate, settings?.startWeight ?? null),
+    [entries, firstEntryDate, settings, today]
   );
   const targets = useMemo(
     () =>
@@ -330,7 +331,6 @@ export default function SettingsScreen() {
     runExport(
       async () => {
         setExportNote(null);
-        const today = toDateKey(new Date());
         const result = await exportDatabaseFile(backupFileName(today), await serializeDatabase(db));
         setExportNote(
           result.status === 'shared'
@@ -347,7 +347,6 @@ export default function SettingsScreen() {
     runExport(
       async () => {
         setExportNote(null);
-        const today = toDateKey(new Date());
         const csv =
           kind === 'daily'
             ? buildDailyEntriesCsv(await listDailyEntries(db))
@@ -494,25 +493,7 @@ export default function SettingsScreen() {
             variant="secondary"
             onPress={async () => {
               setHealthCheck('Reading…');
-              const day = await readHealthDay(toDateKey(new Date()));
-              const found = Object.entries({
-                weight: day.weightLb,
-                steps: day.steps,
-                sleep: day.sleepHours,
-                cal: day.calories,
-                protein: day.proteinG,
-                water: day.waterOz,
-                'run mi': day.runDistanceMi,
-                'run sec': day.runDurationSec,
-              })
-                .filter(([, v]) => v != null)
-                .map(([k, v]) => `${k} ${v}`);
-              const missed = day.unreadable?.length ? describeUnreadable(day.unreadable) : '';
-              const parts = [
-                found.length ? `Today: ${found.join(', ')}` : missed ? 'Today' : 'Today: Health returned nothing',
-                missed && `${found.length ? 'Could' : 'could'} not read ${missed}`,
-              ].filter(Boolean);
-              setHealthCheck(parts.join(found.length ? '. ' : ': '));
+              setHealthCheck(describeHealthCheck(await readHealthDay(today)));
             }}
           />
           {healthCheck ? (
@@ -739,22 +720,6 @@ export default function SettingsScreen() {
       {isFaultMenuEnabled() ? <FaultMenu /> : null}
     </Screen>
   );
-}
-
-/** "Mon Full Body · Wed Posterior · Fri Push/Pull" -- shows which program lands where, so
- *  the effect of changing the days is visible before you save. */
-function describeSchedule(trainingDays: number[]): string {
-  const NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const ordered = [1, 2, 3, 4, 5, 6, 0].filter((d) => trainingDays.includes(d));
-  if (ordered.length === 0) return 'No training days selected.';
-  return ordered
-    .map((d) => {
-      // Any date with the right weekday works -- Aug 2 2026 is a Sunday, so +d lands on it.
-      const date = new Date(2026, 7, 2 + d);
-      const program = programForDate(toDateKey(date), trainingDays);
-      return `${NAMES[d]} ${program}`;
-    })
-    .join(' · ');
 }
 
 function TargetStat({ label, value }: { label: string; value: string }) {
