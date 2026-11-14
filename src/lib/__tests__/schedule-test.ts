@@ -161,9 +161,24 @@ describe('workoutCompletion', () => {
     expect(workoutCompletion(entries, WEEK_C, [], 3).logged).toBe(0);
   });
 
-  it('counts a day once when it is tagged, lifted and has a run', () => {
-    const entries = [makeEntry(MON, { workoutType: 'Full Body', runDistanceMi: 2 })];
+  it('counts a day once when it has lift rows and a run', () => {
+    // The run clause and the lift dates both add Monday; a day is still one session.
+    const entries = [makeEntry(MON, { runDistanceMi: 2 })];
     expect(workoutCompletion(entries, WEEK_C, [MON], 3).logged).toBe(1);
+  });
+
+  it('counts a logged run whatever the day is labelled, since a run is a run', () => {
+    // A run on a day you called Rest, Golf or Mobility is still a run.
+    const entries = [
+      makeEntry(MON, { workoutType: REST_LABEL, runDistanceMi: 2 }),
+      makeEntry(SUN, { workoutType: GOLF_LABEL, runDurationSec: 900 }),
+      makeEntry(WED, { workoutType: 'Mobility', runDistanceMi: 1 }),
+    ];
+    expect(workoutCompletion(entries, WEEK_C, [], 3).logged).toBe(3);
+  });
+
+  it('still does not count a rest day with no run on it', () => {
+    expect(workoutCompletion([makeEntry(MON, { workoutType: REST_LABEL })], WEEK_C, [], 3).logged).toBe(0);
   });
 
   it('counts a logged run next to a lifted day as two sessions', () => {
