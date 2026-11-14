@@ -693,7 +693,10 @@ describe('the Settings screen', () => {
     // has run, `getSettings` returns what a wiped database holds.
     const STORED = {
       ...SETTINGS,
+      trainingDays: [2, 4, 6],
       runDays: [2, 4],
+      dailyReminderMin: 20 * 60,
+      weeklyReminderMin: 9 * 60,
       equipment: ['dumbbells' as const],
       variations: { 'Full Body': 'B' as const },
       trainingTime: '6pm',
@@ -720,6 +723,8 @@ describe('the Settings screen', () => {
       trainingTime: null,
       trainingPlace: null,
       trainingDays: [1, 3, 5],
+      dailyReminderMin: null,
+      weeklyReminderMin: null,
       startWeight: null,
     });
   });
