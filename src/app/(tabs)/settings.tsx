@@ -382,25 +382,14 @@ export default function SettingsScreen() {
             run(
               async () => {
                 await serializeWrite(() => resetAllData(db));
-                setValues({
-                  startWeight: '',
-                  goalWeight: '',
-                  heightInches: '',
-                  age: '',
-                  deficitTarget: DEFAULT_DEFICIT_CALORIES.toString(),
-                });
-                setEntries([]);
-                setFirstEntryDate(null);
-                setHealthSyncEnabled(false);
-                setTrainingDays(DEFAULT_TRAINING_DAYS);
                 // Clearing the columns is only half of it: the notifications are held by
                 // the OS, so a wipe that skipped this would leave the phone still asking
                 // in the evening for numbers that no longer exist.
-                setDailyReminder(null);
-                setWeeklyReminder(null);
                 await clearReminders();
-                setSettings(await getSettings(db));
-                setSaved(false);
+                // The form is read back from what the reset just wrote, not blanked field by
+                // field: a setting this list forgot stayed on screen, and the next Save wrote
+                // it straight back into the emptied database.
+                await load({ cancelled: false });
               },
               'Reset failed',
               'Your data could not be reset. Please try again.'

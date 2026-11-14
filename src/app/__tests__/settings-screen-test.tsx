@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { Alert, AppState, type AppStateStatus } from 'react-native';
 
 import SettingsScreen from '@/app/(tabs)/settings';
+import { ALL_EQUIPMENT } from '@/constants/exercises';
 import * as queries from '@/db/queries';
 import * as exportFile from '@/lib/export-file';
 import * as healthSource from '@/lib/health-source';
@@ -107,6 +108,16 @@ const SETTINGS = {
   trainingTime: null,
   trainingPlace: null,
   healthSyncEnabled: false,
+};
+
+/** What a wiped database holds: every personal value cleared, the rest at its default. */
+const WIPED = {
+  ...SETTINGS,
+  startWeight: null,
+  goalWeight: null,
+  heightInches: null,
+  age: null,
+  equipment: [...ALL_EQUIPMENT],
 };
 
 beforeEach(() => {
@@ -672,6 +683,44 @@ describe('the Settings screen', () => {
     expect(reminders.clearReminders).toHaveBeenCalled();
   });
 
+  it('reads the form back after a reset, so the next Save cannot write the old settings back (item 39)', async () => {
+    // Reset clears the columns, and Save writes the whole form. Any setting the form still held
+    // after a reset -- run days, equipment, program cuts, when and where -- would go straight back
+    // into the database the reset had just emptied. The mock follows the database: once the wipe
+    // has run, `getSettings` returns what a wiped database holds.
+    const STORED = {
+      ...SETTINGS,
+      runDays: [2, 4],
+      equipment: ['dumbbells' as const],
+      variations: { 'Full Body': 'B' as const },
+      trainingTime: '6pm',
+      trainingPlace: 'the garage',
+    };
+    mocked.getSettings.mockResolvedValue(STORED);
+    mocked.resetAllData.mockImplementation(async () => {
+      mocked.getSettings.mockResolvedValue(WIPED);
+    });
+    await renderSettings();
+
+    await fireEvent.press(screen.getByLabelText('Reset all data'));
+    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => buttons.find((b) => b.text === 'Reset')!.onPress!());
+    await waitFor(() => expect(reminders.clearReminders).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false));
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(mocked.updateSettings).toHaveBeenCalled());
+    expect(written()).toMatchObject({
+      runDays: [],
+      equipment: ALL_EQUIPMENT,
+      variations: {},
+      trainingTime: null,
+      trainingPlace: null,
+      trainingDays: [1, 3, 5],
+      startWeight: null,
+    });
+  });
+
   it('offers the backup that can actually restore you, and says which one it is', async () => {
     await renderSettings();
 
@@ -1074,6 +1123,11 @@ describe('resetting everything', () => {
   });
 
   it('empties the form, so the screen does not show what was just deleted', async () => {
+    // The form is read back from the database after a reset, so the mock has to hold what a
+    // wiped database holds; it used to pass only because the screen blanked the fields by hand.
+    mocked.resetAllData.mockImplementation(async () => {
+      mocked.getSettings.mockResolvedValue(WIPED);
+    });
     await renderSettings();
 
     const { buttons } = await pressReset();
