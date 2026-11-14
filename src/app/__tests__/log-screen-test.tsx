@@ -1577,6 +1577,18 @@ describe('saving a day that is still counting', () => {
     expect(screen.queryByText(/still counting/)).toBeNull();
   });
 
+  it('writes the run Health recorded on a day that is over', async () => {
+    mockParams = { date: PAST };
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, runDistanceMi: 3.1, runDurationSec: 1620 });
+    await renderLog();
+    await waitFor(() => expect(screen.getByLabelText('Distance in mi').props.value).toBe('3.1'));
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ date: PAST, runDistanceMi: 3.1, runDurationSec: 1620 });
+  });
+
   it('has no note, and writes what you typed, when nothing came from Health', async () => {
     mockedHealth.readHealthDay.mockResolvedValue(NO_HEALTH);
     await renderLog();

@@ -240,6 +240,10 @@ describe('healthTotalsStillCounting', () => {
     expect(healthTotalsStillCounting('2026-11-08', TODAY, set(...COUNTING_KEYS)).size).toBe(0);
   });
 
+  it('is empty for a later day too, since only today is still counting', () => {
+    expect(healthTotalsStillCounting('2026-11-10', TODAY, set(...COUNTING_KEYS)).size).toBe(0);
+  });
+
   it('leaves out a weigh-in and last night\'s sleep, which are complete when they arrive', () => {
     expect(healthTotalsStillCounting(TODAY, TODAY, set('weight', 'sleepHours')).size).toBe(0);
   });
