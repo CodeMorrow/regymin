@@ -146,6 +146,35 @@ describe('workoutCompletion', () => {
     expect(workoutCompletion(entries, WEEK_C, [], 3).logged).toBe(1);
   });
 
+  // Item 32. The label is only saved when you choose it, so a run you logged but did not tag has to
+  // count on its own numbers, the same ones that decide a run has been logged at all.
+  it('counts a day with a run distance logged, with no tag', () => {
+    expect(workoutCompletion([makeEntry(TUE, { runDistanceMi: 3.1 })], WEEK_C, [], 3).logged).toBe(1);
+  });
+
+  it('counts a day with only a run time logged', () => {
+    expect(workoutCompletion([makeEntry(TUE, { runDurationSec: 1620 })], WEEK_C, [], 3).logged).toBe(1);
+  });
+
+  it('does not count a run of zero, which is a half-typed field and not a run', () => {
+    const entries = [makeEntry(TUE, { runDistanceMi: 0, runDurationSec: 0 })];
+    expect(workoutCompletion(entries, WEEK_C, [], 3).logged).toBe(0);
+  });
+
+  it('counts a day once when it is tagged, lifted and has a run', () => {
+    const entries = [makeEntry(MON, { workoutType: 'Full Body', runDistanceMi: 2 })];
+    expect(workoutCompletion(entries, WEEK_C, [MON], 3).logged).toBe(1);
+  });
+
+  it('counts a logged run next to a lifted day as two sessions', () => {
+    const entries = [makeEntry(TUE, { runDistanceMi: 3 })];
+    expect(workoutCompletion(entries, WEEK_C, [MON], 3).logged).toBe(2);
+  });
+
+  it('ignores a run logged outside the week', () => {
+    expect(workoutCompletion([makeEntry('2026-07-30', { runDistanceMi: 3 })], WEEK_C, [], 3).logged).toBe(0);
+  });
+
   it('does not count rest days as training', () => {
     const entries = [makeEntry(MON, { workoutType: REST_LABEL }), makeEntry(SUN, { workoutType: GOLF_LABEL })];
     expect(workoutCompletion(entries, WEEK_C, [], 3).logged).toBe(0);

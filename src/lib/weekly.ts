@@ -4,6 +4,7 @@ import type { DailyEntry } from '@/db/schema';
 
 import { toDateKey } from '@/lib/dates';
 import { DEFAULT_TRAINING_DAYS, isTrainingProgram } from '@/lib/schedule';
+import { hasLoggedRun } from '@/lib/session';
 
 export interface WeeklySummary {
   weekStart: string;
@@ -151,8 +152,10 @@ export function proteinAdherencePct(
 /**
  * Training days completed in the week, against the split's planned lift days.
  *
- * A day counts if it was tagged with a lifting day type on the Log screen *or* has lift
- * entries recorded on the Lifting screen. Counting only the tag reported real sessions as
+ * A day counts if it was tagged with a lifting day type on the Log screen, *or* has lift
+ * entries recorded on the Lifting screen, *or* has a run logged (a distance or a time). The
+ * Log screen saves the workout label only when you choose it, so a run you typed or Health
+ * filled in has to count on its own numbers. Counting only the tag reported real sessions as
  * missed -- you can log every set and rep for an exercise without ever touching the Log
  * tab's workout picker, and that undercount feeds the weekly review and the adherence
  * picture behind the calorie suggestion.
@@ -172,7 +175,9 @@ export function workoutCompletion(
   // is the whole point of the schedule being a recommendation.
   const trainedDates = new Set<string>();
   for (const e of entries) {
-    if (inWeek(e.date) && isTrainingProgram(e.workoutType)) trainedDates.add(e.date);
+    if (inWeek(e.date) && (isTrainingProgram(e.workoutType) || hasLoggedRun(e.runDistanceMi, e.runDurationSec))) {
+      trainedDates.add(e.date);
+    }
   }
   for (const date of liftDates) {
     if (inWeek(date)) trainedDates.add(date);
