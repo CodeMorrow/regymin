@@ -52,7 +52,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "jest",
-    "test:watch": "jest --watchAll"
+    "test:watch": "jest --watchAll",
+    "e2e:ios": "bash scripts/e2e-ios.sh"
   },
   "private": true,
   "jest": {

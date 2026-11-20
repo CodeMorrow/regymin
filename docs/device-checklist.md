@@ -7,6 +7,21 @@ Settings), which lets you simulate a refusal or an outage without breaking anyth
 Tick a box only for what you saw, and write down anything that surprised you, even if it passed. A surprise is
 a finding; put it in `known-issues.md` with the build it came from.
 
+## Simulator smoke test (automated)
+
+`npm run e2e:ios` builds the app for the iPhone 17 Pro simulator and runs `.maestro/smoke.yml` against it. It is not
+part of CI or jest, and takes about ten minutes the first time. Run it before merging a bump to a native package
+(`expo-sqlite`, `expo-router`, `expo-sharing`, `expo-modules-core`) and before an EAS preview build. It needs Xcode
+and the Maestro CLI from mobile.dev (docs.maestro.dev; the Homebrew cask named `maestro` is a different app).
+
+What a pass shows, on a fresh install: the database opens (the Dashboard renders, with no load-failure card), each
+tab opens its own screen, and *Back up database* opens the iOS share sheet. What it does not show: an upgrade over
+existing data (that is the first-launch section below), the sheet's file contents, or anything on a real iPhone.
+The script regenerates `ios/` (`expo prebuild`) when it is missing or older than `package-lock.json` or `app.json`, so
+after a native bump it rebuilds with the new pods. Prebuild can warn about the uncommitted tree and may rewrite the
+`ios` and `android` lines of the `package.json` scripts; check `git diff package.json` afterwards.
+If a step fails after a UI rename, the string it looks for is named in a comment beside it in the flow.
+
 ## Before the first launch
 
 - [ ] **Back up the database file** with *Back up database* in Settings, from the build you have now, and send it

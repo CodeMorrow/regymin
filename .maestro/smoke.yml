@@ -1,0 +1,37 @@
+# Smoke test: the database opens, every tab is reachable, and the backup share sheet appears.
+# Runs only through `npm run e2e:ios` (scripts/e2e-ios.sh), never in CI or jest.
+# A fresh install has no data, so "loads" means the Dashboard renders instead of the load-failure card.
+appId: com.jmorrow3906.regymin
+---
+- launchApp:
+    clearState: true
+# expo-sqlite opened and migrated the file: the Dashboard is only mounted once the database is open
+# (SQLiteProvider onInit in src/app/_layout.tsx), and the failure card does not show.
+- assertVisible: '7-DAY AVERAGE'
+- assertNotVisible: "Couldn't load.*"
+# expo-router: each tab renders its own screen.
+# Each assertion is text found on that screen only (source in parentheses).
+- tapOn: 'Log'
+- assertVisible: 'SLEEP QUALITY' # src/app/(tabs)/log.tsx
+- tapOn: 'History'
+- assertVisible: 'Weekly' # the Daily/Weekly control, src/app/(tabs)/history.tsx
+- tapOn: 'Lifting'
+- assertVisible: 'Push/Pull' # the program chips, src/app/(tabs)/lifting.tsx
+- tapOn: 'Settings'
+- assertVisible: 'YOUR TARGETS' # src/app/(tabs)/settings.tsx (the tab is also labelled Settings, so not that)
+# expo-sharing: the native share sheet opens for a database backup.
+# scrollUntilVisible never saw this button even with it on screen, so loop on a plain scroll.
+- repeat:
+    times: 10 # a cap, so a renamed button fails the flow instead of scrolling forever
+    while:
+      notVisible: 'Back up database'
+    commands:
+      - scroll
+- tapOn: 'Back up database'
+# The sheet's own contents; the page behind it is not in the accessibility tree, so the Settings
+# text ("A complete copy", "Save it to Files") cannot satisfy these.
+- extendedWaitUntil:
+    visible: 'Save to Files'
+    timeout: 15000
+- assertVisible: 'regymin-backup-.*'
+- tapOn: 'dismiss popup'
