@@ -401,7 +401,7 @@ describe('a link to another day', () => {
     await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy());
 
     await act(async () => finish());
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(Alert.alert).not.toHaveBeenCalled();
@@ -549,7 +549,7 @@ describe('the daily reminder, and logging today', () => {
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
     await fireEvent.press(screen.getByLabelText('Save'));
 
-    expect(await screen.findByText('Saved ✓')).toBeTruthy();
+    expect(await screen.findByText('Saved')).toBeTruthy();
   });
 });
 
@@ -568,7 +568,7 @@ describe('coming back to the tab while a write is running', () => {
     expect(mocked.getDailyEntry).toHaveBeenCalledTimes(1);
 
     await act(async () => finish());
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
     await act(async () => void mockFocus?.());
     await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenCalledTimes(2));
   });
@@ -599,25 +599,25 @@ describe('after a successful save', () => {
     await renderLog();
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
     await fireEvent.press(screen.getByLabelText('Save'));
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
 
     await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
 
     expect(mockPush).not.toHaveBeenCalled();
-    expect(screen.getByText('Saved ✓')).toBeTruthy();
+    expect(screen.getByText('Saved')).toBeTruthy();
   });
 
   it('keeps what was saved on screen, and lets you keep going', async () => {
     await renderLog();
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
     await fireEvent.press(screen.getByLabelText('Save'));
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
 
     expect(screen.getByLabelText('Weight in lb').props.value).toBe('228.4');
     expect(screen.getByLabelText('Weight in lb').props.editable).toBe(true);
     // Changing something after is a new, unsaved edit and the button says so.
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.0');
-    expect(screen.queryByText('Saved ✓')).toBeNull();
+    expect(screen.queryByText('Saved')).toBeNull();
     await fireEvent.press(screen.getByLabelText('Save'));
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalledTimes(2));
   });
@@ -626,7 +626,7 @@ describe('after a successful save', () => {
     mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), finisher: 'Core Circuit' }));
     await renderLog();
     await fireEvent.press(screen.getByLabelText('Save'));
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
 
     await fireEvent.press(screen.getByLabelText('Core Circuit, see the circuit'));
     await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
@@ -642,11 +642,11 @@ describe('after a successful save', () => {
     await renderLog();
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
     await fireEvent.press(screen.getByLabelText('Save'));
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
 
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '999');
 
-    expect(screen.queryByText('Saved ✓')).toBeNull();
+    expect(screen.queryByText('Saved')).toBeNull();
     expect(screen.getByLabelText('Save')).toBeTruthy();
   });
 });
@@ -677,7 +677,7 @@ describe('typing while a save is in flight', () => {
     expect(inputs().map((i) => i.props.editable)).toEqual([false, false, false, false]);
 
     await act(async () => finish());
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
     expect(inputs().map((i) => i.props.editable)).toEqual([true, true, true, true]);
   });
 });
@@ -847,7 +847,7 @@ describe('stepping to another day', () => {
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
     await fireEvent.press(screen.getByLabelText('Save'));
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByText('Saved ✓')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
 
     await fireEvent.press(screen.getByLabelText('Previous day'));
 
@@ -1487,7 +1487,7 @@ describe('when a save fails', () => {
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
-    expect(screen.queryByLabelText('Saved ✓')).toBeNull();
+    expect(screen.queryByLabelText('Saved')).toBeNull();
   });
 
   it('does not leave the screen, which would walk away from what you typed', async () => {
@@ -1516,7 +1516,7 @@ describe('when a save fails', () => {
 
     await fireEvent.press(screen.getByLabelText('Save'));
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalledTimes(2));
-    expect(await screen.findByLabelText('Saved ✓')).toBeTruthy();
+    expect(await screen.findByLabelText('Saved')).toBeTruthy();
   });
 });
 

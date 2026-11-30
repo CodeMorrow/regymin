@@ -144,7 +144,7 @@ export function CloudBackupCard({
     return (
       <Card style={styles.card}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          CLOUD BACKUP
+          Cloud backup
         </ThemedText>
         <ThemedText type="small" themeColor="textMuted">
           This build has no Firebase project configured, so cloud backup is unavailable. The
@@ -159,7 +159,7 @@ export function CloudBackupCard({
   return (
     <Card style={styles.card}>
       <ThemedText type="sectionTitle" themeColor="textSecondary">
-        CLOUD BACKUP
+        Cloud backup
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         A copy of everything, kept under your Apple ID. This is the one that survives a lost

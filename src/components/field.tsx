@@ -31,7 +31,7 @@ export function Field({ label, unit, hint, style, ...rest }: FieldProps) {
     // interactive components, so WCAG 1.4.11 does not apply to them the same way.
     <Card style={[styles.card, { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: theme.border }]}>
       <ThemedText type="sectionTitle" themeColor="textSecondary">
-        {label.toUpperCase()}
+        {label}
       </ThemedText>
       <ThemedView style={styles.valueRow}>
         <ThemedTextInput
@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     fontSize: 26,
     lineHeight: 32,
-    fontWeight: '700',
+    fontWeight: '600',
     // Keeps digits from jittering the layout as they change.
     fontVariant: ['tabular-nums'],
     paddingVertical: Spacing.one,

@@ -347,7 +347,7 @@ export default function LogScreen() {
       header={<DateStepper date={date} onChange={changeDate} disabled={isSaving || isFetching} />}
       footer={
         <Button
-          label={isSaving ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
+          label={isSaving ? 'Saving…' : saved ? 'Saved' : 'Save'}
           onPress={handleSave}
           disabled={isSaving || isLoading}
         />
@@ -375,7 +375,7 @@ export default function LogScreen() {
 
       <Card style={styles.groupCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          WORKOUT
+          Workout
         </ThemedText>
         <SegmentedControl
           options={workoutOptions}
@@ -392,7 +392,7 @@ export default function LogScreen() {
       {showRun ? (
         <Card style={styles.groupCard}>
           <ThemedText type="sectionTitle" themeColor="textSecondary">
-            RUN
+            Run
           </ThemedText>
           <ThemedView style={styles.runRow}>
             <ThemedView style={styles.fieldCell}>
@@ -440,7 +440,7 @@ export default function LogScreen() {
       {finisher || (showRun && runLogged) ? (
         <Card style={styles.groupCard}>
           <ThemedText type="sectionTitle" themeColor="textSecondary">
-            FINISHER
+            Finisher
           </ThemedText>
           {finisher ? (
             <>
@@ -498,7 +498,7 @@ export default function LogScreen() {
 
       <Card style={styles.groupCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          SLEEP QUALITY
+          Sleep quality
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           1 = wrecked · 5 = rested
@@ -518,7 +518,7 @@ export default function LogScreen() {
 
       <Card style={styles.groupCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          ENERGY
+          Energy
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           1 = drained · 5 = great
@@ -559,7 +559,7 @@ export default function LogScreen() {
 
       <Card style={styles.groupCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          NOTES
+          Notes
         </ThemedText>
         <ThemedTextInput
           value={notes}

@@ -83,8 +83,8 @@ describe('the exercise screen', () => {
     // first sentence of a paragraph, which is why the cues are a list.
     await renderExercise();
 
-    expect(await screen.findByText('HOW TO DO IT')).toBeTruthy();
-    expect(screen.getByText('WATCH FOR')).toBeTruthy();
+    expect(await screen.findByText('How to do it')).toBeTruthy();
+    expect(screen.getByText('Watch for')).toBeTruthy();
     for (const cue of exerciseByName('Barbell Deadlift')!.cues) {
       expect(screen.getByText(cue)).toBeTruthy();
     }
@@ -115,7 +115,7 @@ describe('the exercise screen', () => {
     ]);
     await renderExercise();
 
-    expect(await screen.findByText('ESTIMATED MAX')).toBeTruthy();
+    expect(await screen.findByText('Estimated max')).toBeTruthy();
     // Twice: once in the direction, once in what the estimate was read from.
     expect(screen.getAllByText(/across 3 sessions/)).toHaveLength(2);
     // A guide to the direction and not a number to attempt: the estimate is Epley on a set
@@ -183,7 +183,7 @@ describe('the exercise screen', () => {
     ]);
     await renderExercise();
 
-    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Your history')).toBeTruthy());
     expect(screen.queryByText(/does not warn/)).toBeNull();
   });
 
@@ -195,7 +195,7 @@ describe('the exercise screen', () => {
     ]);
     await renderExercise();
 
-    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Your history')).toBeTruthy());
     expect(screen.queryByText(/does not warn/)).toBeNull();
   });
 
@@ -220,7 +220,7 @@ describe('the exercise screen', () => {
     ]);
     await renderExercise();
 
-    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Your history')).toBeTruthy());
     expect(screen.queryByText(/does not warn/)).toBeNull();
   });
 
@@ -234,8 +234,8 @@ describe('the exercise screen', () => {
     ]);
     await renderExercise();
 
-    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
-    expect(screen.queryByText('ESTIMATED MAX')).toBeNull();
+    await waitFor(() => expect(screen.getByText('Your history')).toBeTruthy());
+    expect(screen.queryByText('Estimated max')).toBeNull();
   });
 
   it('names the next rung off the assistance', async () => {
@@ -249,7 +249,7 @@ describe('the exercise screen', () => {
     ]);
     await renderExercise();
 
-    expect(await screen.findByText('GETTING OFF THE ASSISTANCE')).toBeTruthy();
+    expect(await screen.findByText('Getting off the assistance')).toBeTruthy();
     expect(screen.getByText(/unassisted/i)).toBeTruthy();
   });
 
@@ -258,8 +258,8 @@ describe('the exercise screen', () => {
     mocked.listLiftEntriesForExercise.mockResolvedValue([entry({ date: ago(7), weight: 225, reps: '5,5,5' })]);
     await renderExercise();
 
-    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
-    expect(screen.queryByText('GETTING OFF THE ASSISTANCE')).toBeNull();
+    await waitFor(() => expect(screen.getByText('Your history')).toBeTruthy());
+    expect(screen.queryByText('Getting off the assistance')).toBeNull();
   });
 
   it('does not read a deload session as strength lost', async () => {
@@ -277,7 +277,7 @@ describe('the exercise screen', () => {
     ]);
     await renderExercise();
 
-    await waitFor(() => expect(screen.getByText('ESTIMATED MAX')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Estimated max')).toBeTruthy());
     // Three, not four: the deload session was left out rather than read as a drop.
     expect(screen.getAllByText(/across 3 sessions/)).toHaveLength(2);
     expect(screen.queryByText(/^Down /)).toBeNull();
@@ -352,7 +352,7 @@ describe('the exercise screen', () => {
       ]);
       await renderExercise();
 
-      await screen.findByText('ESTIMATED MAX');
+      await screen.findByText('Estimated max');
       expect(screen.getByText('127')).toBeTruthy(); // 100 x 8 as logged
       expect(screen.getByText(/Best in this window was 132 lb/)).toBeTruthy(); // 104 x 8, not the rated 137
     });
@@ -426,7 +426,7 @@ describe('the exercise screen', () => {
     ]);
     await renderExercise();
 
-    await waitFor(() => expect(screen.getByText('YOUR HISTORY')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Your history')).toBeTruthy());
     expect(screen.getByText(/205 lb/)).toBeTruthy();
     expect(screen.getByText(/195 lb/)).toBeTruthy();
   });
@@ -451,7 +451,7 @@ describe('when the history cannot be loaded', () => {
     mocked.listLiftEntriesForExercise.mockRejectedValue(new Error('database is locked'));
     await renderExercise();
 
-    expect(await screen.findByText('HOW TO DO IT')).toBeTruthy();
+    expect(await screen.findByText('How to do it')).toBeTruthy();
   });
 
   it('does not talk about saving, since nothing here is written', async () => {

@@ -1167,14 +1167,14 @@ describe('when a save fails', () => {
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
-    expect(screen.queryByLabelText('Saved ✓')).toBeNull();
+    expect(screen.queryByLabelText('Saved')).toBeNull();
     // And the screen is usable again, so you can try once more.
     expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
   });
 });
 
 describe('the developer fault menu', () => {
-  const MENU = 'DEVELOPER · FAULT INJECTION';
+  const MENU = 'Developer · fault injection';
 
   it('is not on the screen in a build made without it', async () => {
     await renderSettings();

@@ -54,15 +54,15 @@ describe('the finisher screen', () => {
     await render(<FinisherScreen />);
 
     expect(screen.getByText(formatDuration(finisherDurationSec(withPerSide)))).toBeTruthy();
-    expect(screen.getByText('TIME')).toBeTruthy();
+    expect(screen.getByText('Time')).toBeTruthy();
   });
 
   it('shows how many rounds and how many moves', async () => {
     mockParams = { name: withPerSide.name };
     await render(<FinisherScreen />);
 
-    expect(screen.getByText('ROUNDS')).toBeTruthy();
-    expect(screen.getByText('MOVES')).toBeTruthy();
+    expect(screen.getByText('Rounds')).toBeTruthy();
+    expect(screen.getByText('Moves')).toBeTruthy();
     expect(screen.getAllByText(String(withPerSide.rounds)).length).toBeGreaterThan(0);
     expect(screen.getAllByText(String(withPerSide.steps.length)).length).toBeGreaterThan(0);
   });
@@ -100,7 +100,7 @@ describe('the finisher screen', () => {
     mockParams = { name: circuit.name };
     await render(<FinisherScreen />);
 
-    expect(screen.getByText(`THE CIRCUIT · ${circuit.rounds}×`)).toBeTruthy();
+    expect(screen.getByText(`The circuit · ${circuit.rounds}×`)).toBeTruthy();
   });
 
   it('says it needs no equipment and no rest between moves', async () => {

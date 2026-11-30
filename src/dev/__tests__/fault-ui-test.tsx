@@ -40,7 +40,7 @@ describe('FaultMenu', () => {
     await render(<FaultMenu />);
 
     for (const group of new Set(FAULTS.map((f) => f.group))) {
-      expect(screen.getByText(group.toUpperCase())).toBeTruthy();
+      expect(screen.getByText(group)).toBeTruthy();
     }
   });
 

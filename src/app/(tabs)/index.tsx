@@ -182,7 +182,7 @@ export default function DashboardScreen() {
       ) : null}
       <ThemedView style={styles.hero}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          7-DAY AVERAGE
+          7-day average
         </ThemedText>
         {currentAvg != null ? (
           <ThemedView style={styles.metricRow}>
@@ -227,14 +227,14 @@ export default function DashboardScreen() {
         // One week's notice, because a deload changes whether you go for a PR on Friday --
         // and the model has known it was coming since Monday.
         <ThemedText type="small" themeColor="textMuted">
-          Next week is a deload — week {deloadNow.weekInCycle} of {DELOAD_EVERY_WEEKS}.
+          Next week is a deload — week {deloadNow.weekInCycle} of {DELOAD_EVERY_WEEKS}
         </ThemedText>
       ) : null}
 
       {reachedGoal && phase === 'cut' ? (
         <Card style={styles.goalCard}>
           <ThemedText type="defaultBold" themeColor="accent">
-            You hit your goal weight.
+            You hit your goal weight
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             The deficit has done its job. Set your daily deficit to 0 in Settings and the app
@@ -247,7 +247,7 @@ export default function DashboardScreen() {
       {chartHasData && (
         <Card style={styles.chartCard}>
           <ThemedText type="sectionTitle" themeColor="textSecondary">
-            LAST {CHART_WINDOW_DAYS} DAYS
+            Last {CHART_WINDOW_DAYS} days
           </ThemedText>
           <WeightChart
             entries={entries}
@@ -267,7 +267,7 @@ export default function DashboardScreen() {
         <Card style={styles.consistencyCard}>
           <ThemedView style={styles.consistencyRow}>
             <ThemedText type="sectionTitle" themeColor="textSecondary">
-              LOGGING
+              Logging
             </ThemedText>
             <ThemedText type="defaultBold">
               {consistency.daysLogged} of {consistency.windowDays} days
@@ -277,7 +277,7 @@ export default function DashboardScreen() {
               doing the division. */}
           <ThemedView style={[styles.consistencyTrack, { backgroundColor: theme.backgroundSelected }]}>
             <ThemedView
-              style={[styles.consistencyFill, { width: `${consistency.pct}%`, backgroundColor: theme.accent }]}
+              style={[styles.consistencyFill, { width: `${consistency.pct}%`, backgroundColor: theme.textSecondary }]}
             />
           </ThemedView>
           <ThemedText type="small" themeColor="textMuted">
@@ -314,7 +314,7 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
   return (
     <>
       <ThemedText type="sectionTitle" themeColor="textSecondary" style={styles.reviewHeading}>
-        WEEKLY REVIEW · WEEK OF {formatDay(review.week.weekStart)}
+        Weekly review · week of {formatDay(review.week.weekStart)}
       </ThemedText>
 
       <Card style={styles.reviewCard}>
@@ -353,7 +353,7 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
 
       <Card style={styles.reviewCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          THE THREE NON-NEGOTIABLES
+          The three non-negotiables
         </ThemedText>
         {review.nonNegotiables.map((n) => (
           <ThemedView key={n.label} style={styles.nonNegotiableRow}>
@@ -377,7 +377,7 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
 
       <Card style={styles.reviewCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          SUGGESTION
+          Suggestion
         </ThemedText>
         <ThemedText type="subtitle">{review.suggestion.headline}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
@@ -397,7 +397,7 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
 
       <Card style={styles.reviewCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          ASK YOURSELF
+          Ask yourself
         </ThemedText>
         {REFLECTION_QUESTIONS.map((q) => (
           <ThemedText key={q} type="small" themeColor="textSecondary">

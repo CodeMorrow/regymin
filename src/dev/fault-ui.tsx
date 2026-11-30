@@ -37,7 +37,7 @@ export function FaultMenu() {
   return (
     <Card style={styles.card}>
       <ThemedText type="sectionTitle" themeColor="textSecondary">
-        DEVELOPER · FAULT INJECTION
+        Developer · fault injection
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         Make things fail on purpose to see the error states. “Once” fires on the next attempt;
@@ -54,7 +54,7 @@ export function FaultMenu() {
       {GROUPS.map((group) => (
         <ThemedView key={group} style={styles.group}>
           <ThemedText type="sectionTitle" themeColor="textSecondary">
-            {group.toUpperCase()}
+            {group}
           </ThemedText>
           {FAULTS.filter((fault) => fault.group === group).map((fault) => (
             <FaultRow key={fault.kind} fault={fault} mode={faults[fault.kind]} />

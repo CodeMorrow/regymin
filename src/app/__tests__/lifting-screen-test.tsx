@@ -232,7 +232,7 @@ describe('the Lifting screen', () => {
     // Deliberately nothing typed into the swapped exercise: that is the case that threw.
     await fireEvent.press(screen.getByLabelText('Save'));
 
-    await waitFor(() => expect(screen.getByLabelText('Saved ✓')).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText('Saved')).toBeTruthy());
   });
 
   it('keeps the variation you chose', async () => {
@@ -665,7 +665,7 @@ describe('when a save fails', () => {
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
-    expect(screen.queryByLabelText('Saved ✓')).toBeNull();
+    expect(screen.queryByLabelText('Saved')).toBeNull();
   });
 
   it('keeps the sets you typed, so the retry is one press', async () => {
@@ -679,7 +679,7 @@ describe('when a save fails', () => {
     expect(screen.getByLabelText(`${scheduled}, reps`).props.value).toBe('8,8,7');
 
     await fireEvent.press(screen.getByLabelText('Save'));
-    expect(await screen.findByLabelText('Saved ✓')).toBeTruthy();
+    expect(await screen.findByLabelText('Saved')).toBeTruthy();
   });
 
   it('still asks before discarding sets that never reached the database', async () => {

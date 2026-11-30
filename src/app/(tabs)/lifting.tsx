@@ -422,7 +422,7 @@ export default function LiftingScreen() {
       }
       footer={
         <Button
-          label={isSaving ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
+          label={isSaving ? 'Saving…' : saved ? 'Saved' : 'Save'}
           onPress={handleSave}
           disabled={isSaving || isLoading}
         />
@@ -438,7 +438,7 @@ export default function LiftingScreen() {
       {warmUp ? (
         <Card style={styles.warmUpCard}>
           <ThemedText type="sectionTitle" themeColor="textSecondary">
-            FIRST
+            First
           </ThemedText>
           <ThemedView style={styles.warmUpRow}>
             {warmUp.movements.map((movement) => (
@@ -576,7 +576,7 @@ export default function LiftingScreen() {
           {metric === 'reps' ? (
             <ThemedView style={styles.effortRow}>
               <ThemedText type="sectionTitle" themeColor="textSecondary">
-                LEFT IN THE TANK
+                Left in the tank
               </ThemedText>
               <SegmentedControl
                 options={RIR_OPTIONS}
@@ -618,7 +618,7 @@ export default function LiftingScreen() {
         {wheel ? (
           <>
             <ThemedText type="sectionTitle" themeColor="textSecondary">
-              FINISHER
+              Finisher
             </ThemedText>
             <FinisherWheel wedges={wheel} onLand={handleLanded} disabled={isSaving} />
             <Button label="Not today" variant="secondary" onPress={() => setWheel(null)} />
@@ -763,7 +763,7 @@ const styles = StyleSheet.create({
   input: {
     fontSize: 20,
     lineHeight: 26,
-    fontWeight: '700',
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
     minHeight: 44,
     paddingVertical: Spacing.one,

@@ -406,7 +406,7 @@ export default function SettingsScreen() {
 
       <Card style={styles.targetsCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          YOUR TARGETS
+          Your targets
         </ThemedText>
         {targets == null ? (
           <ThemedText type="small" themeColor="textSecondary">
@@ -426,8 +426,8 @@ export default function SettingsScreen() {
               7-day average weight changes — there is nothing to update by hand.
             </ThemedText>
             {targets.isBelowFloor && (
-              <ThemedText type="smallBold">
-                ⚠ Under {CALORIE_FLOOR} cal/day, which the plan avoids — it risks muscle loss and rebound. Consider a
+              <ThemedText type="smallBold" themeColor="danger">
+                Under {CALORIE_FLOOR} cal/day, which the plan avoids — it risks muscle loss and rebound. Consider a
                 smaller deficit.
               </ThemedText>
             )}
@@ -448,7 +448,7 @@ export default function SettingsScreen() {
       ))}
 
       <Button
-        label={isBusy ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
+        label={isBusy ? 'Saving…' : saved ? 'Saved' : 'Save'}
         onPress={handleSave}
         disabled={isBusy || isLoading || isApplying}
       />
@@ -506,7 +506,7 @@ export default function SettingsScreen() {
 
       <Card style={styles.splitCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          TRAINING DAYS
+          Training days
         </ThemedText>
         <WeekdayPicker value={trainingDays} onChange={setTrainingDays} disabled={isBusy || isLoading} />
         <ThemedText type="small" themeColor="textSecondary">
@@ -545,7 +545,7 @@ export default function SettingsScreen() {
 
       <Card style={styles.splitCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          RUN DAYS
+          Run days
         </ThemedText>
         {/* Kept apart from the training days rather than folded in. The lifting programs
             deal themselves across the training days and cycle, so a run in that rotation
@@ -565,7 +565,7 @@ export default function SettingsScreen() {
 
       <Card style={styles.splitCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          PROGRAM VARIATION
+          Program variation
         </ThemedText>
         <ThemedText type="small" themeColor="textMuted">
           Three cuts of each session. B is not harder than A — it is a different route through
@@ -587,7 +587,7 @@ export default function SettingsScreen() {
 
       <Card style={styles.splitCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          EQUIPMENT
+          Equipment
         </ThemedText>
         <ThemedView style={styles.equipmentRow}>
           {EQUIPMENT.map((kit) => {
@@ -628,7 +628,7 @@ export default function SettingsScreen() {
 
       <Card style={styles.splitCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          REMINDERS
+          Reminders
         </ThemedText>
         <ThemedText type="small" themeColor="textMuted">
           Off until you turn them on. A prompt to open the app, never a note about what you
@@ -664,7 +664,7 @@ export default function SettingsScreen() {
 
       <Card style={styles.exportCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          EXPORT
+          Export
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           Your data otherwise lives only on this phone. The backup is the one that can restore

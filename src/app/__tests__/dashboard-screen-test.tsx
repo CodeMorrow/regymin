@@ -139,7 +139,7 @@ describe('the dashboard', () => {
     await renderDashboard();
 
     expect(await screen.findByText(/Log your weight for 7 days/)).toBeTruthy();
-    expect(screen.queryByText('7-DAY AVERAGE')).toBeTruthy();
+    expect(screen.queryByText('7-day average')).toBeTruthy();
   });
 
   it('leads with the seven-day average once there is one', async () => {
@@ -179,7 +179,7 @@ describe('the dashboard', () => {
     await waitFor(() => expect(screen.getByText('Past goal')).toBeTruthy());
     expect(screen.getByText('3.0')).toBeTruthy();
     expect(screen.queryByText('To go')).toBeNull();
-    expect(screen.getByText('You hit your goal weight.')).toBeTruthy();
+    expect(screen.getByText('You hit your goal weight')).toBeTruthy();
   });
 
   it('counts the days logged, and never counts a streak', async () => {
@@ -205,7 +205,7 @@ describe('the dashboard', () => {
 
   it('says nothing about consistency before there is any history', async () => {
     await renderDashboard();
-    expect(screen.queryByText('LOGGING')).toBeNull();
+    expect(screen.queryByText('Logging')).toBeNull();
   });
 
   it('says the training plan back to you', async () => {
@@ -317,7 +317,7 @@ describe('the dashboard', () => {
     // Nothing to say on a fresh install, and saying it anyway would fill the screen with
     // dashes on day one.
     await renderDashboard();
-    expect(screen.queryByText(/WEEKLY REVIEW/)).toBeNull();
+    expect(screen.queryByText(/Weekly review/)).toBeNull();
   });
 
   it('reviews the week once one has finished', async () => {
@@ -325,8 +325,8 @@ describe('the dashboard', () => {
     mocked.getFirstEntryDate.mockResolvedValue(ago(20));
     await renderDashboard();
 
-    expect(await screen.findByText(/WEEKLY REVIEW/)).toBeTruthy();
-    expect(screen.getByText('THE THREE NON-NEGOTIABLES')).toBeTruthy();
+    expect(await screen.findByText(/Weekly review/)).toBeTruthy();
+    expect(screen.getByText('The three non-negotiables')).toBeTruthy();
     // Honest denominators: a week with two of three sessions says two of three, and a week
     // with none says none rather than being left out.
     expect(screen.getByText('Workouts')).toBeTruthy();
@@ -343,7 +343,7 @@ describe('the dashboard', () => {
     mocked.getFirstEntryDate.mockResolvedValue(ago(34));
     await renderDashboard();
 
-    await waitFor(() => expect(screen.getByText('SUGGESTION')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Suggestion')).toBeTruthy());
     expect(screen.getByText(/Nothing changes on its own/)).toBeTruthy();
   });
 });
@@ -416,7 +416,7 @@ describe('the weekly review, as numbers', () => {
     mocked.getFirstEntryDate.mockResolvedValue(weekDay(2, 0));
     mocked.listLiftDatesInRange.mockResolvedValue(lifts);
     await renderDashboard();
-    await screen.findByText(/WEEKLY REVIEW/);
+    await screen.findByText(/Weekly review/);
   }
 
   it('says two of three when two of three sessions were done, not "complete"', async () => {

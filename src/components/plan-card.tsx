@@ -24,7 +24,7 @@ interface PlanCardProps {
 export function PlanCard({ headline, rationale, changes, tone = 'plan' }: PlanCardProps) {
   return (
     <Card style={styles.card}>
-      <ThemedText type="defaultBold" themeColor={tone === 'warning' ? 'danger' : 'accent'}>
+      <ThemedText type="defaultBold" themeColor={tone === 'warning' ? 'danger' : 'text'}>
         {headline}
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">

@@ -97,7 +97,7 @@ export default function ExerciseScreen() {
 
           <Card style={styles.card}>
             <ThemedText type="sectionTitle" themeColor="textSecondary">
-              HOW TO DO IT
+              How to do it
             </ThemedText>
             <ThemedText>{exercise.how}</ThemedText>
           </Card>
@@ -107,7 +107,7 @@ export default function ExerciseScreen() {
               sentence. */}
           <Card style={styles.card}>
             <ThemedText type="sectionTitle" themeColor="textSecondary">
-              WATCH FOR
+              Watch for
             </ThemedText>
             {exercise.cues.map((cue) => (
               <ThemedView key={cue} style={styles.cueRow}>
@@ -131,7 +131,7 @@ export default function ExerciseScreen() {
       {progression ? (
         <Card style={styles.card}>
           <ThemedText type="sectionTitle" themeColor="textSecondary">
-            GETTING OFF THE ASSISTANCE
+            Getting off the assistance
           </ThemedText>
           <ThemedText type="defaultBold" themeColor="accent">
             {progression.headline}
@@ -145,7 +145,7 @@ export default function ExerciseScreen() {
       {trend && shown ? (
         <Card style={styles.card}>
           <ThemedText type="sectionTitle" themeColor="textSecondary">
-            ESTIMATED MAX
+            Estimated max
           </ThemedText>
           <ThemedView style={styles.trendRow}>
             <ThemedText type="metric">{Math.round(shown.current)}</ThemedText>
@@ -189,7 +189,7 @@ export default function ExerciseScreen() {
 
       <Card style={styles.card}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          YOUR HISTORY
+          Your history
         </ThemedText>
         {history.length === 0 ? (
           // Not claimed when the read failed: "nothing logged" would be a statement about

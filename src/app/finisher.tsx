@@ -48,9 +48,9 @@ export default function FinisherScreen() {
 
       <Card style={styles.card}>
         <ThemedView style={styles.statRow}>
-          <Stat label="TIME" value={formatDuration(finisherDurationSec(circuit))} />
-          <Stat label="ROUNDS" value={String(circuit.rounds)} />
-          <Stat label="MOVES" value={String(circuit.steps.length)} />
+          <Stat label="Time" value={formatDuration(finisherDurationSec(circuit))} />
+          <Stat label="Rounds" value={String(circuit.rounds)} />
+          <Stat label="Moves" value={String(circuit.steps.length)} />
         </ThemedView>
         <ThemedText type="small" themeColor="textMuted">
           No equipment. No rest between moves — rest between rounds if you need it.
@@ -59,7 +59,7 @@ export default function FinisherScreen() {
 
       <Card style={styles.card}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
-          {circuit.rounds > 1 ? `THE CIRCUIT · ${circuit.rounds}×` : 'THE CIRCUIT'}
+          {circuit.rounds > 1 ? `The circuit · ${circuit.rounds}×` : 'The circuit'}
         </ThemedText>
         {circuit.steps.map((step, index) => (
           <ThemedView key={step.movement} style={styles.stepRow}>

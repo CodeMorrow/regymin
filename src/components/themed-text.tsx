@@ -46,46 +46,46 @@ const styles = StyleSheet.create({
   small: {
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: 500,
+    fontWeight: 400,
   },
   smallBold: {
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: 700,
+    fontWeight: 500,
   },
   default: {
     fontSize: 16,
     lineHeight: 24,
-    fontWeight: 500,
+    fontWeight: 400,
   },
   defaultBold: {
     fontSize: 16,
     lineHeight: 22,
-    fontWeight: 700,
+    fontWeight: 600,
   },
   title: {
     fontSize: 34,
     lineHeight: 40,
-    fontWeight: 700,
+    fontWeight: 600,
     letterSpacing: -0.5,
   },
   subtitle: {
     fontSize: 22,
     lineHeight: 28,
-    fontWeight: 700,
+    fontWeight: 600,
   },
-  /** Small all-caps label above a group of cards. */
+  /** Small sentence-case label above a group of cards. Size and colour set it apart, not
+   *  caps and tracking. */
   sectionTitle: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: 700,
-    letterSpacing: 0.8,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: 500,
   },
   /** Large tabular number for a headline stat. */
   metric: {
     fontSize: 44,
     lineHeight: 50,
-    fontWeight: 700,
+    fontWeight: 600,
     letterSpacing: -1,
     fontVariant: ['tabular-nums'],
   },
