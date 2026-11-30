@@ -548,7 +548,7 @@ export default function LiftingScreen() {
                 inputMode={load === 'band' ? 'text' : 'decimal'}
                 style={styles.input}
                 placeholder={loadPlaceholder(load)}
-                // "LB" alone is meaningless out of context: VoiceOver reads controls in
+                // "lb" alone is meaningless out of context: VoiceOver reads controls in
                 // isolation, so each input names its exercise.
                 accessibilityLabel={`${ex.name}, ${load === 'band' ? 'which band' : 'weight in pounds'}`}
                 editable={!isLoading}

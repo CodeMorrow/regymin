@@ -1328,7 +1328,7 @@ export function exerciseByName(name: string): Exercise | null {
 
 /** Column heading for the second input on the Lifting screen. */
 export function metricLabel(metric: Metric): string {
-  return { reps: 'REPS', time: 'TIME', distance: 'DISTANCE' }[metric];
+  return { reps: 'Reps', time: 'Time', distance: 'Distance' }[metric];
 }
 
 /** Placeholder for that input. It is the only hint about the expected format, so it is
@@ -1339,7 +1339,7 @@ export function metricPlaceholder(metric: Metric): string {
 
 /** Column heading for the load input, or null when the exercise carries no load. */
 export function loadLabel(load: LoadKind): string | null {
-  return { lb: 'LB', band: 'BAND', none: null }[load];
+  return { lb: 'lb', band: 'Band', none: null }[load];
 }
 
 /** Placeholder for the load input. Bands get a colour rather than a number, which is the

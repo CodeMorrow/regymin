@@ -7,18 +7,18 @@ appId: com.jmorrow3906.regymin
     clearState: true
 # expo-sqlite opened and migrated the file: the Dashboard is only mounted once the database is open
 # (SQLiteProvider onInit in src/app/_layout.tsx), and the failure card does not show.
-- assertVisible: '7-DAY AVERAGE'
+- assertVisible: '7-day average'
 - assertNotVisible: "Couldn't load.*"
 # expo-router: each tab renders its own screen.
 # Each assertion is text found on that screen only (source in parentheses).
 - tapOn: 'Log'
-- assertVisible: 'SLEEP QUALITY' # src/app/(tabs)/log.tsx
+- assertVisible: 'Sleep quality' # src/app/(tabs)/log.tsx
 - tapOn: 'History'
 - assertVisible: 'Weekly' # the Daily/Weekly control, src/app/(tabs)/history.tsx
 - tapOn: 'Lifting'
 - assertVisible: 'Push/Pull' # the program chips, src/app/(tabs)/lifting.tsx
 - tapOn: 'Settings'
-- assertVisible: 'YOUR TARGETS' # src/app/(tabs)/settings.tsx (the tab is also labelled Settings, so not that)
+- assertVisible: 'Your targets' # src/app/(tabs)/settings.tsx (the tab is also labelled Settings, so not that)
 # expo-sharing: the native share sheet opens for a database backup.
 # scrollUntilVisible never saw this button even with it on screen, so loop on a plain scroll.
 - repeat:

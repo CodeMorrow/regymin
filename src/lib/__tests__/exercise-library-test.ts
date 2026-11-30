@@ -127,8 +127,8 @@ describe('metrics', () => {
   });
 
   it('labels the load input for how that load is expressed', () => {
-    expect(loadLabel('lb')).toBe('LB');
-    expect(loadLabel('band')).toBe('BAND');
+    expect(loadLabel('lb')).toBe('lb');
+    expect(loadLabel('band')).toBe('Band');
     // Null rather than an empty string: the caller must decide not to render the column.
     expect(loadLabel('none')).toBeNull();
   });
@@ -139,9 +139,9 @@ describe('metrics', () => {
   });
 
   it('labels the input for what is being measured', () => {
-    expect(metricLabel('reps')).toBe('REPS');
-    expect(metricLabel('time')).toBe('TIME');
-    expect(metricLabel('distance')).toBe('DISTANCE');
+    expect(metricLabel('reps')).toBe('Reps');
+    expect(metricLabel('time')).toBe('Time');
+    expect(metricLabel('distance')).toBe('Distance');
   });
 
   it('shows a placeholder in the units that metric is written in', () => {
