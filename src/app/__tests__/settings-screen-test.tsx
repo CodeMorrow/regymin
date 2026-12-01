@@ -187,6 +187,24 @@ describe('the Settings screen', () => {
     expect(written()).toMatchObject({ deficitTarget: 250 });
   });
 
+  it('offers a minus key for the deficit, so the gaining phase can be reached', async () => {
+    // iOS's decimal-pad has no minus key, so "negative to gain" could not be typed (item 40).
+    // inputMode would override keyboardType, so it must stay unset here.
+    await renderSettings();
+
+    const field = screen.getByLabelText('Daily calorie deficit');
+    expect(field.props.keyboardType).toBe('numbers-and-punctuation');
+    expect(field.props.inputMode).toBeUndefined();
+    // The other fields never go negative, so they keep the plain number pad.
+    expect(screen.getByLabelText('Age').props.keyboardType).toBe('decimal-pad');
+
+    await fireEvent.changeText(field, '-300');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.updateSettings).toHaveBeenCalled());
+    expect(written().deficitTarget).toBe(-300);
+  });
+
   it('takes zero as a real answer, not as an empty field', async () => {
     // Zero deficit is maintenance, which is phase two and the whole second half of the plan.
     // Treated as blank it would fall back to the default and keep the app cutting forever.

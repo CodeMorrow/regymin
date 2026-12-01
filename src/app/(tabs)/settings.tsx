@@ -442,7 +442,8 @@ export default function SettingsScreen() {
           hint={f.hint || undefined}
           value={values[f.key]}
           onChangeText={(text) => setValues((prev) => ({ ...prev, [f.key]: text }))}
-          keyboardType="decimal-pad"
+          // decimal-pad has no minus key, and a negative deficit is how you gain (item 40).
+          keyboardType={f.key === 'deficitTarget' ? 'numbers-and-punctuation' : 'decimal-pad'}
           editable={!isBusy && !isLoading}
         />
       ))}
