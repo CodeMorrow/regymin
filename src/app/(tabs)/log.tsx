@@ -14,6 +14,7 @@ import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useFollowToday } from '@/hooks/use-follow-today';
 import { useToday } from '@/hooks/use-today';
 import {
   deleteDailyEntry,
@@ -46,7 +47,9 @@ import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
 import {
   ENERGY_RATING_OPTIONS,
   DEFAULT_TRAINING_DAYS,
+  formatDay,
   SLEEP_QUALITY_OPTIONS,
+  toDateKey,
   workoutTypeForDate,
   parseDurationInput,
   parseNumberInput,
@@ -84,6 +87,9 @@ export default function LogScreen() {
   const [wheel, setWheel] = useState<Finisher[] | null>(null);
   /** Fields filled from Health rather than typed, so the screen can say where they came from. */
   const [fromHealth, setFromHealth] = useState<Set<HealthKey>>(new Set());
+  /** The day it was when Health was last read. A total read before midnight is still partial after it,
+   *  so whether it is still counting goes by this, not by the current today. */
+  const [healthReadOn, setHealthReadOn] = useState(today);
   const [unreadable, setUnreadable] = useState<HealthPart[]>([]);
   const [saved, setSaved] = useState(false);
   const { isBusy: isSaving, run } = useAsyncAction();
@@ -126,7 +132,7 @@ export default function LogScreen() {
   const showRun = workoutType === RUN_LABEL || runDistance !== '' || runDuration !== '';
   // Totals still marked "from Health" on a day that is not over are shown but not saved: Health only
   // fills blanks, so a total saved now would stay at its current value for good.
-  const stillCounting = useMemo(() => healthTotalsStillCounting(date, today, fromHealth), [date, today, fromHealth]);
+  const stillCounting = useMemo(() => healthTotalsStillCounting(date, healthReadOn, fromHealth), [date, healthReadOn, fromHealth]);
   const stillCountingNote = describeStillCounting(stillCounting);
   const pace = runPace(parseNumberInput(runDistance), parseDurationInput(runDuration));
   // A run is a session, so it earns the same optional finisher a lifting day does. The
@@ -150,6 +156,7 @@ export default function LogScreen() {
       setLoadFailed(false);
       setUnreadable([]);
       try {
+        const readOn = toDateKey(new Date());
         const [existing, settings] = await Promise.all([getDailyEntry(db, date), getSettings(db)]);
         if (signal.cancelled) return;
         setHasEntry(existing != null);
@@ -170,6 +177,7 @@ export default function LogScreen() {
 
         setForm(entryToForm(entry, workoutTypeForDate(date, settings.trainingDays, settings.runDays)));
         setFromHealth(filled);
+        setHealthReadOn(readOn);
         setUnreadable(notRead);
         setFinisher(entry.finisher);
         dirtyRef.current = false;
@@ -256,6 +264,8 @@ export default function LogScreen() {
     (next: string) => confirmDiscard('Moving to another day discards them.', () => setDate(next)),
     [confirmDiscard]
   );
+  const isDirty = useCallback(() => dirtyRef.current, []);
+  const leftOnPastDay = useFollowToday(date, today, isDirty, setDate);
 
   // A link to another day (History's Edit) arrives while this tab is already open -- it stays
   // mounted, so the date cannot be read from the link only once, at mount. It goes through the
@@ -353,6 +363,14 @@ export default function LogScreen() {
         />
       }>
       {loadFailed ? <LoadFailure what="this day" onRetry={() => load({ cancelled: false })} /> : null}
+      {leftOnPastDay ? (
+        <ThemedView style={styles.pastDay}>
+          <ThemedText type="small" themeColor="textSecondary">
+            {`This is ${formatDay(date, { weekday: true })}, not today.`}
+          </ThemedText>
+          <Button label="Move to today" variant="secondary" onPress={() => changeDate(today)} />
+        </ThemedView>
+      ) : null}
       {stillCountingNote ? (
         <ThemedText type="small" themeColor="textSecondary">
           {stillCountingNote}
@@ -592,6 +610,7 @@ export default function LogScreen() {
 
 const styles = StyleSheet.create({
   groupCard: { gap: Spacing.two },
+  pastDay: { gap: Spacing.two, backgroundColor: 'transparent' },
   lifeRow: {
     flexDirection: 'row',
     alignItems: 'center',

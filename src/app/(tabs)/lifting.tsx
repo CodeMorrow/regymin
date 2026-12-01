@@ -47,6 +47,7 @@ import {
 import type { LiftEntry } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
+import { useFollowToday } from '@/hooks/use-follow-today';
 import { useToday } from '@/hooks/use-today';
 import { describeLiftSession } from '@/lib/lift-format';
 import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
@@ -304,6 +305,8 @@ export default function LiftingScreen() {
 
   /** Stepping the date throws away what was typed against the day you were on, so it asks too. */
   const changeDate = (next: string) => confirmDiscard(() => setDate(next));
+  const isDirty = useCallback(() => dirty, [dirty]);
+  const leftOnPastDay = useFollowToday(date, today, isDirty, setDate);
 
   // The Lifting tab stays mounted, so a link from History arrives while it is open and has to move the
   // screen, not only seed the initial state. It goes through the same question as the stepper, since
@@ -428,6 +431,14 @@ export default function LiftingScreen() {
         />
       }>
       {loadFailed ? <LoadFailure what="this session" onRetry={retryLoad} /> : null}
+      {leftOnPastDay ? (
+        <ThemedView style={styles.pastDay}>
+          <ThemedText type="small" themeColor="textSecondary">
+            {`This is ${formatDay(date, { weekday: true })}, not today.`}
+          </ThemedText>
+          <Button label="Move to today" variant="secondary" onPress={() => changeDate(today)} />
+        </ThemedView>
+      ) : null}
       {/* Above the exercises, because the numbers below it have already been adjusted and
           a note underneath them would explain the change after you had read it. */}
       {plan ? <PlanCard headline={plan.headline} rationale={plan.rationale} changes={plan.changes} /> : null}
@@ -710,6 +721,7 @@ function SwapList({
 
 const styles = StyleSheet.create({
   header: { gap: Spacing.two },
+  pastDay: { gap: Spacing.two, backgroundColor: 'transparent' },
   swapRow: {
     flexDirection: 'row',
     alignItems: 'center',

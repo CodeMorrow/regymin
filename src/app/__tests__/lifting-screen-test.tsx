@@ -5,7 +5,7 @@ import LiftingScreen from '@/app/(tabs)/lifting';
 import { WARM_UPS, exerciseByName, exercisesFor } from '@/constants/exercises';
 import * as queries from '@/db/queries';
 import { toDateKey } from '@/lib/calculations';
-import { subDays } from 'date-fns';
+import { addDays, subDays } from 'date-fns';
 
 /**
  * The Lifting screen, rendered.
@@ -78,6 +78,26 @@ jest.mock('@/db/queries', () => ({
   serializeWrite: (task: () => Promise<unknown>) => task(),
 }));
 
+// The real hook moves on when the app comes back to the foreground after midnight; here a test moves it
+// with `rollOver`, and every caller (the screen and its date stepper) sees the same day.
+let mockToday = '';
+const mockTodayListeners = new Set<() => void>();
+jest.mock('@/hooks/use-today', () => ({
+  useToday: () =>
+    jest.requireActual<typeof import('react')>('react').useSyncExternalStore(
+      (listener: () => void) => {
+        mockTodayListeners.add(listener);
+        return () => mockTodayListeners.delete(listener);
+      },
+      () => mockToday
+    ),
+}));
+const rollOver = (next: string) =>
+  act(() => {
+    mockToday = next;
+    mockTodayListeners.forEach((listener) => listener());
+  });
+
 const mocked = queries as jest.Mocked<typeof queries>;
 
 const SETTINGS = {
@@ -104,6 +124,7 @@ const firstOf = (variation: 'A' | 'B' | 'C') => exercisesFor('Full Body', variat
 beforeEach(() => {
   jest.clearAllMocks();
   mockParams = {};
+  mockToday = toDateKey(new Date());
   mocked.getSettings.mockResolvedValue(SETTINGS);
   mocked.listLiftEntriesForDate.mockResolvedValue([]);
   mocked.listAllLiftDates.mockResolvedValue([]);
@@ -127,6 +148,62 @@ async function renderLifting() {
 }
 
 describe('the Lifting screen', () => {
+  describe('after midnight', () => {
+    // The tab stays mounted overnight with its date seeded once, so a session typed the next morning
+    // on a screen left open last night was saved under yesterday.
+    const TODAY = toDateKey(new Date());
+    const TOMORROW = toDateKey(addDays(new Date(), 1));
+    const datesRead = () => mocked.listLiftEntriesForDate.mock.calls.map(([, date]) => date);
+    const savedDates = () => mocked.upsertLiftEntry.mock.calls.map(([, entry]) => entry.date);
+
+    it('moves to the new day when nothing is typed, and saves there', async () => {
+      await renderLifting();
+      await rollOver(TOMORROW);
+
+      await waitFor(() => expect(datesRead().at(-1)).toBe(TOMORROW));
+      expect(screen.getByText('Today')).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      await fireEvent.press(screen.getByLabelText('Save'));
+      await waitFor(() => expect(mocked.upsertLiftEntry).toHaveBeenCalled());
+      expect(savedDates()).toEqual([TOMORROW]);
+    });
+
+    it('keeps the day and what you typed, and says so, when something is typed', async () => {
+      await renderLifting();
+      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      await rollOver(TOMORROW);
+
+      expect(screen.getByLabelText(`${firstOf('A')}, reps`).props.value).toBe('8,8,8');
+      expect(screen.getByText(/not today/)).toBeTruthy();
+      expect(datesRead()).not.toContain(TOMORROW);
+      await fireEvent.press(screen.getByLabelText('Save'));
+      await waitFor(() => expect(mocked.upsertLiftEntry).toHaveBeenCalled());
+      expect(savedDates()).toEqual([TODAY]);
+    });
+
+    it('asks before moving to today from the note', async () => {
+      await renderLifting();
+      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      await rollOver(TOMORROW);
+
+      await fireEvent.press(screen.getByLabelText('Move to today'));
+
+      expect(Alert.alert).toHaveBeenCalledWith('Discard what you typed?', expect.any(String), expect.any(Array));
+      expect(datesRead()).not.toContain(TOMORROW);
+    });
+
+    it('leaves a day you stepped to on purpose where it is', async () => {
+      await renderLifting();
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+      const yesterday = toDateKey(subDays(new Date(), 1));
+      await waitFor(() => expect(datesRead().at(-1)).toBe(yesterday));
+      await rollOver(TOMORROW);
+
+      expect(datesRead()).not.toContain(TOMORROW);
+      expect(screen.queryByText(/not today/)).toBeNull();
+    });
+  });
+
   describe('following a link from History', () => {
     // Links come from outside the screen. A `date` that is not a real day would be saved as the
     // date of a lift, and then written into the lifts export as it stands.

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { subDays } from 'date-fns';
+import { addDays, subDays } from 'date-fns';
 import { Alert } from 'react-native';
 
 import LogScreen from '@/app/(tabs)/log';
@@ -71,6 +71,26 @@ jest.mock('@/lib/health-source', () => ({
   readHealthDay: jest.fn(),
 }));
 
+// The real hook moves on when the app comes back to the foreground after midnight; here a test moves it
+// with `rollOver`, and every caller (the screen and its date stepper) sees the same day.
+let mockToday = '';
+const mockTodayListeners = new Set<() => void>();
+jest.mock('@/hooks/use-today', () => ({
+  useToday: () =>
+    jest.requireActual<typeof import('react')>('react').useSyncExternalStore(
+      (listener: () => void) => {
+        mockTodayListeners.add(listener);
+        return () => mockTodayListeners.delete(listener);
+      },
+      () => mockToday
+    ),
+}));
+const rollOver = (next: string) =>
+  act(() => {
+    mockToday = next;
+    mockTodayListeners.forEach((listener) => listener());
+  });
+
 // The scheduler has its own tests; this screen only has to say when today's entry appears or goes.
 jest.mock('@/lib/reminder-schedule', () => ({ rescheduleReminders: jest.fn() }));
 
@@ -132,6 +152,7 @@ const NO_HEALTH = {
 beforeEach(() => {
   jest.clearAllMocks();
   mockParams = {};
+  mockToday = toDateKey(new Date());
   mocked.getSettings.mockResolvedValue(SETTINGS);
   mocked.getDailyEntry.mockResolvedValue(null);
   mocked.upsertDailyEntry.mockResolvedValue(undefined);
@@ -151,6 +172,90 @@ async function renderLog() {
 
 /** The single entry the screen wrote. */
 const written = () => mocked.upsertDailyEntry.mock.calls[0][1];
+
+describe('after midnight', () => {
+  // The tab stays mounted overnight. Its date was seeded from today once, so a morning weigh-in
+  // typed on a screen left open last night was saved over yesterday, and today stayed empty.
+  const TODAY = toDateKey(new Date());
+  const TOMORROW = toDateKey(addDays(new Date(), 1));
+
+  it('moves to the new day when nothing is typed, and saves there', async () => {
+    await renderLog();
+    await rollOver(TOMORROW);
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, TOMORROW));
+    expect(screen.getByText('Today')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '229');
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ date: TOMORROW, weight: 229 });
+  });
+
+  it('keeps the day and what you typed, and says so, when something is typed', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await rollOver(TOMORROW);
+
+    expect(screen.getByLabelText('Weight in lb').props.value).toBe('231');
+    expect(screen.getByText(/not today/)).toBeTruthy();
+    expect(mocked.getDailyEntry).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ date: TODAY, weight: 231 });
+  });
+
+  it('asks before moving to today from the note, and moves once you agree', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await rollOver(TOMORROW);
+
+    await fireEvent.press(screen.getByLabelText('Move to today'));
+    expect(Alert.alert).toHaveBeenCalledWith('Discard what you typed?', expect.any(String), expect.any(Array));
+    const discard = (Alert.alert as jest.Mock).mock.calls[0][2].find((b: { text: string }) => b.text === 'Discard');
+    await act(async () => discard.onPress());
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, TOMORROW));
+    expect(screen.queryByText(/not today/)).toBeNull();
+  });
+
+  it('does not say it is off today once you moved away and came back by choice', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await rollOver(TOMORROW);
+    await fireEvent.press(screen.getByLabelText('Move to today'));
+    const discard = (Alert.alert as jest.Mock).mock.calls[0][2].find((b: { text: string }) => b.text === 'Discard');
+    await act(async () => discard.onPress());
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, TOMORROW));
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, TODAY));
+    expect(screen.queryByText(/not today/)).toBeNull();
+  });
+
+  it('lets you step back to the day that ended after following to the new one', async () => {
+    await renderLog();
+    await rollOver(TOMORROW);
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, TOMORROW));
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, TODAY));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, TODAY);
+  });
+
+  it('leaves a day you stepped to on purpose where it is', async () => {
+    await renderLog();
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    const yesterday = toDateKey(subDays(new Date(), 1));
+    await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, yesterday));
+    await rollOver(TOMORROW);
+
+    expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, yesterday);
+    expect(screen.queryByText(/not today/)).toBeNull();
+  });
+});
 
 describe('a link to another day', () => {
   // History's Edit pushes /log?date=... and the Log tab stays mounted, so the screen is already
@@ -1566,6 +1671,43 @@ describe('saving a day that is still counting', () => {
     expect(written()).toMatchObject({ steps: 9000 });
     expect('calories' in written()).toBe(false);
     expect(screen.queryByText(/steps from Health/)).toBeNull();
+  });
+
+  it('leaves out the new day’s totals after following to it, read on that day', async () => {
+    // The screen moves to the new day and reads Health there. Those totals are as partial as any
+    // read on a day still running, so they stay out; this needs the clock moved too, not only today.
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      await renderLog();
+      await waitFor(() => expect(screen.getByLabelText('Steps').props.value).toBe('1200'));
+      const tomorrow = addDays(new Date(), 1);
+      jest.setSystemTime(tomorrow);
+      await rollOver(toDateKey(tomorrow));
+      await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenLastCalledWith(mockDb, toDateKey(tomorrow)));
+      await waitFor(() => expect(screen.getByLabelText('Steps').props.value).toBe('1200'));
+
+      expect(screen.getByText(/still counting/)).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Save'));
+      await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+      expect(written()).toMatchObject({ date: toDateKey(tomorrow), weight: 227.6 });
+      for (const field of ['calories', 'protein', 'steps']) expect(field in written()).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('still leaves out totals read before midnight on a screen kept on that day for what you typed', async () => {
+    // They were read while the day was running, so they are as partial after midnight as before it.
+    await renderLog();
+    await waitFor(() => expect(screen.getByLabelText('Steps').props.value).toBe('1200'));
+    await fireEvent.changeText(screen.getByLabelText('Waist in in'), '40');
+    await rollOver(toDateKey(addDays(new Date(), 1)));
+
+    expect(screen.getByText(/still counting/)).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ date: toDateKey(new Date()), weight: 227.6, waistInches: 40 });
+    for (const field of ['calories', 'protein', 'steps']) expect(field in written()).toBe(false);
   });
 
   it('writes the totals for a day that is over, which are final', async () => {
