@@ -217,6 +217,46 @@ describe('the Settings screen', () => {
     expect(written().deficitTarget).toBe(0);
   });
 
+  it('accepts a readable deficit with stray spaces around it', async () => {
+    await renderSettings();
+
+    await fireEvent.changeText(screen.getByLabelText('Daily calorie deficit'), ' -300 ');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.updateSettings).toHaveBeenCalled());
+    expect(written().deficitTarget).toBe(-300);
+  });
+
+  it.each(['--300', '- 300', '-', '3,000', '300-', '', '  '])(
+    'refuses to save a deficit it cannot read (%j) rather than guessing one (item 49)',
+    async (text) => {
+      // parseInt took what it could: "--300" was null (cut at 500 while you meant to gain), "3,000" was 3.
+      await renderSettings();
+
+      await fireEvent.changeText(screen.getByLabelText('Daily calorie deficit'), text);
+      await fireEvent.press(screen.getByLabelText('Save'));
+
+      expect(Alert.alert).toHaveBeenCalledWith(
+        'Settings not saved',
+        'Type the deficit as a whole number, like 500, 0 or -300. 500 is the default.'
+      );
+      expect(mocked.updateSettings).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Daily calorie deficit').props.value).toBe(text);
+    }
+  );
+
+  it.each([
+    [500, 'minus your 500 cal deficit'],
+    [0, 'with no deficit'],
+    [-300, 'plus a 300 cal surplus'],
+  ])('describes a deficit of %d on the targets card as %j', async (deficitTarget, phrase) => {
+    // A gain read "minus your -300 cal deficit" (item 49).
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, deficitTarget });
+    await render(<SettingsScreen />);
+
+    expect(await screen.findByText(new RegExp(phrase))).toBeTruthy();
+  });
+
   it('stores when and where you train, in your own words', async () => {
     await renderSettings();
 

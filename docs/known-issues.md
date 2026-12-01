@@ -78,6 +78,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 38 | The floating-point fix in #44 and #50 was incomplete: each week was rounded to a tenth but their mean was compared as a float, so -1.4 and +0.4 read as -0.49999999999999994 and said *too close to call*. The mean, exact to a hundredth, is fixed there before any comparison | #88 |
 | 35 | After a cloud restore or Reset, Lifting kept its pre-restore form, and its Save deleted the rows the restore brought in. A restore or Reset now raises a data generation that Lifting's load depends on, so it reloads; unsaved Lifting input is discarded (owner's choice, 2026-12-01) | #89 |
 | 40 | A negative deficit could not be typed, so the gaining phase was unreachable: iOS's `decimal-pad` has no minus key. The deficit field now uses `numbers-and-punctuation` (owner's choice, 2026-12-01) | #90 |
+| 49 | Deficit text the parser could not read was saved as something else: "--300", "- 300" or "-" as no deficit (so cutting at 500 while you meant to gain), "3,000" as 3, "300-" as 300, a blank as no deficit. Save now refuses anything but a whole number with an optional minus, blank included, says so, and writes nothing (owner's choice, 2026-12-01). The targets card names the deficit by its sign: "plus a 300 cal surplus", "with no deficit" | #91 |
 
 ## Open: defects and risks
 
@@ -129,8 +130,6 @@ None open.
 
 **48. A Lifting Save queued behind a restore writes the pre-restore form over it.** Save captures the form when tapped; if a restore is already in the write queue, Save runs after it and its upserts and deletes replace the restored session, while the reload (which reads outside the queue) can show the restored rows and *Saved*. Needs Save tapped on Lifting during a restore, so rare. A cheap guard: note the data generation at tap and skip the write if it changed. Found reviewing #89. *Review, not reproduced.*
 
-**49. Deficit text the parser cannot read is saved as no deficit, and the targets card misreads a negative one.** The deficit keyboard now offers punctuation (#90), and `parseIntInput` takes what it can: `"--300"`, `"- 300"` or a lone `"-"` saves null, which reads as cutting at the default 500, so someone trying to gain silently stays cutting; `"3,000"` saves 3 (maintenance) and `"300-"` saves 300. No error is shown. Related to 45. Separately, the targets card says "minus your -300 cal deficit" for a gain (`settings.tsx:424-425`). Found reviewing #90. *Review.*
-
 ### Test gaps
 
 The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sit there. Of 100 mutations 89 were killed; two survivors are equivalent. Of the nine real survivors, eight remain (the lift DELETE is pinned since #67); each wants a test that fails when it moves:
@@ -146,7 +145,7 @@ The screen tests mock `@/db/queries` wholesale and the database tests never driv
 | `under = target < 2200` to `<=` | `suggestion.ts:47` | "already under" at exactly 2200 |
 | `atFloor` `<` to `<=` | `suggestion.ts:427` | the wording of the adherence hold |
 
-Suggested sequence: 30 to 38 and 40 are done (#67, #77, #78, #86, #87, #88, #89, #90); next the rest by number. 44 and 45 need a decision before work.
+Suggested sequence: 30 to 38, 40 and 49 are done (#67, #77, #78, #86, #87, #88, #89, #90, #91); next the rest by number. 44 and 45 need a decision before work.
 
 ## Open: unverified, and untested on a device
 

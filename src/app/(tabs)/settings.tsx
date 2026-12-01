@@ -275,6 +275,12 @@ export default function SettingsScreen() {
   }, [dailyReminder, weeklyReminder]);
 
   const handleSave = () => {
+    // The deficit decides the phase, so text parseInt would half-read ("--300", "3,000") or a blank that
+    // would fall back to 500 is refused rather than saved as a different plan (item 49).
+    if (!/^-?\d+$/.test(values.deficitTarget.trim())) {
+      Alert.alert('Settings not saved', 'Type the deficit as a whole number, like 500, 0 or -300. 500 is the default.');
+      return;
+    }
     run(
       async () => {
         await serializeWrite(() =>
@@ -421,8 +427,7 @@ export default function SettingsScreen() {
               <TargetStat label="Carbs" value={`${targets.carbTarget}g`} />
             </ThemedView>
             <ThemedText type="small" themeColor="textSecondary">
-              Maintenance ~{targets.tdee} cal/day at {currentWeight?.toFixed(1)} lb, minus your{' '}
-              {settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} cal deficit. These recalculate on their own as your
+              Maintenance ~{targets.tdee} cal/day at {currentWeight?.toFixed(1)} lb, {describeDeficit(settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES)}. These recalculate on their own as your
               7-day average weight changes — there is nothing to update by hand.
             </ThemedText>
             {targets.isBelowFloor && (
@@ -721,6 +726,13 @@ export default function SettingsScreen() {
       {isFaultMenuEnabled() ? <FaultMenu /> : null}
     </Screen>
   );
+}
+
+/** How the targets card names the deficit: by its sign, since a negative one is a surplus (item 49). */
+function describeDeficit(deficit: number): string {
+  if (deficit > 0) return `minus your ${deficit} cal deficit`;
+  if (deficit < 0) return `plus a ${-deficit} cal surplus`;
+  return 'with no deficit';
 }
 
 function TargetStat({ label, value }: { label: string; value: string }) {
