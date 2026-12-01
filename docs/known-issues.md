@@ -81,6 +81,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 49 | Deficit text the parser could not read was saved as something else: "--300", "- 300" or "-" as no deficit (so cutting at 500 while you meant to gain), "3,000" as 3, "300-" as 300, a blank as no deficit. Save now refuses anything but a whole number with an optional minus, blank included, says so, and writes nothing (owner's choice, 2026-12-01). The targets card names the deficit by its sign: "plus a 300 cal surplus", "with no deficit" | #91 |
 | 41 | The Lifting screen opened on the default Mon/Wed/Fri schedule's program whatever Settings said. It now opens on your schedule's program for the date on screen, and stepping the date follows it; a program you tap or follow a link to holds until the screen follows today across midnight (owner's choice, 2026-12-01). A schedule that loads while sets are typed is not applied until the tab is next opened, so it cannot change the program under them | #92 |
 | 42 | History left out a day that had lifts but no daily entry, because Lifting writes no daily row: lift on Monday, never open Log, and Monday was not listed, nor its *See the session* link. The Daily list now adds a blank row for each such day, newest first; the Weekly view is unchanged, since a blank row adds no numbers | #93 |
+| 43 | Settings Save, the fields and the reminder switches stayed usable while a cloud restore was writing, because the card kept its busy state to itself: a Save or a switch tapped then queued behind the restore and wrote the old form over it. The card now tells the screen while the restore writes, and the screen locks as it does while loading (owner's choice, 2026-12-01) | #94 |
 
 ## Open: defects and risks
 
@@ -120,8 +121,6 @@ None open.
 
 ### P3
 
-**43. Settings Save is enabled while a cloud restore is writing** (`settings.tsx:453`; the card's busy state is not visible to the screen). A Save tapped during the row-at-a-time restore queues behind it and writes the pre-restore form over the restored settings; the comment at `:238-240` covers the period after the restore but not during. *Read.*
-
 **46. Smaller.** A "just for today" swap on the Lifting screen survives stepping to another date (`lifting.tsx:306`; *read*). Quantity queries are not `strictStartDate`, so a step sample spanning midnight counts whole on both days (`health-source.ts:193`; needs a device). A token response without `expiresIn` gives a NaN `expiresAt` that `isSessionExpired` never treats as expired, and a 401 then shows *Sign in again* while the card offers only Sign out (`firebase-rest.ts:127`, `:138`; plausible). Reads are not serialized, so a focus reload or `ReminderKeeper` read during a restore can see half-restored rows until the next focus (plausible, transient).
 
 **47. On Lifting, Swap stays usable during Save.** Picking a swap while the write runs changes which exercise the screen shows, but the write stores the old one and then says *Saved*; a swap also does not mark the screen as unsaved (`lifting.tsx` swap picker). Found reviewing #87. *Review.*
@@ -145,7 +144,7 @@ The screen tests mock `@/db/queries` wholesale and the database tests never driv
 | `under = target < 2200` to `<=` | `suggestion.ts:47` | "already under" at exactly 2200 |
 | `atFloor` `<` to `<=` | `suggestion.ts:427` | the wording of the adherence hold |
 
-Suggested sequence: 30 to 38, 40 to 42 and 49 are done (#67, #77, #78, #86, #87, #88, #89, #90, #91, #92, #93); next the rest by number. 44 and 45 need a decision before work.
+Suggested sequence: 30 to 38, 40 to 43 and 49 are done (#67, #77, #78, #86, #87, #88, #89, #90, #91, #92, #93, #94); next the rest by number. 44 and 45 need a decision before work.
 
 ## Open: unverified, and untested on a device
 

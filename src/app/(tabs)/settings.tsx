@@ -140,7 +140,9 @@ export default function SettingsScreen() {
   /** The last load failed. Everything stays locked, not unlocked as it would be after a
    *  successful one: the form is still blank, so Save would write nulls over every setting. */
   const [loadFailed, setLoadFailed] = useState(false);
-  const isLoading = isFetching || loadFailed;
+  /** A cloud restore is writing. The form still shows what it is replacing, so it locks as if loading (item 43). */
+  const [isRestoring, setIsRestoring] = useState(false);
+  const isLoading = isFetching || loadFailed || isRestoring;
 
   /** Extracted from the focus effect so a cloud restore can call it directly: a restore
    *  rewrites the settings row while this screen is already focused, so waiting for the
@@ -247,6 +249,8 @@ export default function SettingsScreen() {
    * -- and permission is asked for only when they are on, the same rule as switching one on.
    */
   const handleRestored = async () => {
+    // Called just before the card lifts `isRestoring`; `load` must set `isFetching` before its first await, so
+    // the two land in one render and Save never unlocks over the pre-restore form (item 43).
     await load({ cancelled: false });
     try {
       const restored = await getSettings(db);
@@ -707,7 +711,7 @@ export default function SettingsScreen() {
         ) : null}
       </Card>
 
-      <CloudBackupCard onRestored={handleRestored} disabled={isBusy || isApplying} />
+      <CloudBackupCard onRestored={handleRestored} onRestoring={setIsRestoring} disabled={isBusy || isApplying} />
 
       <Pressable
         onPress={handleReset}

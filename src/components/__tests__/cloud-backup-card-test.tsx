@@ -560,6 +560,43 @@ describe('restoring', () => {
     expect(mockedSync.loadRemoteBackup).toHaveBeenCalledTimes(1);
   });
 
+  it('tells the screen while the restore is writing, so nothing there can write over it (item 43)', async () => {
+    let finish!: () => void;
+    mockedSync.restoreBackup.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    const onRestoring = jest.fn();
+    mockedAuth.signedInUid.mockResolvedValue('uid-1');
+    await render(<CloudBackupCard onRestored={() => {}} onRestoring={onRestoring} />);
+    await screen.findByLabelText('Back up now');
+
+    await fireEvent.press(screen.getByLabelText('Restore from cloud'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    // Fetching and asking write nothing, so the screen is left alone until the write starts.
+    expect(onRestoring).not.toHaveBeenCalled();
+    // Not awaited inside act: the press's promise is the write, which stays pending until the test lets it go.
+    await act(async () => {
+      void confirmation().buttons.find((b) => b.text === 'Replace my data')!.onPress!();
+    });
+
+    await waitFor(() => expect(onRestoring).toHaveBeenLastCalledWith(true));
+    await act(async () => finish());
+    await waitFor(() => expect(onRestoring).toHaveBeenLastCalledWith(false));
+  });
+
+  it('lets the screen go again when the restore fails', async () => {
+    mockedSync.restoreBackup.mockRejectedValue(new TypeError('disk full'));
+    const onRestoring = jest.fn();
+    mockedAuth.signedInUid.mockResolvedValue('uid-1');
+    await render(<CloudBackupCard onRestored={() => {}} onRestoring={onRestoring} />);
+    await screen.findByLabelText('Back up now');
+
+    await fireEvent.press(screen.getByLabelText('Restore from cloud'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    await act(async () => confirmation().buttons.find((b) => b.text === 'Replace my data')!.onPress!());
+
+    await screen.findByText(/Something went wrong/);
+    expect(onRestoring.mock.calls).toEqual([[true], [false]]);
+  });
+
   it('leaves the phone alone, and says so, when the backup cannot be read', async () => {
     mockedSync.loadRemoteBackup.mockRejectedValue(
       new CloudError('unknown', 'The stored backup is not readable. Nothing on this device was changed.')

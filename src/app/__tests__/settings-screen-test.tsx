@@ -39,9 +39,15 @@ jest.mock('expo-router', () => ({
 let mockOnRestored: (() => void | Promise<void>) | null = null;
 /** Whether the screen told the cloud card to stand still, as it should while a Save is in flight. */
 let mockCloudDisabled: boolean | undefined;
+let mockOnRestoring: ((restoring: boolean) => void) | undefined;
 jest.mock('@/components/cloud-backup-card', () => ({
-  CloudBackupCard: (props: { onRestored: () => void | Promise<void>; disabled?: boolean }) => {
+  CloudBackupCard: (props: {
+    onRestored: () => void | Promise<void>;
+    onRestoring?: (restoring: boolean) => void;
+    disabled?: boolean;
+  }) => {
     mockOnRestored = props.onRestored;
+    mockOnRestoring = props.onRestoring;
     mockCloudDisabled = props.disabled;
     return null;
   },
@@ -524,6 +530,29 @@ describe('the Settings screen', () => {
     expect(mocked.setReminderTimes).toHaveBeenCalledWith(mockDb, expect.objectContaining({ dailyMin: expect.any(Number) }));
     // The OS holds its own copy of the schedule, so the column alone is not enough.
     expect(schedule.rescheduleReminders).toHaveBeenCalled();
+  });
+
+  describe('while a restore is writing', () => {
+    // A Save or a reminder switch tapped now queues behind the restore and writes the old form over it (item 43).
+    it('locks Save and everything that writes, and lets go when the restore ends', async () => {
+      // Sync on, so the Health switch is shown even where Health is missing.
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+      await renderSettings();
+      const locked = () => [
+        screen.getByLabelText('Save').props.accessibilityState.disabled,
+        screen.getByLabelText('Log today').props.disabled,
+        !!screen.getByLabelText('Weekly review').props.disabled,
+        screen.getByLabelText('Sync from Apple Health').props.disabled,
+        screen.getByLabelText('Reset all data').props.accessibilityState.disabled,
+      ];
+      expect(locked()).toEqual([false, false, false, false, false]);
+
+      await act(async () => mockOnRestoring!(true));
+      expect(locked()).toEqual([true, true, true, true, true]);
+
+      await act(async () => mockOnRestoring!(false));
+      expect(locked()).toEqual([false, false, false, false, false]);
+    });
   });
 
   describe('after a restore', () => {

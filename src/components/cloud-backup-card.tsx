@@ -22,9 +22,12 @@ import { CloudError } from '@/lib/firebase-rest';
  */
 export function CloudBackupCard({
   onRestored,
+  onRestoring,
   disabled = false,
 }: {
   onRestored: () => void | Promise<void>;
+  /** True while a restore is writing, so the screen can stop anything that would write over it. */
+  onRestoring?: (restoring: boolean) => void;
   /** Stand still while the screen is writing something this could replace, such as a Settings save. */
   disabled?: boolean;
 }) {
@@ -123,10 +126,15 @@ export function CloudBackupCard({
           style: 'destructive',
           onPress: () =>
             runCloud('restore', async () => {
-              await restoreBackup(db, remote.payload);
-              setNote(`Restored ${remote.summary.days} days and ${remote.summary.lifts} lifts.`);
-              setLastBackup(remote.summary.createdAt || null);
-              onRestored();
+              onRestoring?.(true);
+              try {
+                await restoreBackup(db, remote.payload);
+                setNote(`Restored ${remote.summary.days} days and ${remote.summary.lifts} lifts.`);
+                setLastBackup(remote.summary.createdAt || null);
+                onRestored();
+              } finally {
+                onRestoring?.(false);
+              }
             }),
         },
       ]);
