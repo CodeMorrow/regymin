@@ -163,7 +163,8 @@ describe('the Lifting screen', () => {
 
       await waitFor(() => expect(datesRead().at(-1)).toBe(TOMORROW));
       expect(screen.getByText('Today')).toBeTruthy();
-      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      // The new day opens on its own scheduled program, which depends on the real weekday.
+      await fireEvent.changeText(screen.getAllByLabelText(/, reps$/)[0], '8,8,8');
       await fireEvent.press(screen.getByLabelText('Save'));
       await waitFor(() => expect(mocked.upsertLiftEntry).toHaveBeenCalled());
       expect(savedDates()).toEqual([TOMORROW]);
@@ -202,6 +203,74 @@ describe('the Lifting screen', () => {
 
       expect(datesRead()).not.toContain(TOMORROW);
       expect(screen.queryByText(/not today/)).toBeNull();
+    });
+  });
+
+  describe('the program it opens on', () => {
+    // Item 41: the screen used the default Mon/Wed/Fri schedule for good, whatever Settings said.
+    // Fixed dates, so the weekday does not depend on the day the suite runs. 2026-12-03 is a Thursday.
+    const THU = '2026-12-03';
+    const FRI = '2026-12-04';
+    const SAT = '2026-12-05';
+    const firstOfProgram = (program: 'Full Body' | 'Posterior' | 'Push/Pull', variation: 'A' | 'B' = 'A') =>
+      exercisesFor(program, variation)[0].name;
+    beforeEach(() => mocked.getSettings.mockResolvedValue({ ...SETTINGS, trainingDays: [2, 4, 6] }));
+
+    it('opens on what your schedule gives today', async () => {
+      mockToday = THU;
+      await render(<LiftingScreen />);
+
+      await waitFor(() => expect(screen.getByText(firstOfProgram('Posterior'))).toBeTruthy());
+    });
+
+    it("follows the date you step to, and drops a cut chosen for the day you left", async () => {
+      mockToday = SAT;
+      await render(<LiftingScreen />);
+      await waitFor(() => expect(screen.getByText(firstOfProgram('Push/Pull'))).toBeTruthy());
+      await fireEvent.press(screen.getByLabelText('Variation B'));
+      await waitFor(() => expect(screen.getByText(firstOfProgram('Push/Pull', 'B'))).toBeTruthy());
+
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+
+      await waitFor(() => expect(screen.getByText(firstOfProgram('Posterior'))).toBeTruthy());
+    });
+
+    it('keeps a program you picked when you step the date', async () => {
+      mockToday = SAT;
+      await render(<LiftingScreen />);
+      await waitFor(() => expect(screen.getByText(firstOfProgram('Push/Pull'))).toBeTruthy());
+      await fireEvent.press(screen.getByLabelText('Full Body'));
+
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+
+      await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenLastCalledWith(mockDb, THU, 'Full Body'));
+      expect(screen.getByText(firstOf('A'))).toBeTruthy();
+    });
+
+    it('goes back to the schedule when it follows today across midnight', async () => {
+      mockToday = FRI;
+      await render(<LiftingScreen />);
+      await fireEvent.press(screen.getByLabelText('Full Body'));
+      await waitFor(() => expect(screen.getByText(firstOf('A'))).toBeTruthy());
+
+      await rollOver(SAT);
+
+      await waitFor(() => expect(screen.getByText(firstOfProgram('Push/Pull'))).toBeTruthy());
+    });
+
+    it('does not swap the program out from under sets typed before your schedule loaded', async () => {
+      let loadSettings: (value: typeof SETTINGS) => void = () => {};
+      mocked.getSettings.mockReturnValue(new Promise((resolve) => (loadSettings = resolve)));
+      mockToday = SAT; // Not a default training day, so it opens on Full Body until the schedule arrives.
+      await render(<LiftingScreen />);
+      await waitFor(() => expect(screen.getByText(firstOf('A'))).toBeTruthy());
+      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+
+      await act(async () => loadSettings({ ...SETTINGS, trainingDays: [2, 4, 6] }));
+
+      expect(screen.getByLabelText(`${firstOf('A')}, reps`).props.value).toBe('8,8,8');
     });
   });
 
@@ -290,6 +359,16 @@ describe('the Lifting screen', () => {
       }
     );
 
+    it('shows the program a link names when it arrives while the tab is open', async () => {
+      const view = await render(<LiftingScreen />);
+      await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenCalled());
+
+      mockParams = { date: '2026-03-10', program: 'Core' };
+      await view.rerender(<LiftingScreen />);
+
+      await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenLastCalledWith(mockDb, '2026-03-10', 'Core'));
+    });
+
     it('ignores a bad link that arrives while the tab is open', async () => {
       const view = await render(<LiftingScreen />);
       await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenCalled());
@@ -338,6 +417,19 @@ describe('the Lifting screen', () => {
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(screen.getByLabelText('Saved')).toBeTruthy());
+  });
+
+  it('drops a swap when you change program', async () => {
+    // A swap is a fact about the session it was made in, so coming back to the program starts unswapped.
+    await renderLifting();
+    const scheduled = firstOf('A');
+    await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
+    await fireEvent.press(await screen.findByText('Glute Bridge'));
+
+    await fireEvent.press(screen.getByLabelText('Core'));
+    await fireEvent.press(screen.getByLabelText('Full Body'));
+
+    await waitFor(() => expect(screen.getByText(scheduled)).toBeTruthy());
   });
 
   it('keeps the variation you chose', async () => {

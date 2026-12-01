@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
@@ -82,18 +82,19 @@ export default function LiftingScreen() {
   const router = useRouter();
   const theme = useTheme();
   const today = useToday();
-  // Opens on whatever your schedule suggests for today, purely to save a tap. Every
-  // program stays selectable on every date -- an unscheduled session is a normal thing to
-  // log, not an error, so this only ever picks a starting point. The schedule is read
-  // below and corrects this once settings load.
-  const initialDay = programForDate(today, DEFAULT_TRAINING_DAYS) ?? PROGRAMS[0];
   // History links straight to a logged session, so both can arrive as parameters.
   const { date: dateParam, program: programParam } = useLocalSearchParams<{ date?: string; program?: string }>();
   const linkedProgram = isSelectableProgram(programParam) ? programParam : null;
-  const [dayType, setDayType] = useState<ProgramName>(linkedProgram ?? initialDay);
   const linkedDate = linkedDay(dateParam);
   const [date, setDate] = useState(linkedDate ?? today);
-  const [inputs, setInputs] = useState<ExerciseInputs>(emptyInputsFor(initialDay, 'A'));
+  /** A program you tapped or followed a link to. Null means "whatever the schedule gives the date". */
+  const [chosenProgram, setChosenProgram] = useState<ProgramName | null>(linkedProgram);
+  /** Your schedule from settings; the default one until they load. */
+  const [trainingDays, setTrainingDays] = useState<readonly number[]>(DEFAULT_TRAINING_DAYS);
+  // The schedule's program for the date on screen, purely to save a tap. Every program stays
+  // selectable on every date -- an unscheduled session is a normal thing to log, not an error.
+  const dayType: ProgramName = chosenProgram ?? programForDate(date, trainingDays) ?? PROGRAMS[0];
+  const [inputs, setInputs] = useState<ExerciseInputs>(emptyInputsFor(dayType, 'A'));
   /** Previous session per exercise, so you can see what to beat without leaving the screen. */
   const [previous, setPrevious] = useState<Record<string, LiftEntry | null>>({});
   const [saved, setSaved] = useState(false);
@@ -130,11 +131,25 @@ export default function LiftingScreen() {
   /** True once anything on screen has been typed and not yet saved. Only used to ask before
    *  throwing it away. */
   const [dirty, setDirty] = useState(false);
+  /** For the settings load, which must not move the program under typed sets. Layout, not passive:
+   *  set in the same commit as the keystroke, before a settings promise can resolve. */
+  const dirtyRef = useRef(dirty);
+  useLayoutEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
   /** Per-session substitutions, keyed by the exercise they replace. Deliberately not
    *  persisted: swapping a lift because the rack is busy is a fact about today, not a
    *  change to your program. */
   const [swapped, setSwapped] = useState<Record<string, string>>({});
   const [swapFor, setSwapFor] = useState<string | null>(null);
+  // A cut or a swap belongs to the session you were on. Carrying "B" onto a different program
+  // would silently pick a cut you never chose for it. Reset during render, as state that follows a value.
+  const [cutFor, setCutFor] = useState(dayType);
+  if (cutFor !== dayType) {
+    setCutFor(dayType);
+    setVariationOverride(null);
+    setSwapped({});
+  }
   /** Every date with a lift on it, for reading the deload cycle. Whole history rather than
    *  a window: a windowed count would truncate a long streak and drift out of step. */
   const [liftDates, setLiftDates] = useState<string[]>([]);
@@ -176,6 +191,8 @@ export default function LiftingScreen() {
           if (cancelled) return;
           setEquipment(settings.equipment);
           setSavedVariations(settings.variations);
+          // Skipped under typed sets: a new schedule would change the program and discard them unasked.
+          if (!dirtyRef.current) setTrainingDays(settings.trainingDays);
           setSettingsFailed(false);
         } catch (error) {
           console.error('Failed to load settings:', error);
@@ -310,7 +327,12 @@ export default function LiftingScreen() {
   /** Stepping the date throws away what was typed against the day you were on, so it asks too. */
   const changeDate = (next: string) => confirmDiscard(() => setDate(next));
   const isDirty = useCallback(() => dirty, [dirty]);
-  const leftOnPastDay = useFollowToday(date, today, isDirty, setDate);
+  // A program picked for the day that ended is not a pick for the new one.
+  const followToday = useCallback((next: string) => {
+    setChosenProgram(null);
+    setDate(next);
+  }, []);
+  const leftOnPastDay = useFollowToday(date, today, isDirty, followToday);
 
   // The Lifting tab stays mounted, so a link from History arrives while it is open and has to move the
   // screen, not only seed the initial state. It goes through the same question as the stepper, since
@@ -331,7 +353,7 @@ export default function LiftingScreen() {
     if (!linkedDate && !linkedProgram) return;
     confirmDiscard(() => {
       if (linkedDate) setDate(linkedDate);
-      if (linkedProgram) setDayType(linkedProgram);
+      if (linkedProgram) setChosenProgram(linkedProgram);
     });
   }, [dateParam, programParam, isSaving, linkedDate, linkedProgram, router, confirmDiscard]);
 
@@ -398,15 +420,7 @@ export default function LiftingScreen() {
           <SegmentedControl
             options={SELECTABLE_PROGRAMS}
             value={dayType}
-            onChange={(next) =>
-              confirmDiscard(() => {
-                setDayType(next);
-                // The override belongs to the session you were on. Carrying "B" onto a
-                // different program would silently pick a cut you never chose for it.
-                setVariationOverride(null);
-                setSwapped({});
-              })
-            }
+            onChange={(next) => confirmDiscard(() => setChosenProgram(next))}
             wrap
             disabled={isSaving}
           />
