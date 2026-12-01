@@ -204,6 +204,33 @@ describe('the Lifting screen', () => {
     });
   });
 
+  describe('typing while a save is in flight', () => {
+    // A save writes what was on screen when it was pressed, then marks the session as saved. Anything
+    // typed in between would show on screen, be missing from the database, and be called saved.
+    it('locks the weights, reps and Assisted switches until the write is done, then frees them', async () => {
+      let finish!: () => void;
+      mocked.upsertLiftEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+      await renderLifting();
+      await fireEvent.press(screen.getByLabelText('Variation C'));
+      await waitFor(() => expect(screen.getByLabelText('Push-ups, assisted')).toBeTruthy());
+      await fireEvent.changeText(screen.getByLabelText('Push-ups, reps'), '10,10,8');
+      const locked = () => [
+        screen.getByLabelText('Push-ups, reps').props.editable === false,
+        screen.getByLabelText(`${firstOf('C')}, weight in pounds`).props.editable === false,
+        screen.getByLabelText('Push-ups, assisted').props.disabled === true,
+      ];
+      expect(locked()).toEqual([false, false, false]);
+
+      await fireEvent.press(screen.getByLabelText('Save'));
+      await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy());
+      expect(locked()).toEqual([true, true, true]);
+
+      await act(async () => finish());
+      await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
+      expect(locked()).toEqual([false, false, false]);
+    });
+  });
+
   describe('following a link from History', () => {
     // Links come from outside the screen. A `date` that is not a real day would be saved as the
     // date of a lift, and then written into the lifts export as it stands.

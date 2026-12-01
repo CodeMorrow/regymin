@@ -562,7 +562,7 @@ export default function LiftingScreen() {
                 // "lb" alone is meaningless out of context: VoiceOver reads controls in
                 // isolation, so each input names its exercise.
                 accessibilityLabel={`${ex.name}, ${load === 'band' ? 'which band' : 'weight in pounds'}`}
-                editable={!isLoading}
+                editable={!isLoading && !isSaving}
               />
             </ThemedView>
             )}
@@ -577,7 +577,7 @@ export default function LiftingScreen() {
                 placeholder={metricPlaceholder(metric)}
                 accessibilityLabel={`${ex.name}, ${metricLabel(metric).toLowerCase()}`}
                 accessibilityHint={metric === 'reps' ? 'Comma separated, one number per set' : undefined}
-                editable={!isLoading}
+                editable={!isLoading && !isSaving}
               />
             </ThemedView>
           </ThemedView>
@@ -616,7 +616,8 @@ export default function LiftingScreen() {
               <Switch
                 value={inputs[ex.name]?.assisted ?? false}
                 onValueChange={(next) => setField(ex.name, { assisted: next })}
-                disabled={isLoading}
+                accessibilityLabel={`${ex.name}, assisted`}
+                disabled={isSaving || isLoading}
                 trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
               />
             </ThemedView>

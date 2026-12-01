@@ -72,6 +72,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 31 | Saving today froze partial Health totals: Health only fills blank fields, so a 7am total saved with the weigh-in stayed at its 7am value and fed the weekly averages and the adherence gate. On today, the running totals still marked *From Health* (calories, protein, water, steps, run distance and time) are now shown but left out of the write, with a note saying which; a weigh-in, sleep, anything you typed over and every past day save as before. The cost: a day's Health totals reach the database only when the day is saved after it ends, or typed over, and a day saved with only Health totals left out has no weight or calories, so it does not count as logged yet (the daily reminder still comes, and the 30-day consistency count skips it). A screen test and unit tests pin it | #77 |
 | 32 | A weigh-in on a scheduled day counted as a completed training session: the Log screen's workout chip opens on the scheduled program and Save stored it, and the weekly count treats a stored program as a session (*Training 3 of 3* with nothing lifted, and History labelling each day). The label is now saved only if you chose it (the day already held one, or you tapped a chip); a suggestion is left out of the write. The cost: days saved before this keep the default label they were saved with and stay counted, since an old default cannot be told from a real choice. Because the label is no longer saved for you, a day with a logged run (a distance or a time, typed or from Health, whatever the day is labelled) now counts as a training day on its own; before, a run counted only if the day was labelled Run, which also left an unlabelled Health run uncounted on an unscheduled day. Screen and unit tests pin it | #78 |
 | 33 | Log and Lifting stayed on yesterday's date after midnight: the date was seeded from today once and the tabs stay mounted, so a morning weigh-in typed on a screen left open overnight was saved over yesterday. When today moves on while a screen is on the day that ended, it now follows to the new day if nothing is unsaved; with something typed it stays, keeps the input, and says it is not on today, with *Move to today* going through the discard question. A day you stepped or linked to is never moved. On a day kept this way, Health totals read before midnight are still left out of Save, since they were read while the day was running (whether a total is still counting goes by the day Health was read on). `useFollowToday`; screen tests on both screens pin it | #86 |
+| 34 | Lifting's weight and reps fields and its Assisted switches stayed editable during Save (the defect #33 fixed on Log): text typed while the write ran showed on screen, was not stored, and was then called saved. They now lock until the write lands; the Assisted switch also gets an accessibility label. A screen test pins all three | #87 |
 
 ## Open: defects and risks
 
@@ -104,8 +105,6 @@ None open.
 ### P2
 
 **30a. One exercise has one row per day, whichever program it is under.** The table is unique on `(date, exercise_name)`, so typing into an exercise that two programs share (ten do, and swap options can reach another program's exercises) under a second program moves that day's row to it, and the first program's numbers for it are overwritten (`upsertLiftEntry`'s `ON CONFLICT ... day_type = excluded.day_type`). Item 30 stopped the silent *delete*; this is the overwrite that remains, and it needs a schema change (unique on date, program and exercise) plus a migration and a look at every reader that assumes one row per exercise per day. *Review (2026-11-10), read.*
-
-**34. Lifting text inputs stay editable during Save**, the defect #33 fixed on Log (`lifting.tsx:554` and `:569` use `editable={!isLoading}`, and `:608`, the Assisted switch, uses `disabled={isLoading}`, with no `isSaving`). Text typed while the transaction runs shows on screen, is not stored, and is then called saved. *Probe.*
 
 **35. After a cloud restore or Reset, the Lifting tab keeps its pre-restore form**, and Save deletes rows the restore brought in (the effect at `lifting.tsx:194-231` has dependencies a restore does not change). New phone, open Lifting (blank), restore a backup holding today's session, return: still blank; Save issues a delete for each blank exercise of today's restored session. *Read.*
 
@@ -146,7 +145,7 @@ The screen tests mock `@/db/queries` wholesale and the database tests never driv
 | `under = target < 2200` to `<=` | `suggestion.ts:47` | "already under" at exactly 2200 |
 | `atFloor` `<` to `<=` | `suggestion.ts:425` | the wording of the adherence hold |
 
-Suggested sequence: 30 to 33 are done (#67, #77, #78, #86); next 34 (Lifting's inputs during Save), then 36, 37 and 38 together (the number rules), then the rest by number. 44 and 45 need a decision before work.
+Suggested sequence: 30 to 34 are done (#67, #77, #78, #86, #87); next 36, 37 and 38 together (the number rules), then the rest by number. 44 and 45 need a decision before work.
 
 ## Open: unverified, and untested on a device
 
