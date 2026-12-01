@@ -700,3 +700,27 @@ describe('when a save fails', () => {
     );
   });
 });
+
+describe('the column headings', () => {
+  // They come from loadLabel and metricLabel, not from this screen's markup, so a sweep of the
+  // JSX for caps labels missed them once. This pins what the screen actually shows: one heading
+  // per card, in sentence case with the unit lowercase. Full Body A has lb, band, reps and time.
+  it('reads them in sentence case, one per card, with the unit lowercase', async () => {
+    await renderLifting();
+    const cards = exercisesFor('Full Body', 'A').map((e) => exerciseByName(e.name));
+    // Same defaults as the screen: no details means a weighted exercise counted in reps.
+    const loads = cards.map((d) => d?.load ?? 'lb');
+    const metrics = cards.map((d) => d?.metric ?? 'reps');
+    const count = <T,>(list: T[], value: T) => list.filter((v) => v === value).length;
+    const shown = (text: string) => screen.queryAllByText(text).length;
+
+    expect(count(loads, 'band')).toBeGreaterThan(0);
+    expect(count(metrics, 'time')).toBeGreaterThan(0);
+    expect(shown('lb')).toBe(count(loads, 'lb'));
+    expect(shown('Band')).toBe(count(loads, 'band'));
+    expect(shown('Reps')).toBe(count(metrics, 'reps'));
+    expect(shown('Time')).toBe(count(metrics, 'time'));
+    expect(shown('Distance')).toBe(count(metrics, 'distance'));
+    for (const caps of ['LB', 'BAND', 'REPS', 'TIME', 'DISTANCE']) expect(screen.queryByText(caps)).toBeNull();
+  });
+});
