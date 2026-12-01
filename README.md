@@ -84,6 +84,8 @@ Three signals can block a calorie *cut* on the same footing, and the rationale n
 - **Sleep quality:** three or more nights rated below 3. Quality is a separate 1–5 rating from sleep *hours* because eight bad hours and six good ones are different nights; it cannot be backfilled and stays unrated rather than inferred.
 - **Waist:** a drop of at least 0.25 in. At high protein while lifting, a flat scale with a shrinking waist is recomposition, not a stall, and suggesting a cut then is the wrong answer at the moment things are working. This gate sits above the protein-adherence gate (the tape measures the outcome that adherence exists to produce) and below the low-energy gate. A `null` waist changes nothing.
 
+The protein-adherence gate holds a cut when protein was hit on fewer than 5 of 7 days. Adherence needs a protein target, which needs your height and age; without them adherence is unknown, and a flat or rising fortnight holds with *add your height and age* instead of offering a cut it cannot check against adherence or the calorie floor.
+
 **"Life happened"** is a per-day flag for a day that went sideways. It is context only and absent from every adherence denominator, so a bad week still reads as one. It is the one column that is `NOT NULL DEFAULT 0`: an unmarked day is a real "no", where a missing weight is an absence of data.
 
 ## Reminders

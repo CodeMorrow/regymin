@@ -73,6 +73,9 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 32 | A weigh-in on a scheduled day counted as a completed training session: the Log screen's workout chip opens on the scheduled program and Save stored it, and the weekly count treats a stored program as a session (*Training 3 of 3* with nothing lifted, and History labelling each day). The label is now saved only if you chose it (the day already held one, or you tapped a chip); a suggestion is left out of the write. The cost: days saved before this keep the default label they were saved with and stay counted, since an old default cannot be told from a real choice. Because the label is no longer saved for you, a day with a logged run (a distance or a time, typed or from Health, whatever the day is labelled) now counts as a training day on its own; before, a run counted only if the day was labelled Run, which also left an unlabelled Health run uncounted on an unscheduled day. Screen and unit tests pin it | #78 |
 | 33 | Log and Lifting stayed on yesterday's date after midnight: the date was seeded from today once and the tabs stay mounted, so a morning weigh-in typed on a screen left open overnight was saved over yesterday. When today moves on while a screen is on the day that ended, it now follows to the new day if nothing is unsaved; with something typed it stays, keeps the input, and says it is not on today, with *Move to today* going through the discard question. A day you stepped or linked to is never moved. On a day kept this way, Health totals read before midnight are still left out of Save, since they were read while the day was running (whether a total is still counting goes by the day Health was read on). `useFollowToday`; screen tests on both screens pin it | #86 |
 | 34 | Lifting's weight and reps fields and its Assisted switches stayed editable during Save (the defect #33 fixed on Log): text typed while the write ran showed on screen, was not stored, and was then called saved. They now lock until the write lands; the Assisted switch also gets an accessibility label. A screen test pins all three | #87 |
+| 36 | The *Strength is drifting down* warning named a lift you had stopped doing, indefinitely: the trend reads the last five sessions however old, and rotating variations is the intended use. It now names a lift only if its last session was in the last 28 days (owner's choice, 2026-11-30); the trend shown on the exercise screens is unchanged. Unit tests pin the boundary | #88 |
+| 37 | The review suggested a cut "with solid adherence" when adherence was unknown (height or age unset, so no protein target), and skipped the floor check (no calorie target). A flat or rising fortnight now holds with *add your height and age* (owner's choice, 2026-11-30) | #88 |
+| 38 | The floating-point fix in #44 and #50 was incomplete: each week was rounded to a tenth but their mean was compared as a float, so -1.4 and +0.4 read as -0.49999999999999994 and said *too close to call*. The mean, exact to a hundredth, is fixed there before any comparison | #88 |
 
 ## Open: defects and risks
 
@@ -108,12 +111,6 @@ None open.
 
 **35. After a cloud restore or Reset, the Lifting tab keeps its pre-restore form**, and Save deletes rows the restore brought in (the effect at `lifting.tsx:194-231` has dependencies a restore does not change). New phone, open Lifting (blank), restore a backup holding today's session, return: still blank; Save issues a delete for each blank exercise of today's restored session. *Read.*
 
-**36. A lift you stopped doing warns "Strength is drifting down" indefinitely.** The trend takes the last five estimable sessions per exercise with no recency bound (`strength.ts:196-206`, `index.tsx:154-155`). Bench 225×8,8,8 / 8,8,7 / 6,6,6 in January, then a variation: in November the cut warning still names Barbell Bench Press. Rotating variations is the intended use. *Probe.*
-
-**37. The review suggests a cut "with solid adherence" when adherence is unknown.** `adherencePct == null` skips the gate and falls to the cut wording (`suggestion.ts:444`, `:459-460`, from `suggestion.ts:165`, `:171` and `targets.ts:80`). Height or age unset, three flat weeks: *Flat for two straight weeks with solid adherence* beside Protein *No target set*. The floor check is skipped too (the target is null). Against *null is not zero*. *Probe.*
-
-**38. The floating-point fix in #44 and #50 is incomplete.** Each week is rounded to a tenth, but the mean of the two is a float compared against ±0.5, -1.5, 0.2 and 1 (`suggestion.ts:385`). In a cut, -1.4 then +0.4 (exactly -0.5) reads as -0.49999999999999994, so *Hold, too close to call* instead of *Stay the course*; +1.4 and -0.4 miss the rising branch; in a surplus +0.7 and -0.3 (exactly 0.2) reads *Eat a little more*. 18 pairs within ±2.5 lb misclassify for -1.5, ±0.5 and 1, and the 0.2 pairs are extra. *Probe.*
-
 **40. A negative deficit cannot be typed, so the surplus phase is unreachable.** Every Settings field uses `keyboardType="decimal-pad"`, which has no minus key on iPhone, while the hint at `settings.tsx:76` says "or negative to gain" (`:457`). *Read; not run on a device.*
 
 **44. The database-file export cannot be put back on a phone**, and item 12 understates what that means. There is no import path (searched) and `app.json` sets no file-sharing keys; the device checklist calls the file "the only way back if the upgrade misbehaves". Past the 900 KB ceiling the only current backup is one the app cannot restore. *Read; not tried on a device.* Needs a decision: build an import, or stop pointing at the export as a recovery.
@@ -130,6 +127,8 @@ None open.
 
 **46. Smaller.** A "just for today" swap on the Lifting screen survives stepping to another date (`lifting.tsx:306`; *read*). Quantity queries are not `strictStartDate`, so a step sample spanning midnight counts whole on both days (`health-source.ts:193`; needs a device). A token response without `expiresIn` gives a NaN `expiresAt` that `isSessionExpired` never treats as expired, and a 401 then shows *Sign in again* while the card offers only Sign out (`firebase-rest.ts:127`, `:138`; plausible). Reads are not serialized, so a focus reload or `ReminderKeeper` read during a restore can see half-restored rows until the next focus (plausible, transient).
 
+**47. On Lifting, Swap stays usable during Save.** Picking a swap while the write runs changes which exercise the screen shows, but the write stores the old one and then says *Saved*; a swap also does not mark the screen as unsaved (`lifting.tsx` swap picker). Found reviewing #87. *Review.*
+
 ### Test gaps
 
 The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sit there. Of 100 mutations 89 were killed; two survivors are equivalent. Of the nine real survivors, eight remain (the lift DELETE is pinned since #67); each wants a test that fails when it moves:
@@ -143,9 +142,9 @@ The screen tests mock `@/db/queries` wholesale and the database tests never driv
 | maintain `>= 0.5` to `>` | `suggestion.ts:230` | the maintenance boundary at exactly +0.5 |
 | surplus `>= 1` to `>` | `suggestion.ts:250` | the surplus ceiling at exactly 1 |
 | `under = target < 2200` to `<=` | `suggestion.ts:47` | "already under" at exactly 2200 |
-| `atFloor` `<` to `<=` | `suggestion.ts:425` | the wording of the adherence hold |
+| `atFloor` `<` to `<=` | `suggestion.ts:427` | the wording of the adherence hold |
 
-Suggested sequence: 30 to 34 are done (#67, #77, #78, #86, #87); next 36, 37 and 38 together (the number rules), then the rest by number. 44 and 45 need a decision before work.
+Suggested sequence: 30 to 34 and 36 to 38 are done (#67, #77, #78, #86, #87, #88); next 35, then the rest by number. 44 and 45 need a decision before work.
 
 ## Open: unverified, and untested on a device
 
@@ -165,7 +164,7 @@ Suggested sequence: 30 to 34 are done (#67, #77, #78, #86, #87); next 36, 37 and
 - **A safety copy of the database file before an upgrade.** Where, how large, when pruned. #20 makes a failed upgrade roll back, so this guards against a different failure.
 - **`fetchBackupDocument` returns empty JSON as the sentinel for "exists but unreadable".** It works because `JSON.parse('')` throws; a discriminated result type would be harder to misuse.
 - **Weekly-suggestion choices.** Offsetting swings are classed by their net drift; a week needs at least three weigh-ins (`MIN_WEIGH_INS_PER_WEEK`) and the protective fast-loss rule sits behind that too.
-- **How the strength trend is read.** It compares only the first and last of the last five estimable sessions (at least three needed), with plus or minus 3% as the cut-off; assisted sets and sets above 12 reps are left out of the estimate. Whether that is the right sensitivity is a product choice, not a defect. See item 36 for the case where it misleads.
+- **How the strength trend is read.** It compares only the first and last of the last five estimable sessions (at least three needed), with plus or minus 3% as the cut-off; assisted sets and sets above 12 reps are left out of the estimate. Whether that is the right sensitivity is a product choice, not a defect. The warning names only lifts done in the last 28 days (item 36, #88).
 - **CI.** Only Node 24 runs. It can now be started by hand (`workflow_dispatch`, #48); one master push (the #18 merge) never got a CI run for reasons not found.
 
 ## Open: code health

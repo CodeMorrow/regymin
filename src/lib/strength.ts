@@ -1,3 +1,5 @@
+import { differenceInCalendarDays, parseISO } from 'date-fns';
+
 import type { TrainingPhase } from '@/lib/calculations';
 
 /**
@@ -147,6 +149,8 @@ export interface LiftTrend {
   best: number;
   /** Change from the window's first session to its last, as a percentage. */
   changePct: number;
+  /** The date of the window's last session. */
+  lastDate: string;
   sessions: number;
   /** How many of those sessions carried an effort rating. A rated session credits the reps left
    *  over to its last set (and never reads below its best set); an unrated one is read at face
@@ -216,6 +220,7 @@ export function strengthTrends(
       current,
       best: Math.max(...estimates),
       changePct,
+      lastDate: estimable[estimable.length - 1].date,
       sessions: estimates.length,
       rated: estimable.filter((entry) => validRir(entry.rir) != null).length,
       direction: directionOf(changePct),
@@ -267,6 +272,9 @@ export function warnedDirection(trend: LiftTrend): LiftTrend['direction'] {
   return trend.loggedDirection;
 }
 
+/** How recently a lift must have been done for the drift warning to name it: four weeks (owner, 2026-11-30). */
+export const WARNING_RECENCY_DAYS = 28;
+
 export interface StrengthSignal {
   headline: string;
   rationale: string;
@@ -281,8 +289,12 @@ export interface StrengthSignal {
  * they are not -- the food is deliberately level -- so pointing at the deficit would send
  * you to fix something that is not broken.
  */
-export function strengthSignal(trends: readonly LiftTrend[], phase: TrainingPhase): StrengthSignal | null {
-  const falling = regressingLifts(trends);
+export function strengthSignal(trends: readonly LiftTrend[], phase: TrainingPhase, asOfDate: string): StrengthSignal | null {
+  // A lift you stopped doing keeps its last trend for good, and rotating variations is the intended use.
+  // Only one done in the last four weeks says anything about now.
+  const falling = regressingLifts(trends).filter(
+    (trend) => differenceInCalendarDays(parseISO(asOfDate), parseISO(trend.lastDate)) <= WARNING_RECENCY_DAYS
+  );
   if (falling.length === 0) return null;
   const lifts = falling.map((trend) => trend.exerciseName);
   const named = lifts.join(', ');

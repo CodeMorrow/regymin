@@ -10,7 +10,9 @@ import {
   shownTrend,
   strengthSignal,
   strengthTrends,
+  type LiftTrend,
 } from '@/lib/strength';
+import type { TrainingPhase } from '@/lib/targets';
 
 function lift(over: Partial<LiftEntry> & { date: string }): LiftEntry {
   return {
@@ -32,6 +34,12 @@ function sessions(weights: number[], reps = '5,5,5'): LiftEntry[] {
   return weights.map((weight, i) =>
     lift({ date: `2026-0${Math.floor(i / 28) + 6}-${String((i % 28) + 1).padStart(2, '0')}`, weight, reps })
   );
+}
+
+/** The warning as read on the day of the latest session in the trends, so a fixture is always recent. */
+function signalAsOfLast(trends: LiftTrend[], phase: TrainingPhase) {
+  const last = trends.map((t) => t.lastDate).sort().at(-1) ?? '2026-01-01';
+  return strengthSignal(trends, phase, last);
 }
 
 describe('parseRepList', () => {
@@ -224,7 +232,7 @@ describe('effort, where it is recorded', () => {
     const rated = strengthTrends(history(0));
 
     expect(rated).toEqual(unrated);
-    expect(strengthSignal(rated, 'cut')).toBeNull();
+    expect(signalAsOfLast(rated, 'cut')).toBeNull();
   });
 
   it('never goes down as the reserve goes up', () => {
@@ -282,7 +290,7 @@ describe('a window that mixes rated and unrated sessions', () => {
     rirs.map((rir, i) => lift({ date: `2026-08-0${i + 1}`, weight: 100, reps: '8', rir }));
   const falling = (rirs: (number | null)[]) =>
     [225, 215, 205, 195].map((weight, i) => lift({ date: `2026-08-0${i + 1}`, weight, reps: '5', rir: rirs[i] }));
-  const warns = (entries: LiftEntry[]) => strengthSignal(strengthTrends(entries), 'cut') !== null;
+  const warns = (entries: LiftEntry[]) => signalAsOfLast(strengthTrends(entries), 'cut') !== null;
 
   it('reads the same sets as a drop in the trend, as it always has', () => {
     const [trend] = strengthTrends(three([2, null, null]));
@@ -319,7 +327,7 @@ describe('a window that mixes rated and unrated sessions', () => {
     );
 
     expect(strengthTrends(entries)[0].loggedDirection).toBe('down');
-    expect(strengthSignal(strengthTrends(entries), 'cut')).not.toBeNull();
+    expect(signalAsOfLast(strengthTrends(entries), 'cut')).not.toBeNull();
   });
 
   it('shows a mixed window by the sets as logged, and any other by its own reading', () => {
@@ -525,18 +533,52 @@ describe('regressingLifts', () => {
 
 describe('strengthSignal', () => {
   const falling = () => strengthTrends(sessions([225, 215, 205, 195]));
+
+  describe('a lift you have stopped doing', () => {
+    // The trend reads the last five sessions however old, so a lift rotated out in January was still
+    // named in November. Only lifts done in the last four weeks are named.
+    const LAST = '2026-06-04'; // the last of `falling()`'s sessions
+
+    it('is named up to four weeks after its last session', () => {
+      expect(strengthSignal(falling(), 'cut', '2026-07-02')!.lifts).toEqual(['Barbell Bench Press']);
+    });
+
+    it('is not named once more than four weeks have passed', () => {
+      expect(strengthSignal(falling(), 'cut', '2026-07-03')).toBeNull();
+      expect(strengthSignal(falling(), 'cut', '2026-11-30')).toBeNull();
+    });
+
+    it('drops out of a warning that still names a lift you are doing', () => {
+      const current = sessions([225, 215, 205, 195]).map((e) => ({ ...e, exerciseName: 'Dumbbell Press', date: e.date.replace('2026-06', '2026-07') }));
+      const signal = strengthSignal(strengthTrends([...sessions([225, 215, 205, 195]), ...current]), 'cut', '2026-07-20')!;
+      expect(signal.lifts).toEqual(['Dumbbell Press']);
+      expect(signal.rationale).toMatch(/^Dumbbell Press is below/);
+    });
+
+    it('goes by the latest session even when the sessions arrive newest first, as the query returns them', () => {
+      const newestFirst = sessions([225, 215, 205, 195]).reverse();
+      expect(strengthTrends(newestFirst)[0].lastDate).toBe(LAST);
+      expect(strengthSignal(strengthTrends(newestFirst), 'cut', '2026-07-02')!.lifts).toEqual(['Barbell Bench Press']);
+    });
+
+    it('still shows its trend, which is a record and not a warning', () => {
+      const [trend] = falling();
+      expect(trend.direction).toBe('down');
+      expect(trend.lastDate).toBe(LAST);
+    });
+  });
   const holding = () => strengthTrends(sessions([200, 202, 198, 199]));
 
   it('says nothing when nothing is wrong', () => {
-    expect(strengthSignal(holding(), 'cut')).toBeNull();
-    expect(strengthSignal([], 'cut')).toBeNull();
+    expect(signalAsOfLast(holding(), 'cut')).toBeNull();
+    expect(signalAsOfLast([], 'cut')).toBeNull();
   });
 
   it('reads a falling lift during a cut as the deficit biting', () => {
     // The whole reason this exists. Strength is the earliest readout of whether muscle is
     // being kept, and it moves before the scale can tell you anything -- weight is
     // confounded by water and glycogen for weeks at a time.
-    const signal = strengthSignal(falling(), 'cut')!;
+    const signal = signalAsOfLast(falling(), 'cut')!;
     expect(signal.headline).toMatch(/strength/i);
     // Deficit specifically, not the looser "recovery" the maintenance message also uses --
     // otherwise both branches satisfy the same assertion and the phase could be ignored
@@ -549,7 +591,7 @@ describe('strengthSignal', () => {
   it('reads a falling lift at maintenance as a training problem, not a food one', () => {
     // At maintenance the calories are not the suspect, so pointing at them would send you
     // to fix the wrong thing.
-    const signal = strengthSignal(falling(), 'maintain')!;
+    const signal = signalAsOfLast(falling(), 'maintain')!;
     expect(signal.rationale).not.toMatch(/deficit/i);
     expect(signal.rationale).toMatch(/recovery|sleep|deload|volume/i);
   });
@@ -559,7 +601,7 @@ describe('strengthSignal', () => {
       ...sessions([225, 215, 205, 195]),
       ...sessions([315, 300, 290, 275]).map((e) => ({ ...e, exerciseName: 'Barbell Deadlift' })),
     ]);
-    expect(strengthSignal(trends, 'cut')!.lifts).toHaveLength(2);
+    expect(signalAsOfLast(trends, 'cut')!.lifts).toHaveLength(2);
   });
 });
 

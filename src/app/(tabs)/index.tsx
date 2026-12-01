@@ -152,7 +152,7 @@ export default function DashboardScreen() {
   // than read as strength lost. Without this the first deload week fires the drift warning.
   const deloaded = useMemo(() => deloadDates(trainingDates), [trainingDates]);
   const trends = useMemo(() => strengthTrends(lifts, { excludeDates: deloaded }), [lifts, deloaded]);
-  const strength = strengthSignal(trends, phase);
+  const strength = strengthSignal(trends, phase, today);
   // Read from every training day rather than from `liftDates`, which covers only the fetch
   // window: a training streak longer than that window would truncate and put the cycle out
   // of step with the training that produced it. And from the training days, not the dates of

@@ -382,7 +382,9 @@ export function suggestCalorieAdjustment(
   // -0.4999999999999716 or -0.5000000000000284. Rounded to a tenth first, as History shows it, so the
   // boundaries below are decided by the figure on screen and not by floating-point noise.
   const changes = recent.map((w) => Number((w.changeFromPriorWeek as number).toFixed(1)));
-  const avgChange = changes.reduce((sum, c) => sum + c, 0) / changes.length;
+  // The mean of two tenths is exact to a hundredth, but -1.4 and 0.4 average to -0.49999999999999994 in
+  // floating point. Fixed to that hundredth, the boundaries see the mean the two rounded weeks really have.
+  const avgChange = Number((changes.reduce((sum, c) => sum + c, 0) / changes.length).toFixed(2));
 
   if (avgChange <= -FAST_LOSS_LB_PER_WEEK) {
     return {
@@ -441,7 +443,17 @@ export function suggestCalorieAdjustment(
       };
     }
 
-    if (adherencePct != null && adherencePct < SOLID_ADHERENCE_PCT) {
+    // No height or age: no protein target to judge adherence by, and no calorie target to check a cut
+    // against the floor. Unknown is not solid, so no cut is offered from it.
+    if (adherencePct == null) {
+      return {
+        kind: 'hold',
+        deltaRange: null,
+        headline: 'Hold — add your height and age',
+        rationale: `${weight}, but without your height and age there is no protein target to judge adherence by and no calorie target to cut from. Add them in Settings and the next review can say whether a cut is due.`,
+      };
+    }
+    if (adherencePct < SOLID_ADHERENCE_PCT) {
       return {
         kind: 'hold',
         deltaRange: null,

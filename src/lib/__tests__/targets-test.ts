@@ -319,8 +319,21 @@ describe('suggestCalorieAdjustment', () => {
     expect(suggestCalorieAdjustment(FLAT, ctx(71)).kind).toBe('cut');
   });
 
-  it('still cuts when adherence is unknown', () => {
-    expect(suggestCalorieAdjustment(FLAT, ctx(null)).kind).toBe('cut');
+  it('holds and asks for height and age when adherence is unknown, rather than claim it was solid', () => {
+    // No height or age means no protein target (so no adherence) and no calorie target (so no floor check).
+    // A cut "with solid adherence" from there is two claims the app cannot make.
+    const s = suggestCalorieAdjustment(FLAT, ctx(null));
+    expect(s.kind).toBe('hold');
+    expect(s.deltaRange).toBeNull();
+    expect(s.headline).toBe('Hold — add your height and age');
+    expect(s.rationale).toMatch(/^Weight is flat/);
+    expect(s.rationale).not.toMatch(/solid/);
+  });
+
+  it('holds the same way when the weight is rising and adherence is unknown', () => {
+    const s = suggestCalorieAdjustment([makeWeek(WEEK_B, 0.6), makeWeek(WEEK_A, 0.8)], ctx(null));
+    expect(s.headline).toBe('Hold — add your height and age');
+    expect(s.rationale).toMatch(/^Weight is up 0\.7 lb\/week/);
   });
 
   it('adds calories back when losing faster than 1.5 lb/week', () => {
@@ -488,6 +501,18 @@ describe('suggestCalorieAdjustment', () => {
         const s = suggestCalorieAdjustment([makeWeek(WEEK_B, noisy), makeWeek(WEEK_A, noisy)], ctx(95));
         expect(s.headline).toBe('Stay the course');
       }
+    });
+
+    it('compares the true mean of two rounded weeks, not its floating-point form', () => {
+      // Each week is rounded to a tenth, but -1.4 and +0.4 average to -0.49999999999999994 in floating
+      // point. The mean of two tenths is exact to a hundredth, and that is what the boundaries see.
+      const pair = (a: number, b: number, phase?: 'cut' | 'maintain' | 'surplus') =>
+        suggestCalorieAdjustment([makeWeek(WEEK_B, a), makeWeek(WEEK_A, b)], { ...ctx(95), ...(phase ? { phase } : {}) });
+      expect(pair(-1.4, 0.4).headline).toBe('Stay the course');
+      expect(pair(1.4, -0.4).rationale).toMatch(/^Up 0\.5 lb\/week/);
+      expect(pair(0.7, -0.3, 'surplus').headline).not.toBe('Eat a little more');
+      expect(pair(1.4, 0.6, 'surplus').headline).toBe('Gaining faster than you can use');
+      expect(pair(-1.4, 0.4, 'maintain').headline).toBe('Eat a little more');
     });
 
     it('does not let noise push a single week over the edge of the band', () => {
