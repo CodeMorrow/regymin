@@ -15,6 +15,7 @@ import { listDailyEntries, listLiftDays } from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
 import { allWeeklySummaries, formatDuration, formatWeight, runPace, type WeeklySummary } from '@/lib/calculations';
 import { formatDay } from '@/lib/dates';
+import { blankDailyEntry } from '@/lib/log-form';
 
 type Mode = 'Daily' | 'Weekly';
 const MODES: Mode[] = ['Daily', 'Weekly'];
@@ -66,6 +67,16 @@ export default function HistoryScreen() {
     <LoadFailure what="your history" savingPaused={false} onRetry={() => load({ cancelled: false })} />
   ) : null;
 
+  /** Lifting writes no daily row, so a day with only sets on it gets a blank one here (item 42).
+   *  Daily list only: the weekly numbers come from what was logged, and a blank row adds none. */
+  const days = useMemo(() => {
+    const logged = new Set(entries.map((e) => e.date));
+    const blanks = Object.keys(liftDays)
+      .filter((date) => !logged.has(date))
+      .map(blankDailyEntry);
+    return [...entries, ...blanks].sort((a, b) => b.date.localeCompare(a.date));
+  }, [entries, liftDays]);
+
   const weeks: WeeklySummary[] = useMemo(
     () => (mode === 'Weekly' ? allWeeklySummaries(entries) : []),
     [mode, entries]
@@ -75,7 +86,7 @@ export default function HistoryScreen() {
     <Screen scroll={false} header={<SegmentedControl options={MODES} value={mode} onChange={setMode} bold />}>
       {mode === 'Daily' ? (
         <FlatList
-          data={entries}
+          data={days}
           keyExtractor={(item) => item.date}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}

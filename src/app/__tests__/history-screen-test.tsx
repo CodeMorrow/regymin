@@ -168,6 +168,40 @@ describe('the History screen', () => {
     });
   });
 
+  it('lists a day you lifted on but never opened Log for', async () => {
+    // Lifting writes no daily row, so a day with only sets on it used to vanish from History.
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-13', weight: 228 }), entry({ date: '2026-08-10' })]);
+    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-11', dayType: 'Posterior', programs: ['Posterior'] }]);
+    await renderHistory();
+
+    expect(await screen.findByText('Tue, Aug 11')).toBeTruthy();
+    expect(screen.getByText('Posterior')).toBeTruthy();
+    expect(screen.getByLabelText('See the Posterior session on 2026-08-11')).toBeTruthy();
+    // Newest first, with the lift-only day between the two logged ones.
+    expect(screen.getAllByLabelText(/^Edit /).map((row) => row.props.accessibilityLabel)).toEqual([
+      'Edit 2026-08-13',
+      'Edit 2026-08-11',
+      'Edit 2026-08-10',
+    ]);
+  });
+
+  it('does not welcome someone as new when they have only lifted', async () => {
+    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-11', dayType: 'Posterior', programs: ['Posterior'] }]);
+    await renderHistory();
+
+    expect(await screen.findByText('Tue, Aug 11')).toBeTruthy();
+    expect(screen.queryByText(/Your first entry starts the trend/)).toBeNull();
+  });
+
+  it('keeps lift-only days out of the weekly numbers', async () => {
+    // The blank rows are for the Daily list; fed to the weeks they would add weeks of dashes.
+    mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-11', dayType: 'Posterior', programs: ['Posterior'] }]);
+    await renderHistory();
+    await fireEvent.press(screen.getByText('Weekly'));
+
+    expect(await screen.findByText('Nothing logged yet.')).toBeTruthy();
+  });
+
   it('offers each session a day holds, not only the one it is listed under', async () => {
     mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12' })]);
     mocked.listLiftDays.mockResolvedValue([
