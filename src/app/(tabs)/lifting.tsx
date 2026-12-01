@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
@@ -13,6 +13,7 @@ import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
+import { getDataGeneration, subscribeDataGeneration } from '@/db/data-generation';
 import { Spacing } from '@/constants/theme';
 import {
   exercisesFor,
@@ -187,11 +188,14 @@ export default function LiftingScreen() {
     }, [db, loadKey])
   );
 
+  // A restore or Reset replaced every row behind this screen; reload, discarding unsaved input you chose to overwrite.
+  const dataGeneration = useSyncExternalStore(subscribeDataGeneration, getDataGeneration);
+
   // The day's sets, deliberately on useEffect and NOT useFocusEffect: reloading these every
   // time the screen regains focus would discard weights typed but not yet saved when you
-  // tab away mid-workout. Lift entries are only edited here, so they cannot go stale behind
-  // your back -- the freshness a focus reload would buy is worth less than the data it
-  // would throw away.
+  // tab away mid-workout. Lift entries are only edited here, so apart from a restore or
+  // Reset (the data generation below) they cannot go stale behind your back -- the freshness
+  // a focus reload would buy is worth less than the data it would throw away.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -229,7 +233,7 @@ export default function LiftingScreen() {
     return () => {
       cancelled = true;
     };
-  }, [date, dayType, db, variation, loadKey]);
+  }, [date, dayType, db, variation, loadKey, dataGeneration]);
 
   const retryLoad = () => setLoadKey((key) => key + 1);
 

@@ -76,6 +76,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 36 | The *Strength is drifting down* warning named a lift you had stopped doing, indefinitely: the trend reads the last five sessions however old, and rotating variations is the intended use. It now names a lift only if its last session was in the last 28 days (owner's choice, 2026-11-30); the trend shown on the exercise screens is unchanged. Unit tests pin the boundary | #88 |
 | 37 | The review suggested a cut "with solid adherence" when adherence was unknown (height or age unset, so no protein target), and skipped the floor check (no calorie target). A flat or rising fortnight now holds with *add your height and age* (owner's choice, 2026-11-30) | #88 |
 | 38 | The floating-point fix in #44 and #50 was incomplete: each week was rounded to a tenth but their mean was compared as a float, so -1.4 and +0.4 read as -0.49999999999999994 and said *too close to call*. The mean, exact to a hundredth, is fixed there before any comparison | #88 |
+| 35 | After a cloud restore or Reset, Lifting kept its pre-restore form, and its Save deleted the rows the restore brought in. A restore or Reset now raises a data generation that Lifting's load depends on, so it reloads; unsaved Lifting input is discarded (owner's choice, 2026-12-01) | #89 |
 
 ## Open: defects and risks
 
@@ -109,8 +110,6 @@ None open.
 
 **30a. One exercise has one row per day, whichever program it is under.** The table is unique on `(date, exercise_name)`, so typing into an exercise that two programs share (ten do, and swap options can reach another program's exercises) under a second program moves that day's row to it, and the first program's numbers for it are overwritten (`upsertLiftEntry`'s `ON CONFLICT ... day_type = excluded.day_type`). Item 30 stopped the silent *delete*; this is the overwrite that remains, and it needs a schema change (unique on date, program and exercise) plus a migration and a look at every reader that assumes one row per exercise per day. *Review (2026-11-10), read.*
 
-**35. After a cloud restore or Reset, the Lifting tab keeps its pre-restore form**, and Save deletes rows the restore brought in (the effect at `lifting.tsx:194-231` has dependencies a restore does not change). New phone, open Lifting (blank), restore a backup holding today's session, return: still blank; Save issues a delete for each blank exercise of today's restored session. *Read.*
-
 **40. A negative deficit cannot be typed, so the surplus phase is unreachable.** Every Settings field uses `keyboardType="decimal-pad"`, which has no minus key on iPhone, while the hint at `settings.tsx:76` says "or negative to gain" (`:457`). *Read; not run on a device.*
 
 **44. The database-file export cannot be put back on a phone**, and item 12 understates what that means. There is no import path (searched) and `app.json` sets no file-sharing keys; the device checklist calls the file "the only way back if the upgrade misbehaves". Past the 900 KB ceiling the only current backup is one the app cannot restore. *Read; not tried on a device.* Needs a decision: build an import, or stop pointing at the export as a recovery.
@@ -129,6 +128,8 @@ None open.
 
 **47. On Lifting, Swap stays usable during Save.** Picking a swap while the write runs changes which exercise the screen shows, but the write stores the old one and then says *Saved*; a swap also does not mark the screen as unsaved (`lifting.tsx` swap picker). Found reviewing #87. *Review.*
 
+**48. A Lifting Save queued behind a restore writes the pre-restore form over it.** Save captures the form when tapped; if a restore is already in the write queue, Save runs after it and its upserts and deletes replace the restored session, while the reload (which reads outside the queue) can show the restored rows and *Saved*. Needs Save tapped on Lifting during a restore, so rare. A cheap guard: note the data generation at tap and skip the write if it changed. Found reviewing #89. *Review, not reproduced.*
+
 ### Test gaps
 
 The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sit there. Of 100 mutations 89 were killed; two survivors are equivalent. Of the nine real survivors, eight remain (the lift DELETE is pinned since #67); each wants a test that fails when it moves:
@@ -144,7 +145,7 @@ The screen tests mock `@/db/queries` wholesale and the database tests never driv
 | `under = target < 2200` to `<=` | `suggestion.ts:47` | "already under" at exactly 2200 |
 | `atFloor` `<` to `<=` | `suggestion.ts:427` | the wording of the adherence hold |
 
-Suggested sequence: 30 to 34 and 36 to 38 are done (#67, #77, #78, #86, #87, #88); next 35, then the rest by number. 44 and 45 need a decision before work.
+Suggested sequence: 30 to 38 are done (#67, #77, #78, #86, #87, #88, #89); next the rest by number. 44 and 45 need a decision before work.
 
 ## Open: unverified, and untested on a device
 

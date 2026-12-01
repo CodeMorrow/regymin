@@ -8,11 +8,13 @@ import {
   listAllLiftEntries,
   listDailyEntries,
   replaceAllData,
+  resetAllData,
   setFinisher,
   upsertDailyEntry,
   upsertLiftEntry,
   updateSettings,
 } from '@/db/queries';
+import { getDataGeneration } from '@/db/data-generation';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { buildBackup } from '@/lib/cloud-backup';
 import type { BackupPayload } from '@/lib/cloud-backup';
@@ -179,6 +181,33 @@ describe('replaceAllData', () => {
     );
     await replaceAllData(db, payload({ dailyEntries: many, liftEntries: [] }));
     expect(await listDailyEntries(db)).toHaveLength(400);
+  });
+});
+
+describe('telling screens the whole database changed', () => {
+  // Lifting holds its sets in a form and does not reload on focus, so it needs to hear that
+  // every row was replaced, or its Save writes the old form over the restore (item 35).
+  it('counts a restore', async () => {
+    const db = await freshDb();
+    const before = getDataGeneration();
+    await replaceAllData(db, payload());
+    expect(getDataGeneration()).toBe(before + 1);
+  });
+
+  it('counts a Reset', async () => {
+    const db = await freshDb();
+    const before = getDataGeneration();
+    await resetAllData(db);
+    expect(getDataGeneration()).toBe(before + 1);
+  });
+
+  it('does not count a restore that rolled back, since nothing changed', async () => {
+    const db = await freshDb();
+    const broken = payload();
+    (broken.dailyEntries[0] as unknown as { notes: unknown }).notes = { nope: true };
+    const before = getDataGeneration();
+    await expect(replaceAllData(db, broken)).rejects.toThrow();
+    expect(getDataGeneration()).toBe(before);
   });
 });
 

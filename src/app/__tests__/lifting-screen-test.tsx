@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 
 import LiftingScreen from '@/app/(tabs)/lifting';
 import { WARM_UPS, exerciseByName, exercisesFor } from '@/constants/exercises';
+import { bumpDataGeneration } from '@/db/data-generation';
 import * as queries from '@/db/queries';
 import { toDateKey } from '@/lib/calculations';
 import { addDays, subDays } from 'date-fns';
@@ -620,6 +621,63 @@ describe('the Lifting screen', () => {
     const timed = exercisesFor('Full Body', 'A').find((e) => exerciseByName(e.name)?.metric === 'time');
     expect(timed).toBeDefined();
     expect(screen.queryByLabelText(`${timed!.name}, 2 reps left in reserve`)).toBeNull();
+  });
+
+  describe('after a cloud restore or Reset', () => {
+    // Another screen replaced every row. The sets load once per date, so nothing told this
+    // screen, and Save then deleted the restored rows its blank form did not show (item 35).
+    const restoredRow = (exerciseName: string) => ({
+      id: 1,
+      date: toDateKey(new Date()),
+      dayType: 'Full Body' as const,
+      exerciseName,
+      weight: 50,
+      loadLabel: null,
+      reps: '5,5,5',
+      variation: null,
+      assisted: false,
+      rir: null,
+    });
+
+    it('shows the restored session and does not delete it on Save', async () => {
+      await renderLifting();
+      mocked.listLiftEntriesForDate.mockResolvedValue([restoredRow(firstOf('A'))]);
+
+      await act(() => bumpDataGeneration());
+
+      await waitFor(() => expect(screen.getByLabelText(`${firstOf('A')}, reps`).props.value).toBe('5,5,5'));
+      await fireEvent.press(screen.getByLabelText('Save'));
+      await waitFor(() => expect(mocked.upsertLiftEntry).toHaveBeenCalled());
+      expect(mocked.deleteLiftEntry).not.toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        firstOf('A'),
+        expect.anything()
+      );
+    });
+
+    it('drops what was typed before a Reset, since you chose to wipe everything', async () => {
+      await renderLifting();
+      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+
+      await act(() => bumpDataGeneration());
+
+      await waitFor(() => expect(screen.getByLabelText(`${firstOf('A')}, reps`).props.value).toBe(''));
+      // Nothing unsaved is left, so leaving the day asks nothing.
+      await fireEvent.press(screen.getByLabelText('Previous day'));
+      expect(Alert.alert).not.toHaveBeenCalled();
+    });
+
+    it('stops saying Saved, since what it saved was replaced', async () => {
+      await renderLifting();
+      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      await fireEvent.press(screen.getByLabelText('Save'));
+      await waitFor(() => expect(screen.getByLabelText('Saved')).toBeTruthy());
+
+      await act(() => bumpDataGeneration());
+
+      await waitFor(() => expect(screen.getByLabelText('Save')).toBeTruthy());
+    });
   });
 
   it('writes what was typed, under the date and program on screen', async () => {

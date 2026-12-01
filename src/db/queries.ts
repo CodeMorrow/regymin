@@ -8,6 +8,7 @@ import {
   serializeEquipment,
   serializeVariations,
 } from '@/constants/exercises';
+import { bumpDataGeneration } from '@/db/data-generation';
 import type { BackupPayload, DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
 import type { StrengthSet } from '@/lib/strength';
 import {
@@ -576,6 +577,7 @@ export async function replaceAllData(db: SQLiteDatabase, payload: BackupPayload)
     }
     await updateSettings(db, payload.settings);
   });
+  bumpDataGeneration();
 }
 
 export async function resetAllData(db: SQLiteDatabase): Promise<void> {
@@ -595,4 +597,5 @@ export async function resetAllData(db: SQLiteDatabase): Promise<void> {
         training_time = NULL, training_place = NULL WHERE id = 1;
     `);
   });
+  bumpDataGeneration();
 }
