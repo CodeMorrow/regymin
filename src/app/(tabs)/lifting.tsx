@@ -383,14 +383,18 @@ export default function LiftingScreen() {
   };
 
   const handleSave = () => {
+    const generationAtTap = getDataGeneration();
     run(
       async () => {
         // withTransactionAsync (not withExclusiveTransactionAsync) works on web too;
         // its callback closures over `db` directly rather than a separate txn handle.
         // Wrapped in serializeWrite so another screen's write can't land inside this
         // open (non-exclusive) transaction and get rolled back with it.
-        await serializeWrite(() =>
-          db.withTransactionAsync(async () => {
+        // A restore or Reset queued ahead of this bumps the generation before this task runs;
+        // writing the form captured at tap would replace the rows it just brought in (item 48).
+        const wrote = await serializeWrite(async () => {
+          if (getDataGeneration() !== generationAtTap) return false;
+          await db.withTransactionAsync(async () => {
             for (const ex of session) {
               // `inputs` is keyed by the *scheduled* names, and a swapped-in exercise has no
               // key until it is typed into; liftRowFor reads that as blank.
@@ -398,8 +402,16 @@ export default function LiftingScreen() {
               if (row) await upsertLiftEntry(db, row);
               else await deleteLiftEntry(db, date, ex.name, dayType);
             }
-          })
-        );
+          });
+          return true;
+        });
+        if (!wrote) {
+          Alert.alert(
+            'Not saved',
+            'A restore or Reset replaced your data while saving, so these sets were not written; the screen now shows the replaced data.'
+          );
+          return;
+        }
         setSaved(true);
         setDirty(false);
       },

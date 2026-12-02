@@ -834,6 +834,31 @@ describe('the Lifting screen', () => {
       expect(Alert.alert).not.toHaveBeenCalled();
     });
 
+    it('writes nothing when a restore was queued ahead of Save (item 48)', async () => {
+      await renderLifting();
+      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      // The restore is already in the write queue when Save is tapped, so it commits (and
+      // bumps the generation) before Save's queued task runs with the form captured at tap.
+      // The reload stays pending, so 'Saved' could only come from Save itself.
+      mocked.listLiftEntriesForDate.mockReturnValue(new Promise(() => {}));
+      const queue = jest.requireMock<typeof queries>('@/db/queries');
+      const runTask = queue.serializeWrite;
+      queue.serializeWrite = (task) => {
+        bumpDataGeneration();
+        return task();
+      };
+      try {
+        await fireEvent.press(screen.getByLabelText('Save'));
+      } finally {
+        queue.serializeWrite = runTask;
+      }
+
+      await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Not saved', expect.stringContaining('restore or Reset')));
+      expect(mocked.upsertLiftEntry).not.toHaveBeenCalled();
+      expect(mocked.deleteLiftEntry).not.toHaveBeenCalled();
+      expect(screen.queryByLabelText('Saved')).toBeNull();
+    });
+
     it('stops saying Saved, since what it saved was replaced', async () => {
       await renderLifting();
       await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
