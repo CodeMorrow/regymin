@@ -133,6 +133,8 @@ None open.
 
 **50. Changing your cut in Settings discards typed sets on Lifting.** The settings load on focus skips `trainingDays` while the screen is dirty (#92) but still applies `variations`, so a new cut changes the exercises under sets you typed and have not saved, unless you picked a cut for that session on Lifting. Existed before #92. Found reviewing #92. *Review, not reproduced.*
 
+**51. A reload on Lifting keeps a swap but forgets it is unsaved.** The day's sets reload calls `setDirty(false)` but leaves `swapped` alone, so when it runs on the same session a swap stays while the screen counts as saved, and the next step, link, program or cut chip, or midnight move drops it without asking. Triggers: a cut change from Settings (only with no cut picked on Lifting for that session, as in item 50), a restore or Reset via the data generation (only if the date keeps its program), and *Try again* after a later load fails. A swap is never stored, so only the swap is lost, not sets; after a Save the swap is in the same state by design. Neighbour of item 50; the gap left by #96. Found reviewing #96. *Review, not reproduced.*
+
 ### Test gaps
 
 The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sit there. Of 100 mutations 89 were killed; two survivors are equivalent. Of the nine real survivors, eight remain (the lift DELETE is pinned since #67); each wants a test that fails when it moves:
