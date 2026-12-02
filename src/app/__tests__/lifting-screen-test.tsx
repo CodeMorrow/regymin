@@ -278,6 +278,28 @@ describe('the Lifting screen', () => {
 
       expect(screen.getByLabelText(`${firstOf('A')}, reps`).props.value).toBe('8,8,8');
     });
+
+    it('shows the cut saved in Settings when nothing is typed', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, variations: { 'Full Body': 'B' } });
+      mockToday = SAT;
+      await render(<LiftingScreen />);
+
+      await waitFor(() => expect(screen.getByText(firstOf('B'))).toBeTruthy());
+    });
+
+    it('does not change the cut under sets typed before a new cut from Settings loaded', async () => {
+      // Item 50: a new cut changed the exercises, which reloaded the day and dropped the typing.
+      let loadSettings: (value: typeof SETTINGS) => void = () => {};
+      mocked.getSettings.mockReturnValue(new Promise((resolve) => (loadSettings = resolve)));
+      mockToday = SAT;
+      await render(<LiftingScreen />);
+      await waitFor(() => expect(screen.getByText(firstOf('A'))).toBeTruthy());
+      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+
+      await act(async () => loadSettings({ ...SETTINGS, variations: { 'Full Body': 'B' } }));
+
+      expect(screen.getByLabelText(`${firstOf('A')}, reps`).props.value).toBe('8,8,8');
+    });
   });
 
   describe('typing while a save is in flight', () => {

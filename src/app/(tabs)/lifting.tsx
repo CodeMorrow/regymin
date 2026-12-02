@@ -192,9 +192,11 @@ export default function LiftingScreen() {
           const settings = await getSettings(db);
           if (cancelled) return;
           setEquipment(settings.equipment);
-          setSavedVariations(settings.variations);
-          // Skipped under typed sets: a new schedule would change the program and discard them unasked.
-          if (!dirtyRef.current) setTrainingDays(settings.trainingDays);
+          // Skipped under typed sets: a new cut or schedule would change the exercises and discard them unasked.
+          if (!dirtyRef.current) {
+            setSavedVariations(settings.variations);
+            setTrainingDays(settings.trainingDays);
+          }
           setSettingsFailed(false);
         } catch (error) {
           console.error('Failed to load settings:', error);
