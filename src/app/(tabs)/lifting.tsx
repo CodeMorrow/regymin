@@ -538,6 +538,7 @@ export default function LiftingScreen() {
             )}
             <Pressable
               onPress={() => setSwapFor(swapFor === ex.name ? null : ex.name)}
+              disabled={isSaving || isLoading}
               accessibilityRole="button"
               accessibilityLabel={`Swap ${ex.name} for something else`}
               style={({ pressed }) => [pressed && styles.pressed]}>
@@ -547,7 +548,7 @@ export default function LiftingScreen() {
             </Pressable>
           </ThemedView>
 
-          {swapFor === ex.name ? <SwapList name={ex.name} equipment={equipment} onPick={(to) => {
+          {swapFor === ex.name ? <SwapList name={ex.name} equipment={equipment} disabled={isSaving || isLoading} onPick={(to) => {
             // Keyed by the *scheduled* name, so swapping twice replaces rather than stacks
             // and "undo" can simply delete the key.
             const from = ('swappedFrom' in ex && ex.swappedFrom ? String(ex.swappedFrom) : ex.name);
@@ -558,6 +559,8 @@ export default function LiftingScreen() {
               return next;
             });
             setSwapFor(null);
+            // Unsaved like a typed set: a step, link or midnight move asks before dropping it.
+            setDirty(true);
           }} /> : null}
 
           {/* The number you actually need mid-set. Without it the only way to find last
@@ -703,10 +706,12 @@ function describePrevious(entry: LiftEntry | null | undefined, metric?: Metric):
 function SwapList({
   name,
   equipment,
+  disabled,
   onPick,
 }: {
   name: string;
   equipment: Equipment[];
+  disabled: boolean;
   onPick: (to: string | null) => void;
 }) {
   const options = swapsFor(name, equipment);
@@ -723,6 +728,7 @@ function SwapList({
         <Pressable
           key={option.name}
           onPress={() => onPick(option.name)}
+          disabled={disabled}
           accessibilityRole="button"
           style={({ pressed }) => [styles.swapOption, pressed && styles.pressed]}>
           <ThemedText type="small">{option.name}</ThemedText>
@@ -730,6 +736,7 @@ function SwapList({
       ))}
       <Pressable
         onPress={() => onPick(null)}
+        disabled={disabled}
         accessibilityRole="button"
         style={({ pressed }) => [styles.swapOption, pressed && styles.pressed]}>
         <ThemedText type="small" themeColor="textSecondary">

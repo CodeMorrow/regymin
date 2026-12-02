@@ -83,6 +83,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 42 | History left out a day that had lifts but no daily entry, because Lifting writes no daily row: lift on Monday, never open Log, and Monday was not listed, nor its *See the session* link. The Daily list now adds a blank row for each such day, newest first; the Weekly view is unchanged, since a blank row adds no numbers | #93 |
 | 43 | Settings Save, the fields and the reminder switches stayed usable while a cloud restore was writing, because the card kept its busy state to itself: a Save or a switch tapped then queued behind the restore and wrote the old form over it. The card now tells the screen while the restore writes, and the screen locks as it does while loading (owner's choice, 2026-12-01) | #94 |
 | 46 | On Lifting, a swap or a cut chosen for one session carried over when you stepped to another day on the same program; both now reset when the date or the program changes (owner's choice, 2026-12-01). A token response with no `expiresIn` gave a NaN expiry that never read as expired, so the dead token was reused until a request failed with 401; it now reads as expired and is refreshed (owner's choice). Screen and unit tests pin both | #95 |
+| 47 | On Lifting, Swap stayed usable during a Save, so a swap picked mid-write showed the new exercise while the old one was stored and called saved, and a swap did not count as unsaved, so a date step or link dropped it silently and midnight moved off its day; Swap and an open swap list now lock with the rest of the screen during a Save or load, and a swap marks the session unsaved, so a step or link asks first and midnight keeps the day with its note (owner's choice, 2026-12-01). Screen tests pin both | #96 |
 
 ## Open: defects and risks
 
@@ -128,8 +129,6 @@ None open.
 
 **46c. A real 401 tells you to sign in again, but the card offers only Sign out.** Any 401 on a backup request (a revoked token, a skewed clock) shows *Your sign-in has expired. Sign in again to back up.* (`firebase-rest.ts`, `errorForStatus`) while the card stays signed in. #95 removed the NaN-expiry path to it; the wording and the missing sign-in remain. Found reviewing #95. *Review, read.*
 
-**47. On Lifting, Swap stays usable during Save.** Picking a swap while the write runs changes which exercise the screen shows, but the write stores the old one and then says *Saved*; a swap also does not mark the screen as unsaved (`lifting.tsx` swap picker). Found reviewing #87. *Review.*
-
 **48. A Lifting Save queued behind a restore writes the pre-restore form over it.** Save captures the form when tapped; if a restore is already in the write queue, Save runs after it and its upserts and deletes replace the restored session, while the reload (which reads outside the queue) can show the restored rows and *Saved*. Needs Save tapped on Lifting during a restore, so rare. A cheap guard: note the data generation at tap and skip the write if it changed. Found reviewing #89. *Review, not reproduced.*
 
 **50. Changing your cut in Settings discards typed sets on Lifting.** The settings load on focus skips `trainingDays` while the screen is dirty (#92) but still applies `variations`, so a new cut changes the exercises under sets you typed and have not saved, unless you picked a cut for that session on Lifting. Existed before #92. Found reviewing #92. *Review, not reproduced.*
@@ -149,7 +148,7 @@ The screen tests mock `@/db/queries` wholesale and the database tests never driv
 | `under = target < 2200` to `<=` | `suggestion.ts:47` | "already under" at exactly 2200 |
 | `atFloor` `<` to `<=` | `suggestion.ts:427` | the wording of the adherence hold |
 
-Suggested sequence: 30 to 38, 40 to 43, 46 and 49 are done (#67, #77, #78, #86, #87, #88, #89, #90, #91, #92, #93, #94, #95); next the rest by number. 44 and 45 need a decision before work.
+Suggested sequence: 30 to 38, 40 to 43, 46, 47 and 49 are done (#67, #77, #78, #86, #87, #88, #89, #90, #91, #92, #93, #94, #95, #96); next the rest by number. 44 and 45 need a decision before work.
 
 ## Open: unverified, and untested on a device
 

@@ -148,6 +148,12 @@ async function renderLifting() {
   return view;
 }
 
+/** The Discard button of the last "Discard what you typed?" prompt. */
+const discardAnswer = () =>
+  ((Alert.alert as jest.Mock).mock.calls.at(-1)![2] as { text: string; onPress?: () => void }[]).find(
+    (b) => b.text === 'Discard'
+  )!;
+
 describe('the Lifting screen', () => {
   describe('after midnight', () => {
     // The tab stays mounted overnight with its date seeded once, so a session typed the next morning
@@ -427,6 +433,7 @@ describe('the Lifting screen', () => {
     await fireEvent.press(await screen.findByText('Glute Bridge'));
 
     await fireEvent.press(screen.getByLabelText('Core'));
+    await act(async () => discardAnswer().onPress!());
     await fireEvent.press(screen.getByLabelText('Full Body'));
 
     await waitFor(() => expect(screen.getByText(scheduled)).toBeTruthy());
@@ -440,9 +447,52 @@ describe('the Lifting screen', () => {
     await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
     await fireEvent.press(await screen.findByText('Glute Bridge'));
 
+    // A swap is unsaved input like a typed set, so stepping away asks first (item 47).
     await fireEvent.press(screen.getByLabelText('Previous day'));
+    expect(screen.getByText('Glute Bridge')).toBeTruthy();
+    await act(async () => discardAnswer().onPress!());
 
     await waitFor(() => expect(screen.getByText(scheduled)).toBeTruthy());
+  });
+
+  it('locks Swap and an open swap list while a save is writing', async () => {
+    // Item 47: a swap picked mid-write showed the new exercise while the old one was stored and called saved.
+    let finish!: () => void;
+    mocked.upsertLiftEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    await renderLifting();
+    const scheduled = firstOf('A');
+    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, reps`), '8,8,8');
+    await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
+    await screen.findByText('Glute Bridge');
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy());
+    await fireEvent.press(screen.getByText('Glute Bridge'));
+    await fireEvent.press(screen.getByText('Put the original back'));
+    await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
+
+    expect(screen.getByText(scheduled)).toBeTruthy();
+    expect(screen.getByText('Glute Bridge')).toBeTruthy(); // the list neither picked nor closed
+    await act(async () => finish());
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
+  });
+
+  it('locks Swap and an open swap list while the day cannot be read', async () => {
+    await renderLifting();
+    const scheduled = firstOf('A');
+    await fireEvent.press(screen.getByLabelText('Full Body')); // pinned, so the step keeps the exercise
+    await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
+    await screen.findByText('Glute Bridge');
+    mocked.listLiftEntriesForDate.mockRejectedValue(new Error('database is locked'));
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await screen.findByLabelText('Try again');
+    await fireEvent.press(screen.getByText('Glute Bridge'));
+    await fireEvent.press(screen.getByText('Put the original back'));
+    await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
+
+    expect(screen.getByText(scheduled)).toBeTruthy();
+    expect(screen.getByText('Glute Bridge')).toBeTruthy();
   });
 
   it('drops a cut chosen for one session when you step to another day', async () => {
