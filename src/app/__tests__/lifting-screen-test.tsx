@@ -432,6 +432,30 @@ describe('the Lifting screen', () => {
     await waitFor(() => expect(screen.getByText(scheduled)).toBeTruthy());
   });
 
+  it('drops a swap when you step to another day on the same program', async () => {
+    // A swap is a fact about one session; the program stays pinned across the step, so only the date changes.
+    await renderLifting();
+    const scheduled = firstOf('A');
+    await fireEvent.press(screen.getByLabelText('Full Body'));
+    await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
+    await fireEvent.press(await screen.findByText('Glute Bridge'));
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    await waitFor(() => expect(screen.getByText(scheduled)).toBeTruthy());
+  });
+
+  it('drops a cut chosen for one session when you step to another day', async () => {
+    await renderLifting();
+    await fireEvent.press(screen.getByLabelText('Full Body'));
+    await fireEvent.press(screen.getByLabelText('Variation B'));
+    await waitFor(() => expect(screen.getByText(firstOf('B'))).toBeTruthy());
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+
+    await waitFor(() => expect(screen.getByText(firstOf('A'))).toBeTruthy());
+  });
+
   it('keeps the variation you chose', async () => {
     // The bug: the load effect set the variation from settings while depending on it, so
     // tapping B re-ran the effect, which read A back out and set it. The chip flashed and

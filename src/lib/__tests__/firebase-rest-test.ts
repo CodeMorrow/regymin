@@ -145,6 +145,15 @@ describe('sessions', () => {
   it('treats a session with no expiry as expired', () => {
     expect(isSessionExpired({ uid: 'u', idToken: 'i', refreshToken: 'r', expiresAt: 0 }, NOW)).toBe(true);
   });
+
+  it('treats a response with no expiresIn as already expired', () => {
+    // Number(undefined) is NaN, and every comparison with NaN is false, so the session never expired:
+    // the dead token was reused until a request came back 401.
+    const signedIn = sessionFromSignIn({ localId: 'u', idToken: 'i', refreshToken: 'r' } as never, NOW);
+    const refreshed = sessionFromRefresh({ user_id: 'u', id_token: 'i', refresh_token: 'r' } as never, NOW);
+    expect(isSessionExpired(signedIn, NOW)).toBe(true);
+    expect(isSessionExpired(refreshed, NOW)).toBe(true);
+  });
 });
 
 describe('the backup document', () => {

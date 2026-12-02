@@ -142,11 +142,13 @@ export default function LiftingScreen() {
    *  change to your program. */
   const [swapped, setSwapped] = useState<Record<string, string>>({});
   const [swapFor, setSwapFor] = useState<string | null>(null);
-  // A cut or a swap belongs to the session you were on. Carrying "B" onto a different program
-  // would silently pick a cut you never chose for it. Reset during render, as state that follows a value.
-  const [cutFor, setCutFor] = useState(dayType);
-  if (cutFor !== dayType) {
-    setCutFor(dayType);
+  // A cut or a swap belongs to the session you were on: this date and this program. Carrying "B"
+  // onto another day or program would silently pick a cut you never chose for it. Reset during
+  // render, as state that follows a value.
+  const sessionKey = `${date}|${dayType}`;
+  const [cutFor, setCutFor] = useState(sessionKey);
+  if (cutFor !== sessionKey) {
+    setCutFor(sessionKey);
     setVariationOverride(null);
     setSwapped({});
   }

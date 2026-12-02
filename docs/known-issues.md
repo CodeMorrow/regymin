@@ -82,6 +82,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 41 | The Lifting screen opened on the default Mon/Wed/Fri schedule's program whatever Settings said. It now opens on your schedule's program for the date on screen, and stepping the date follows it; a program you tap or follow a link to holds until the screen follows today across midnight (owner's choice, 2026-12-01). A schedule that loads while sets are typed is not applied until the tab is next opened, so it cannot change the program under them | #92 |
 | 42 | History left out a day that had lifts but no daily entry, because Lifting writes no daily row: lift on Monday, never open Log, and Monday was not listed, nor its *See the session* link. The Daily list now adds a blank row for each such day, newest first; the Weekly view is unchanged, since a blank row adds no numbers | #93 |
 | 43 | Settings Save, the fields and the reminder switches stayed usable while a cloud restore was writing, because the card kept its busy state to itself: a Save or a switch tapped then queued behind the restore and wrote the old form over it. The card now tells the screen while the restore writes, and the screen locks as it does while loading (owner's choice, 2026-12-01) | #94 |
+| 46 | On Lifting, a swap or a cut chosen for one session carried over when you stepped to another day on the same program; both now reset when the date or the program changes (owner's choice, 2026-12-01). A token response with no `expiresIn` gave a NaN expiry that never read as expired, so the dead token was reused until a request failed with 401; it now reads as expired and is refreshed (owner's choice). Screen and unit tests pin both | #95 |
 
 ## Open: defects and risks
 
@@ -121,7 +122,11 @@ None open.
 
 ### P3
 
-**46. Smaller.** A "just for today" swap on the Lifting screen survives stepping to another date (`lifting.tsx:306`; *read*). Quantity queries are not `strictStartDate`, so a step sample spanning midnight counts whole on both days (`health-source.ts:193`; needs a device). A token response without `expiresIn` gives a NaN `expiresAt` that `isSessionExpired` never treats as expired, and a 401 then shows *Sign in again* while the card offers only Sign out (`firebase-rest.ts:127`, `:138`; plausible). Reads are not serialized, so a focus reload or `ReminderKeeper` read during a restore can see half-restored rows until the next focus (plausible, transient).
+**46a. A step sample spanning midnight counts whole on both days.** Quantity queries are not `strictStartDate` (`health-source.ts:193`). Split from 46 (2026-12-01). *Read; needs a device.*
+
+**46b. Reads are not serialized**, so a focus reload or `ReminderKeeper` read during a restore can see half-restored rows until the next focus. Split from 46 (2026-12-01). *Plausible, transient.*
+
+**46c. A real 401 tells you to sign in again, but the card offers only Sign out.** Any 401 on a backup request (a revoked token, a skewed clock) shows *Your sign-in has expired. Sign in again to back up.* (`firebase-rest.ts`, `errorForStatus`) while the card stays signed in. #95 removed the NaN-expiry path to it; the wording and the missing sign-in remain. Found reviewing #95. *Review, read.*
 
 **47. On Lifting, Swap stays usable during Save.** Picking a swap while the write runs changes which exercise the screen shows, but the write stores the old one and then says *Saved*; a swap also does not mark the screen as unsaved (`lifting.tsx` swap picker). Found reviewing #87. *Review.*
 
@@ -144,7 +149,7 @@ The screen tests mock `@/db/queries` wholesale and the database tests never driv
 | `under = target < 2200` to `<=` | `suggestion.ts:47` | "already under" at exactly 2200 |
 | `atFloor` `<` to `<=` | `suggestion.ts:427` | the wording of the adherence hold |
 
-Suggested sequence: 30 to 38, 40 to 43 and 49 are done (#67, #77, #78, #86, #87, #88, #89, #90, #91, #92, #93, #94); next the rest by number. 44 and 45 need a decision before work.
+Suggested sequence: 30 to 38, 40 to 43, 46 and 49 are done (#67, #77, #78, #86, #87, #88, #89, #90, #91, #92, #93, #94, #95); next the rest by number. 44 and 45 need a decision before work.
 
 ## Open: unverified, and untested on a device
 

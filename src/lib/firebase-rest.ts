@@ -140,7 +140,8 @@ export function sessionFromRefresh(response: RefreshResponse, now: number): Clou
 }
 
 export function isSessionExpired(session: CloudSession, now: number): boolean {
-  return session.expiresAt - EXPIRY_SKEW_MS <= now;
+  // Written as "not still valid" so a NaN expiry (a response with no expiresIn) reads as expired.
+  return !(session.expiresAt - EXPIRY_SKEW_MS > now);
 }
 
 export async function signInWithApple(
