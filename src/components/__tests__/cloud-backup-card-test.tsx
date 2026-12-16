@@ -506,6 +506,8 @@ describe('restoring', () => {
     expect(await screen.findByText('There is no cloud backup for this account yet.')).toBeTruthy();
     expect(Alert.alert).not.toHaveBeenCalled();
     expect(mockedSync.restoreBackup).not.toHaveBeenCalled();
+    // The phone is read only once there is a backup to compare it with.
+    expect(mockedSync.summarizeDevice).not.toHaveBeenCalled();
   });
 
   it('confirms against what is actually in the backup, and what it will replace', async () => {
