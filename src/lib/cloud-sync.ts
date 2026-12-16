@@ -210,6 +210,17 @@ export async function loadRemoteBackup(): Promise<RemoteBackup | null> {
   return { summary: summarizeBackup(result.payload), payload: result.payload };
 }
 
+/**
+ * What this phone holds now, summarized like a backup: what a restore would throw away.
+ *
+ * Shown beside the backup's own summary, so an older backup cannot pass for a newer one. Reads only
+ * the database: no sign-in, no network.
+ */
+export async function summarizeDevice(db: SQLiteDatabase): Promise<BackupSummary> {
+  const [dailyEntries, liftEntries] = await Promise.all([listDailyEntries(db), listAllLiftEntries(db)]);
+  return summarizeBackup({ dailyEntries, liftEntries, createdAt: '' });
+}
+
 /** Overwrites the device with a backup that has already been fetched and shown. */
 export async function restoreBackup(db: SQLiteDatabase, payload: BackupPayload): Promise<void> {
   await serializeWrite(() => replaceAllData(db, payload));
