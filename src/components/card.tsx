@@ -10,6 +10,6 @@ export function Card({ style, ...rest }: ThemedViewProps) {
 const styles = StyleSheet.create({
   card: {
     padding: Spacing.three,
-    borderRadius: Spacing.three,
+    borderRadius: Spacing.four,
   },
 });

@@ -14,7 +14,7 @@ part of CI or jest, and takes about ten minutes the first time. Run it before me
 (`expo-sqlite`, `expo-router`, `expo-sharing`, `expo-modules-core`) and before an EAS preview build. It needs Xcode
 and the Maestro CLI from mobile.dev (docs.maestro.dev; the Homebrew cask named `maestro` is a different app).
 
-What a pass shows, on a fresh install: the database opens (the Dashboard renders, with no load-failure card), each
+What a pass shows, on a fresh install: the database opens (the Today screen renders, with no load-failure card), each
 tab opens its own screen, and *Back up database* opens the iOS share sheet. What it does not show: an upgrade over
 existing data (that is the first-launch section below), the sheet's file contents, or anything on a real iPhone.
 The script regenerates `ios/` (`expo prebuild`) when it is missing or older than `package-lock.json` or `app.json`, so

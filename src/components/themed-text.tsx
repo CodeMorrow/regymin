@@ -83,6 +83,7 @@ const styles = StyleSheet.create({
   },
   /** Large tabular number for a headline stat. */
   metric: {
+    fontFamily: Fonts.rounded,
     fontSize: 44,
     lineHeight: 50,
     fontWeight: 600,
