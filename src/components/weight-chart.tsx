@@ -71,7 +71,7 @@ export function WeightChart({
         style={style}
         accessible
         accessibilityRole="image"
-        accessibilityLabel={`Seven day average weight, ${windowDays} days to ${formatDay(asOfDate ?? toDateKey(new Date()))}, between ${formatWeight(scale.min)} and ${formatWeight(scale.max)} pounds.`}
+        accessibilityLabel={`Seven day average weight, ${windowDays} days to ${formatDay(asOfDate ?? toDateKey(new Date()))}.`}
         {...rest}>
         <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
           {/* A single averaged day makes no line, so it is drawn as a point. */}

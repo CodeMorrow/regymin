@@ -432,6 +432,12 @@ describe('the numbers on Today', () => {
 
     expect(await screen.findByLabelText('Protein, 5 of 7, met')).toBeTruthy();
     expect(screen.getByLabelText('Calories, 4 of 7, missed')).toBeTruthy();
+    // Visible without colour: a tick on what was met, none on what was not.
+    expect(screen.getByText('✓ Protein')).toBeTruthy();
+    expect(screen.getByText('Calories')).toBeTruthy();
+    // Amber for met, though the ring is not full.
+    const strokes = nodes(view).filter((n) => n.props.strokeDasharray).map((n) => JSON.stringify(n.props.stroke));
+    expect(strokes[0]).not.toBe(strokes[1]);
     const dashes = nodes(view).map((n) => String(n.props.strokeDasharray ?? '')).filter(Boolean);
     const around = 2 * Math.PI * 26;
     expect(dashes.map((d) => Number(d.split(/[ ,]+/)[0]) / around).map((x) => x.toFixed(2))).toEqual(['0.71', '0.57']);
@@ -448,6 +454,8 @@ describe('the numbers on Today', () => {
     expect(fills(view)).toContain('40%');
     // The spoken label names the window the line really covers.
     expect(screen.getByLabelText(new RegExp(`30 days to ${formatDay(ago(16))}`))).toBeTruthy();
+    // No range: the axis bounds are padded and are not weights you had.
+    expect(screen.queryByLabelText(/between/)?.props.accessibilityLabel ?? '').not.toMatch(/Seven day/);
   });
 });
 

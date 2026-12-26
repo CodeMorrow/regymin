@@ -277,7 +277,7 @@ function Ring({ rule }: { rule: NonNegotiable }) {
           <ThemedText type="smallBold">{count}</ThemedText>
         </ThemedView>
       </ThemedView>
-      <ThemedText type="smallBold">{rule.label}</ThemedText>
+      <ThemedText type="smallBold">{rule.met ? `✓ ${rule.label}` : rule.label}</ThemedText>
     </ThemedView>
   );
 }
