@@ -1,10 +1,10 @@
 # Regymin
 
-A personal health tracker for one person: weight (as a 7-day rolling average, not daily noise), waist, BMI, calories, protein, water, sleep, energy, runs, and a lifting plan you schedule yourself. [GOALS.md](GOALS.md) says what it is for and which principles it will not break; read it before adding a feature.
+A personal health tracker for one person: weight (as a 7-day rolling average, not daily noise), waist, calories, protein, water, sleep, energy, runs, and a lifting plan you schedule yourself. [GOALS.md](GOALS.md) says what it is for and which principles it will not break; read it before adding a feature.
 
 SQLite on the device is the source of truth. Nothing leaves the phone unless you press a button: a CSV or database export, or the optional cloud backup under your Apple ID.
 
-Calorie and protein targets are **derived from your current weight**, never stored, so they move as the trend moves. A weekly review on Today reads the last finished Monday–Sunday week and may suggest a calorie change. It never applies one; a fresh install shows nothing until a week has finished.
+Calorie and protein targets are **derived from your current weight**, never stored, so they move as the trend moves. A weekly review, opened from Today, reads the last finished Monday–Sunday week and may suggest a calorie change. It never applies one; a fresh install shows nothing until a week has finished.
 
 ## Stack
 

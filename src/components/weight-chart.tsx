@@ -71,9 +71,13 @@ export function WeightChart({
         style={style}
         accessible
         accessibilityRole="image"
-        accessibilityLabel={describeChart({ windowDays, dots: dots.length, scale, hasLine: true })}
+        accessibilityLabel={`Seven day average weight, ${windowDays} days to ${formatDay(asOfDate ?? toDateKey(new Date()))}, between ${formatWeight(scale.min)} and ${formatWeight(scale.max)} pounds.`}
         {...rest}>
         <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+          {/* A single averaged day makes no line, so it is drawn as a point. */}
+          {!linePoints.includes(' ') ? (
+            <Circle cx={Number(linePoints.split(',')[0])} cy={Number(linePoints.split(',')[1])} r={3} fill={theme.accent} />
+          ) : null}
           <Polyline
             points={linePoints}
             fill="none"

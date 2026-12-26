@@ -225,3 +225,11 @@ describe('the weekly review, as numbers', () => {
     expect(screen.queryByText(/marked/)).toBeNull();
   });
 });
+
+it('says the review could not be loaded, rather than showing an empty screen', async () => {
+  mocked.getSettings.mockRejectedValue(new Error('locked'));
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await render(<ReviewScreen />);
+
+  expect(await screen.findByText(/Couldn.t load/)).toBeTruthy();
+});

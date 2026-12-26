@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { addDays, startOfWeek, subDays } from 'date-fns';
+import { StyleSheet } from 'react-native';
 
 import DashboardScreen from '@/app/(tabs)/index';
 import * as queries from '@/db/queries';
@@ -363,6 +364,106 @@ describe('coming back after a break', () => {
   });
 });
 
+/** Styles of every host node, so a test can read a bar width or a ring's dash. */
+function nodes(view: { toJSON: () => unknown }) {
+  const all: { type: string; props: Record<string, any> }[] = [];
+  const walk = (n: any) => {
+    if (!n || typeof n === 'string') return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    all.push(n);
+    n.children?.forEach(walk);
+  };
+  walk(view.toJSON());
+  return all;
+}
+const fills = (view: { toJSON: () => unknown }) =>
+  nodes(view)
+    .map((n) => StyleSheet.flatten(n.props.style)?.width)
+    .filter((w) => typeof w === 'string' && w.endsWith('%'));
+
+describe('the numbers on Today', () => {
+  const steady = (days: number, weight: number) => {
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(days, weight));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(days - 1));
+  };
+
+  it('does not greet someone who weighed in this week as a returning user, even with a stale last-weigh-in', async () => {
+    steady(14, 220);
+    mocked.getLastWeighInDate.mockResolvedValue(ago(0));
+    await renderDashboard();
+
+    expect(await screen.findByText('7-day average')).toBeTruthy();
+    expect(screen.queryByText('Good to see you')).toBeNull();
+    expect(screen.queryByText('Last 7-day average')).toBeNull();
+  });
+
+  it.each([
+    ['↓ 2.0 last week', 226, 224],
+    ['↑ 2.0 last week', 224, 226],
+  ])('shows the change over the finished week as %s', async (badge, before, after) => {
+    const days = [0, 1, 2, 3, 4, 5, 6];
+    mocked.listDailyEntriesInRange.mockResolvedValue([
+      ...days.map((d) => entry({ date: weekDay(2, d), weight: before })),
+      ...days.map((d) => entry({ date: weekDay(1, d), weight: after })),
+      // The badge sits beside a current average, and on a Sunday or Monday last week may be all there is.
+      entry({ date: ago(0), weight: after }),
+    ]);
+    mocked.getFirstEntryDate.mockResolvedValue(weekDay(2, 0));
+    await renderDashboard();
+
+    expect(await screen.findByText(badge)).toBeTruthy();
+  });
+
+  it('fills the goal bar by the distance covered', async () => {
+    steady(14, 216); // 14 of the 35 lb from 230 to 195
+    const view = await renderDashboard();
+    await screen.findByText('21.0 lb to go');
+
+    expect(fills(view)).toContain('40%');
+  });
+
+  it('fills the ring by what was done, and says which rules were met', async () => {
+    const days = [0, 1, 2, 3, 4, 5, 6];
+    mocked.listDailyEntriesInRange.mockResolvedValue(
+      days.map((d) => entry({ date: weekDay(1, d), weight: 224, protein: d < 5 ? 999 : 0, calories: d < 4 ? 1000 : 9000 }))
+    );
+    mocked.getFirstEntryDate.mockResolvedValue(weekDay(1, 0));
+    const view = await renderDashboard();
+
+    expect(await screen.findByLabelText('Protein, 5 of 7, met')).toBeTruthy();
+    expect(screen.getByLabelText('Calories, 4 of 7, missed')).toBeTruthy();
+    const dashes = nodes(view).map((n) => String(n.props.strokeDasharray ?? '')).filter(Boolean);
+    const around = 2 * Math.PI * 26;
+    expect(dashes.map((d) => Number(d.split(/[ ,]+/)[0]) / around).map((x) => x.toFixed(2))).toEqual(['0.71', '0.57']);
+  });
+
+  it('gives the goal the last average after a break, and draws the line up to that day', async () => {
+    const days = Array.from({ length: 30 }, (_, i) => entry({ date: ago(45 - i), weight: i < 23 ? 230 : i === 29 ? 222 : 215 }));
+    mocked.listDailyEntriesInRange.mockImplementation(async (_db, from, to) => days.filter((e) => e.date >= from && e.date <= to));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(45));
+    mocked.getLastWeighInDate.mockResolvedValue(ago(16));
+    const view = await renderDashboard();
+
+    expect(await screen.findByText('21.0 lb to go')).toBeTruthy();
+    expect(fills(view)).toContain('40%');
+    // The spoken label names the window the line really covers.
+    expect(screen.getByLabelText(new RegExp(`30 days to ${formatDay(ago(16))}`))).toBeTruthy();
+  });
+});
+
+describe('when the first load fails', () => {
+  it('claims nothing about what has been logged', async () => {
+    mocked.getSettings.mockRejectedValue(new Error('locked'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderDashboard();
+
+    await screen.findByText(/Couldn.t load/);
+    expect(screen.queryByText('Not logged yet today')).toBeNull();
+    expect(screen.queryByText(/Log your weight for 7 days/)).toBeNull();
+    expect(screen.queryByText('Weigh in')).toBeNull();
+  });
+});
+
 describe('the weigh-in card', () => {
   it('asks for a weigh-in until today has one', async () => {
     await renderDashboard();
@@ -375,6 +476,7 @@ describe('the weigh-in card', () => {
     await renderDashboard();
 
     expect(await screen.findByText('219.4 lb today')).toBeTruthy();
+    expect(screen.getByText('Edit')).toBeTruthy();
     expect(screen.queryByText('Not logged yet today')).toBeNull();
   });
 });

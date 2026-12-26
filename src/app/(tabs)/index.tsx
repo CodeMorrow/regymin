@@ -81,6 +81,9 @@ export default function DashboardScreen() {
         <ThemedText type="title">{lapsed ? 'Good to see you' : 'Today'}</ThemedText>
       </ThemedView>
 
+      {/* Nothing below is claimed until the data has been read: a failed or unfinished load is not an empty one. */}
+      {settings ? (
+      <>
       <Card style={styles.hero}>
         <ThemedView style={styles.heroTop}>
           <ThemedView style={styles.clear}>
@@ -162,9 +165,13 @@ export default function DashboardScreen() {
         </Card>
       </Pressable>
 
+      </>
+      ) : null}
+
       {review ? (
         <Pressable
           onPress={() => router.push('/review')}
+          accessibilityRole="button"
           accessibilityHint="Opens the weekly review"
           style={({ pressed }) => pressed && styles.pressed}>
           <Card style={styles.week}>
@@ -220,7 +227,7 @@ export default function DashboardScreen() {
       {/* A count and never a streak: a streak makes one day away cost everything before it. */}
       {consistency ? (
         <Card style={styles.stack}>
-          <ThemedView style={styles.goalRow} accessible accessibilityHint={consistencyExplainer(consistency.windowDays)} accessibilityLabel={`Logged ${consistency.daysLogged} of ${consistency.windowDays} days. ${consistencyExplainer(consistency.windowDays)}`}>
+          <ThemedView style={styles.goalRow} accessible accessibilityLabel={`Logged ${consistency.daysLogged} of ${consistency.windowDays} days. ${consistencyExplainer(consistency.windowDays)}`}>
             <ThemedText type="smallBold" themeColor="textSecondary">
               Logged
             </ThemedText>
@@ -257,7 +264,7 @@ function Ring({ rule }: { rule: NonNegotiable }) {
               cy={32}
               r={RADIUS}
               fill="none"
-              stroke={share === 1 ? theme.goal : theme.accent}
+              stroke={rule.met ? theme.goal : theme.accent}
               strokeWidth={7}
               strokeLinecap="round"
               strokeDasharray={`${CIRCUMFERENCE * share} ${CIRCUMFERENCE}`}
