@@ -134,7 +134,7 @@ export function dailyReminderContent(): { title: string; body: string } {
 export function weeklyReminderContent(): { title: string; body: string } {
   return {
     title: 'Your week is ready',
-    body: 'Last week’s averages, trend and what they suggest about calories are waiting on the dashboard.',
+    body: 'Last week’s averages, trend and what they suggest about calories are waiting on Today.',
   };
 }
 

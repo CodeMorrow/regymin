@@ -162,7 +162,7 @@ describe('the exercise screen', () => {
     expect(screen.getByText(/ratings are left out/)).toBeTruthy();
   });
 
-  it('says the dashboard does not warn when only the ratings read as a fall', async () => {
+  it('says Today does not warn when only the ratings read as a fall', async () => {
     // Same weight and reps, a little less in the tank each time: every session rated, so the card reads it as
     // getting harder, but the warning goes by the sets as logged and they did not fall.
     mocked.listLiftEntriesForExercise.mockResolvedValue([
@@ -172,7 +172,7 @@ describe('the exercise screen', () => {
     ]);
     await renderExercise();
 
-    expect(await screen.findByText(/the sets as logged did not fall, so the dashboard does not warn/)).toBeTruthy();
+    expect(await screen.findByText(/the sets as logged did not fall, so Today does not warn/)).toBeTruthy();
   });
 
   it('adds no such note when the sets as logged fell', async () => {
