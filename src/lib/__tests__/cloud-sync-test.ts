@@ -814,3 +814,37 @@ describe('what the phone remembers between a backup, a restore and the next back
     expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('summarizeDevice', () => {
+  it('counts what this phone holds, spanning lift-only days too', async () => {
+    const { sync, queries } = load();
+    queries.listAllLiftEntries.mockResolvedValue([lift({ date: '2026-08-12' }), lift({ id: 8, date: '2026-08-12', exerciseName: 'Barbell Row' })]);
+
+    expect(await sync.summarizeDevice(DB)).toEqual({
+      days: 2,
+      lifts: 2,
+      firstDate: '2026-08-09',
+      lastDate: '2026-08-12',
+      createdAt: '',
+    });
+    expect(queries.listDailyEntries).toHaveBeenCalledWith(DB);
+    expect(queries.listAllLiftEntries).toHaveBeenCalledWith(DB);
+  });
+
+  it('reads an empty phone as empty, not as unknown', async () => {
+    const { sync, queries } = load();
+    queries.listDailyEntries.mockResolvedValue([]);
+    queries.listAllLiftEntries.mockResolvedValue([]);
+
+    expect(await sync.summarizeDevice(DB)).toEqual({ days: 0, lifts: 0, firstDate: null, lastDate: null, createdAt: '' });
+  });
+
+  it('needs no sign-in and no network', async () => {
+    const { sync, auth, rest } = load();
+
+    await sync.summarizeDevice(DB);
+
+    expect(auth.currentSession).not.toHaveBeenCalled();
+    expect(rest.fetchBackupDocument).not.toHaveBeenCalled();
+  });
+});

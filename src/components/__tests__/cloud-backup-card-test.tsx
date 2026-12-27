@@ -40,6 +40,7 @@ jest.mock('@/lib/cloud-sync', () => ({
   backupNow: jest.fn(),
   loadRemoteBackup: jest.fn(),
   restoreBackup: jest.fn(),
+  summarizeDevice: jest.fn(),
 }));
 
 const mockedAuth = auth as jest.Mocked<typeof auth>;
@@ -53,6 +54,8 @@ const SUMMARY = {
   createdAt: '2026-08-11T18:00:00.000Z',
 };
 const PAYLOAD = { marker: 'payload' } as never;
+// What this phone holds: more, and newer, than SUMMARY, which is the case a restore must make visible.
+const PHONE = { days: 120, lifts: 300, firstDate: '2026-04-01', lastDate: '2026-12-15', createdAt: '' };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -65,6 +68,7 @@ beforeEach(() => {
   mockedSync.backupNow.mockResolvedValue({ ...SUMMARY, days: 2, lifts: 5 });
   mockedSync.loadRemoteBackup.mockResolvedValue({ summary: SUMMARY, payload: PAYLOAD });
   mockedSync.restoreBackup.mockResolvedValue(undefined);
+  mockedSync.summarizeDevice.mockResolvedValue(PHONE);
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -502,6 +506,8 @@ describe('restoring', () => {
     expect(await screen.findByText('There is no cloud backup for this account yet.')).toBeTruthy();
     expect(Alert.alert).not.toHaveBeenCalled();
     expect(mockedSync.restoreBackup).not.toHaveBeenCalled();
+    // The phone is read only once there is a backup to compare it with.
+    expect(mockedSync.summarizeDevice).not.toHaveBeenCalled();
   });
 
   it('confirms against what is actually in the backup, and what it will replace', async () => {
@@ -517,6 +523,63 @@ describe('restoring', () => {
     expect(message).toContain('Everything currently on this phone will be replaced');
     expect(message).toContain('cannot be undone');
     expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Replace my data']);
+  });
+
+  it('names what this phone holds, so an older backup cannot pass for a newer one', async () => {
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Restore from cloud'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    expect(mockedSync.summarizeDevice).toHaveBeenCalledWith(mockDb);
+    const { message } = confirmation();
+    expect(message).toContain('This phone holds 120 days and 300 lifts covering 2026-04-01 to 2026-12-15.');
+    // The phone comes after the backup and before the warning, so the two can be compared before the verdict.
+    expect(message.indexOf('The backup holds')).toBeLessThan(message.indexOf('This phone holds'));
+    expect(message.indexOf('This phone holds')).toBeLessThan(message.indexOf('Everything currently'));
+  });
+
+  it('says plainly when this phone holds nothing yet', async () => {
+    mockedSync.summarizeDevice.mockResolvedValue({ days: 0, lifts: 0, firstDate: null, lastDate: null, createdAt: '' });
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Restore from cloud'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    expect(confirmation().message).toContain('This phone holds nothing yet.');
+  });
+
+  it.each([
+    ['only lifts', 0, 5, 'This phone holds 0 days and 5 lifts covering 2026-12-14 to 2026-12-14.'],
+    ['only daily entries', 3, 0, 'This phone holds 3 days and 0 lifts covering 2026-12-14 to 2026-12-14.'],
+  ])('counts a phone that holds %s as holding something', async (_, days, lifts, expected) => {
+    mockedSync.summarizeDevice.mockResolvedValue({
+      days,
+      lifts,
+      firstDate: '2026-12-14',
+      lastDate: '2026-12-14',
+      createdAt: '',
+    });
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Restore from cloud'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    expect(confirmation().message).toContain(expected);
+    expect(confirmation().message).not.toContain('nothing yet');
+  });
+
+  it('asks nothing and touches nothing when this phone cannot be read', async () => {
+    mockedSync.summarizeDevice.mockRejectedValue(new TypeError('database is locked'));
+    const onRestored = jest.fn();
+    await renderSignedIn(onRestored);
+
+    await fireEvent.press(screen.getByLabelText('Restore from cloud'));
+
+    await screen.findByText(/Something went wrong/);
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(mockedSync.restoreBackup).not.toHaveBeenCalled();
+    expect(onRestored).not.toHaveBeenCalled();
   });
 
   it('touches nothing until the confirmation is accepted', async () => {
