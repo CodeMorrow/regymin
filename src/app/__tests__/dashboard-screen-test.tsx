@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { addDays, startOfWeek, subDays } from 'date-fns';
+import { StyleSheet } from 'react-native';
 
 import DashboardScreen from '@/app/(tabs)/index';
 import * as queries from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
 import type { StrengthSet } from '@/lib/strength';
 import { toDateKey } from '@/lib/calculations';
+import { formatDay } from '@/lib/dates';
 
 /**
  * The dashboard, rendered.
@@ -41,6 +43,7 @@ jest.mock('@/db/queries', () => ({
   listAllLiftDates: jest.fn(),
   listLiftDatesInRange: jest.fn(),
   listLiftSets: jest.fn(),
+  getLastWeighInDate: jest.fn(),
 }));
 
 const mocked = queries as jest.Mocked<typeof queries>;
@@ -124,6 +127,7 @@ beforeEach(() => {
   mocked.listLiftDatesInRange.mockResolvedValue([]);
   mocked.listLiftSets.mockResolvedValue([]);
   mocked.listAllLiftDates.mockResolvedValue([]);
+  mocked.getLastWeighInDate.mockResolvedValue(null);
 });
 
 async function renderDashboard() {
@@ -157,16 +161,16 @@ describe('the dashboard', () => {
     expect(await screen.findByText('228.0')).toBeTruthy();
   });
 
-  it('shows what has gone and what is left', async () => {
-    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(7, 220));
-    mocked.getFirstEntryDate.mockResolvedValue(ago(6));
+  it('shows where you started, what is left and the goal', async () => {
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(14, 220));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(13));
     await renderDashboard();
 
-    await waitFor(() => expect(screen.getByText('Lost')).toBeTruthy());
-    // 230 -> 220 is 10 down, with 25 still to go.
-    expect(screen.getByText('10.0')).toBeTruthy();
-    expect(screen.getByText('To go')).toBeTruthy();
-    expect(screen.getByText('25.0')).toBeTruthy();
+    expect(await screen.findByText('25.0 lb to go')).toBeTruthy();
+    expect(screen.getByText('Start 230.0')).toBeTruthy();
+    expect(screen.getByText('Goal 195.0')).toBeTruthy();
+    // What has gone is spoken with the bar, so VoiceOver is not left with three fragments.
+    expect(screen.getByLabelText('10.0 pounds lost, 25.0 to go')).toBeTruthy();
   });
 
   it('marks the goal rather than showing a negative number of pounds to go', async () => {
@@ -176,9 +180,8 @@ describe('the dashboard', () => {
     mocked.getFirstEntryDate.mockResolvedValue(ago(6));
     await renderDashboard();
 
-    await waitFor(() => expect(screen.getByText('Past goal')).toBeTruthy());
-    expect(screen.getByText('3.0')).toBeTruthy();
-    expect(screen.queryByText('To go')).toBeNull();
+    expect(await screen.findByText('3.0 lb past goal')).toBeTruthy();
+    expect(screen.queryByText(/to go/)).toBeNull();
     expect(screen.getByText('You hit your goal weight')).toBeTruthy();
   });
 
@@ -190,7 +193,7 @@ describe('the dashboard', () => {
     await renderDashboard();
 
     expect(await screen.findByText('24 of 30 days')).toBeTruthy();
-    expect(screen.getByText(/costs one day and nothing else/)).toBeTruthy();
+    expect(screen.getByLabelText(/costs one day and nothing else/)).toBeTruthy();
   });
 
   it('shortens the window to how long the app has been in use', async () => {
@@ -205,7 +208,7 @@ describe('the dashboard', () => {
 
   it('says nothing about consistency before there is any history', async () => {
     await renderDashboard();
-    expect(screen.queryByText('Logging')).toBeNull();
+    expect(screen.queryByText('Logged')).toBeNull();
   });
 
   it('says the training plan back to you', async () => {
@@ -214,13 +217,13 @@ describe('the dashboard', () => {
     mocked.getSettings.mockResolvedValue({ ...SETTINGS, trainingTime: '06:30', trainingPlace: 'the garage' });
     await renderDashboard();
 
-    expect(await screen.findByText(/Training: /)).toBeTruthy();
+    expect(await screen.findByText('Your plan')).toBeTruthy();
     expect(screen.getByText(/the garage/)).toBeTruthy();
   });
 
   it('has nothing to say about a plan you have not made', async () => {
     await renderDashboard();
-    expect(screen.queryByText(/^Training: /)).toBeNull();
+    expect(screen.queryByText('Your plan')).toBeNull();
   });
 
   it('calls the deload week when four hard weeks are behind you', async () => {
@@ -260,10 +263,10 @@ describe('the dashboard', () => {
   });
 
   it('opens the log on today, not on whichever day the tab was last left on', async () => {
-    // The Log tab stays mounted, and an Edit from History leaves it on that day. "Log today" has
+    // The Log tab stays mounted, and an Edit from History leaves it on that day. the card has
     // to say which day it means, or it lands on the last one.
     await renderDashboard();
-    await fireEvent.press(screen.getByLabelText('Log today'));
+    await fireEvent.press(screen.getByText('Weigh in'));
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/log', params: { date: toDateKey(new Date()) } });
   });
 
@@ -317,34 +320,172 @@ describe('the dashboard', () => {
     // Nothing to say on a fresh install, and saying it anyway would fill the screen with
     // dashes on day one.
     await renderDashboard();
-    expect(screen.queryByText(/Weekly review/)).toBeNull();
+    expect(screen.queryByText(/Week of/)).toBeNull();
   });
 
-  it('reviews the week once one has finished', async () => {
+  it('sums up a finished week in one card that opens the review', async () => {
     mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(21, 224));
     mocked.getFirstEntryDate.mockResolvedValue(ago(20));
     await renderDashboard();
 
-    expect(await screen.findByText(/Weekly review/)).toBeTruthy();
-    expect(screen.getByText('The three non-negotiables')).toBeTruthy();
-    // Honest denominators: a week with two of three sessions says two of three, and a week
-    // with none says none rather than being left out.
-    expect(screen.getByText('Workouts')).toBeTruthy();
-    expect(screen.getByText('0/3')).toBeTruthy();
-  });
+    await fireEvent.press(await screen.findByText(/Week of/));
 
-  it('never changes the plan on its own', async () => {
-    // Five weeks flat with protein hit every day: two complete weeks of change is the
-    // minimum a suggestion is entitled to speak from, and solid adherence is what makes a
-    // flat fortnight a stall rather than a week of not following the plan.
-    mocked.listDailyEntriesInRange.mockResolvedValue(
-      weighedDays(35, 224).map((e) => ({ ...e, protein: 260, calories: 2200 }))
-    );
-    mocked.getFirstEntryDate.mockResolvedValue(ago(34));
+    expect(mockPush).toHaveBeenCalledWith('/review');
+    expect(screen.getByLabelText('Training, 0 of 3, missed')).toBeTruthy();
+  });
+});
+
+describe('coming back after a break', () => {
+  const stale = () => {
+    const days = Array.from({ length: 10 }, (_, i) => entry({ date: ago(18 - i), weight: 220 }));
+    mocked.listDailyEntriesInRange.mockImplementation(async (_db, from, to) => days.filter((e) => e.date >= from && e.date <= to));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(18));
+    mocked.getLastWeighInDate.mockResolvedValue(ago(9));
+  };
+
+  it('shows the last average and when it was, not the first-week copy', async () => {
+    stale();
     await renderDashboard();
 
-    await waitFor(() => expect(screen.getByText('Suggestion')).toBeTruthy());
-    expect(screen.getByText(/Nothing changes on its own/)).toBeTruthy();
+    expect(await screen.findByText('Last 7-day average')).toBeTruthy();
+    expect(screen.getByText('220.0')).toBeTruthy();
+    expect(screen.getByText(formatDay(ago(9)))).toBeTruthy();
+    expect(screen.getByText('One weigh-in restarts your trend')).toBeTruthy();
+    expect(screen.queryByText(/Log your weight for 7 days/)).toBeNull();
+  });
+
+  it('does not celebrate a goal on a stale average', async () => {
+    stale();
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, goalWeight: 225 });
+    await renderDashboard();
+
+    await screen.findByText('Last 7-day average');
+    expect(screen.queryByText('You hit your goal weight')).toBeNull();
+  });
+});
+
+/** Styles of every host node, so a test can read a bar width or a ring's dash. */
+function nodes(view: { toJSON: () => unknown }) {
+  const all: { type: string; props: Record<string, any> }[] = [];
+  const walk = (n: any) => {
+    if (!n || typeof n === 'string') return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    all.push(n);
+    n.children?.forEach(walk);
+  };
+  walk(view.toJSON());
+  return all;
+}
+const fills = (view: { toJSON: () => unknown }) =>
+  nodes(view)
+    .map((n) => StyleSheet.flatten(n.props.style)?.width)
+    .filter((w) => typeof w === 'string' && w.endsWith('%'));
+
+describe('the numbers on Today', () => {
+  const steady = (days: number, weight: number) => {
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(days, weight));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(days - 1));
+  };
+
+  it('does not greet someone who weighed in this week as a returning user, even with a stale last-weigh-in', async () => {
+    steady(14, 220);
+    mocked.getLastWeighInDate.mockResolvedValue(ago(0));
+    await renderDashboard();
+
+    expect(await screen.findByText('7-day average')).toBeTruthy();
+    expect(screen.queryByText('Good to see you')).toBeNull();
+    expect(screen.queryByText('Last 7-day average')).toBeNull();
+  });
+
+  it.each([
+    ['↓ 2.0 last week', 226, 224],
+    ['↑ 2.0 last week', 224, 226],
+  ])('shows the change over the finished week as %s', async (badge, before, after) => {
+    const days = [0, 1, 2, 3, 4, 5, 6];
+    mocked.listDailyEntriesInRange.mockResolvedValue([
+      ...days.map((d) => entry({ date: weekDay(2, d), weight: before })),
+      ...days.map((d) => entry({ date: weekDay(1, d), weight: after })),
+      // The badge sits beside a current average, and on a Sunday or Monday last week may be all there is.
+      entry({ date: ago(0), weight: after }),
+    ]);
+    mocked.getFirstEntryDate.mockResolvedValue(weekDay(2, 0));
+    await renderDashboard();
+
+    expect(await screen.findByText(badge)).toBeTruthy();
+  });
+
+  it('fills the goal bar by the distance covered', async () => {
+    steady(14, 216); // 14 of the 35 lb from 230 to 195
+    const view = await renderDashboard();
+    await screen.findByText('21.0 lb to go');
+
+    expect(fills(view)).toContain('40%');
+  });
+
+  it('fills the ring by what was done, and says which rules were met', async () => {
+    const days = [0, 1, 2, 3, 4, 5, 6];
+    mocked.listDailyEntriesInRange.mockResolvedValue(
+      days.map((d) => entry({ date: weekDay(1, d), weight: 224, protein: d < 5 ? 999 : 0, calories: d < 4 ? 1000 : 9000 }))
+    );
+    mocked.getFirstEntryDate.mockResolvedValue(weekDay(1, 0));
+    const view = await renderDashboard();
+
+    expect(await screen.findByLabelText('Protein, 5 of 7, met')).toBeTruthy();
+    expect(screen.getByLabelText('Calories, 4 of 7, missed')).toBeTruthy();
+    // Visible without colour: a tick on what was met, none on what was not.
+    expect(screen.getByText('✓ Protein')).toBeTruthy();
+    expect(screen.getByText('Calories')).toBeTruthy();
+    // Amber for met, though the ring is not full.
+    const strokes = nodes(view).filter((n) => n.props.strokeDasharray).map((n) => JSON.stringify(n.props.stroke));
+    expect(strokes[0]).not.toBe(strokes[1]);
+    const dashes = nodes(view).map((n) => String(n.props.strokeDasharray ?? '')).filter(Boolean);
+    const around = 2 * Math.PI * 26;
+    expect(dashes.map((d) => Number(d.split(/[ ,]+/)[0]) / around).map((x) => x.toFixed(2))).toEqual(['0.71', '0.57']);
+  });
+
+  it('gives the goal the last average after a break, and draws the line up to that day', async () => {
+    const days = Array.from({ length: 30 }, (_, i) => entry({ date: ago(45 - i), weight: i < 23 ? 230 : i === 29 ? 222 : 215 }));
+    mocked.listDailyEntriesInRange.mockImplementation(async (_db, from, to) => days.filter((e) => e.date >= from && e.date <= to));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(45));
+    mocked.getLastWeighInDate.mockResolvedValue(ago(16));
+    const view = await renderDashboard();
+
+    expect(await screen.findByText('21.0 lb to go')).toBeTruthy();
+    expect(fills(view)).toContain('40%');
+    // The spoken label names the window the line really covers.
+    expect(screen.getByLabelText(new RegExp(`30 days to ${formatDay(ago(16))}`))).toBeTruthy();
+    // No range: the axis bounds are padded and are not weights you had.
+    expect(screen.queryByLabelText(/between/)?.props.accessibilityLabel ?? '').not.toMatch(/Seven day/);
+  });
+});
+
+describe('when the first load fails', () => {
+  it('claims nothing about what has been logged', async () => {
+    mocked.getSettings.mockRejectedValue(new Error('locked'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderDashboard();
+
+    await screen.findByText(/Couldn.t load/);
+    expect(screen.queryByText('Not logged yet today')).toBeNull();
+    expect(screen.queryByText(/Log your weight for 7 days/)).toBeNull();
+    expect(screen.queryByText('Weigh in')).toBeNull();
+  });
+});
+
+describe('the weigh-in card', () => {
+  it('asks for a weigh-in until today has one', async () => {
+    await renderDashboard();
+    expect(await screen.findByText('Not logged yet today')).toBeTruthy();
+  });
+
+  it('says what today weighed once it is in', async () => {
+    mocked.listDailyEntriesInRange.mockResolvedValue([entry({ date: ago(0), weight: 219.4 })]);
+    mocked.getFirstEntryDate.mockResolvedValue(ago(0));
+    await renderDashboard();
+
+    expect(await screen.findByText('219.4 lb today')).toBeTruthy();
+    expect(screen.getByText('Edit')).toBeTruthy();
+    expect(screen.queryByText('Not logged yet today')).toBeNull();
   });
 });
 
@@ -392,122 +533,3 @@ describe('when the dashboard cannot be loaded', () => {
   });
 });
 
-describe('the weekly review, as numbers', () => {
-  /**
-   * The week that finished most recently, Monday to Sunday, with the week before it behind
-   * it. Built from calendar weeks and not from offsets from today, because which week gets
-   * reviewed depends on the weekday the suite runs on.
-   */
-  const reviewedDay = (day: number, over: Partial<DailyEntry> = {}) =>
-    entry({ date: weekDay(1, day), weight: 224, ...over });
-  const priorDay = (day: number, over: Partial<DailyEntry> = {}) =>
-    entry({ date: weekDay(2, day), weight: 226, ...over });
-
-  const week = (build: (day: number) => DailyEntry) => [0, 1, 2, 3, 4, 5, 6].map(build);
-
-  async function renderReview({
-    reviewed = week((d) => reviewedDay(d)),
-    prior = week((d) => priorDay(d)),
-    lifts = [] as string[],
-    settings = SETTINGS,
-  } = {}) {
-    mocked.getSettings.mockResolvedValue(settings);
-    mocked.listDailyEntriesInRange.mockResolvedValue([...prior, ...reviewed]);
-    mocked.getFirstEntryDate.mockResolvedValue(weekDay(2, 0));
-    mocked.listLiftDatesInRange.mockResolvedValue(lifts);
-    await renderDashboard();
-    await screen.findByText(/Weekly review/);
-  }
-
-  it('says two of three when two of three sessions were done, not "complete"', async () => {
-    // The honest denominator: it is what you planned, not what you did.
-    await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2)] });
-
-    expect(screen.getByText('2/3')).toBeTruthy();
-    expect(screen.getByText(/✗\s+Training/)).toBeTruthy();
-    expect(screen.getByText('2 of 3 sessions')).toBeTruthy();
-  });
-
-  it('marks training met only when every planned session happened', async () => {
-    await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2), weekDay(1, 4)] });
-
-    expect(screen.getByText('3/3')).toBeTruthy();
-    expect(screen.getByText(/✓\s+Training/)).toBeTruthy();
-  });
-
-  it('marks protein met on a week that hit the target, and says how many days', async () => {
-    // Protein only, so the calories row reads differently and each line is unambiguous.
-    await renderReview({ reviewed: week((d) => reviewedDay(d, { protein: 999 })) });
-
-    expect(screen.getByText(/✓\s+Protein/)).toBeTruthy();
-    expect(screen.getByText('7 of 7 days')).toBeTruthy();
-    expect(screen.getByText(/✗\s+Calories/)).toBeTruthy();
-    expect(screen.getByText('0 of 7 days')).toBeTruthy();
-  });
-
-  it('marks protein missed on a week that did not log it, rather than leaving it out', async () => {
-    await renderReview();
-
-    expect(screen.getByText(/✗\s+Protein/)).toBeTruthy();
-    // Protein and calories both: nothing logged is nothing met, not a row that disappears.
-    expect(screen.getAllByText('0 of 7 days')).toHaveLength(2);
-  });
-
-  it('shows a dash, not a cross, when there is no target to score against', async () => {
-    // Unscoreable is not failed. A blank profile must not render as three broken promises.
-    await renderReview({ settings: { ...SETTINGS, heightInches: null as never, age: null as never } });
-
-    expect(screen.getByText(/—\s+Protein/)).toBeTruthy();
-    expect(screen.getByText(/—\s+Calories/)).toBeTruthy();
-    expect(screen.getAllByText('No target set')).toHaveLength(2);
-    expect(screen.queryByText(/✗\s+Protein/)).toBeNull();
-  });
-
-  it('shows the change from the week before, signed', async () => {
-    await renderReview();
-
-    expect(screen.getByText('weight -2 lb')).toBeTruthy();
-  });
-
-  it('shows a gain with a plus', async () => {
-    await renderReview({ reviewed: week((d) => reviewedDay(d, { weight: 227.5 })) });
-
-    expect(screen.getByText('weight +1.5 lb')).toBeTruthy();
-  });
-
-  it('shows the waist change to two decimals, since a tape moves in quarter inches', async () => {
-    await renderReview({
-      reviewed: week((d) => reviewedDay(d, { waistInches: 33.75 })),
-      prior: week((d) => priorDay(d, { waistInches: 34 })),
-    });
-
-    expect(screen.getByText('weight -2 lb · waist -0.25 in')).toBeTruthy();
-  });
-
-  it('shows dashes for an average it has nothing to average', async () => {
-    await renderReview();
-
-    // Sleep, quality and energy were never logged: blank, not 0.0.
-    expect(screen.queryByText('0.0h')).toBeNull();
-    expect(screen.queryByText('0.0/5')).toBeNull();
-  });
-
-  it('says how many days were marked "life happened", and that they count anyway', async () => {
-    await renderReview({ reviewed: week((d) => reviewedDay(d, { lifeHappened: d < 2 })) });
-
-    expect(screen.getByText(/2 days marked/)).toBeTruthy();
-    expect(screen.getByText(/context, not an excuse/)).toBeTruthy();
-  });
-
-  it('says "1 day" for a single day', async () => {
-    await renderReview({ reviewed: week((d) => reviewedDay(d, { lifeHappened: d === 3 })) });
-
-    expect(screen.getByText(/1 day marked/)).toBeTruthy();
-  });
-
-  it('says nothing about "life happened" when no day was marked', async () => {
-    await renderReview();
-
-    expect(screen.queryByText(/marked/)).toBeNull();
-  });
-});
