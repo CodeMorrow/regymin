@@ -1,35 +1,28 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
+import { Alert, Pressable, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { LoadFailure } from '@/components/load-failure';
 import { Card } from '@/components/card';
 import { PlanCard } from '@/components/plan-card';
-import { DateStepper } from '@/components/date-stepper';
+import { LiftExercise } from '@/components/lift-exercise';
+import { SessionPicker } from '@/components/session-picker';
 import { Screen } from '@/components/screen';
-import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { getDataGeneration, subscribeDataGeneration } from '@/db/data-generation';
 import { Spacing } from '@/constants/theme';
 import {
   exercisesFor,
   warmUpFor,
-  swapsFor,
   hasVariations,
   variationFor,
   variationsFor,
   type Equipment,
   type Variation,
   exerciseByName,
-  loadLabel,
-  loadPlaceholder,
-  metricLabel,
-  metricPlaceholder,
-  type Metric,
   PROGRAMS,
   SELECTABLE_PROGRAMS,
   type ProgramName,
@@ -58,8 +51,8 @@ import { deloadPlan, deloadStatus, deloadedExercises } from '@/lib/deload';
 import { DEFAULT_TRAINING_DAYS, programForDate } from '@/lib/calculations';
 import { formatDay } from '@/lib/dates';
 import { linkedDay } from '@/lib/linked-day';
+import { setRows, strongerThanLast } from '@/lib/set-rows';
 import { BLANK_INPUT, liftRowFor, type ExerciseInput } from '@/lib/lift-form';
-import { MAX_RIR } from '@/lib/strength';
 
 type ExerciseInputs = Record<string, ExerciseInput>;
 
@@ -98,6 +91,10 @@ export default function LiftingScreen() {
   /** Previous session per exercise, so you can see what to beat without leaving the screen. */
   const [previous, setPrevious] = useState<Record<string, LiftEntry | null>>({});
   const [saved, setSaved] = useState(false);
+  /** One exercise at a time, the whole session as a list, or the finished screen. */
+  const [view, setView] = useState<'one' | 'list' | 'done'>('one');
+  const [current, setCurrent] = useState(0);
+  const [picking, setPicking] = useState(false);
   const { isBusy: isSaving, run } = useAsyncAction();
   // Tracks whether `inputs` has caught up to the current date/dayType. Save must wait
   // for this -- otherwise a day-type switch followed immediately by Save reads `inputs`
@@ -242,6 +239,10 @@ export default function LiftingScreen() {
           };
         }
         setInputs(base);
+        // Opens where you left off: the first exercise with nothing logged.
+        setCurrent(Math.max(0, exercisesFor(dayType, variation).findIndex((ex) => !base[ex.name].reps)));
+        setView('one');
+        setWheel(null);
         setDirty(false);
         setSaved(false);
       } catch (error) {
@@ -422,39 +423,47 @@ export default function LiftingScreen() {
     );
   };
 
+  const index = Math.min(current, session.length - 1);
+  const exercise = session[index];
+  const next = session[index + 1];
+  const goTo = (i: number) => {
+    setCurrent(i);
+    setSwapFor(null);
+    setView('one');
+  };
+  const openExercise = (name: string) => router.push({ pathname: '/exercise', params: { name } });
+  const title = variationsFor(dayType).length > 1 ? `${dayType} ${variation}` : dayType;
+  const doneSetsOf = (name: string) => setRows(inputs[name]?.reps ?? '', 0, null, '').length;
+  const stronger = session.flatMap((ex) => {
+    const row = liftRowFor({ date, dayType, variation, exerciseName: ex.name, input: inputs[ex.name] });
+    return row && strongerThanLast(row, previous[ex.name])
+      ? [`${ex.name}: ${describeLiftSession({ ...row, id: 0 }, exerciseByName(ex.name)?.metric)}`]
+      : [];
+  });
+
   return (
     <Screen
       avoidKeyboard
       header={
         <ThemedView style={styles.header}>
-          {/* Date first: the floating settings button overlays the top-right corner, and
-              the program names are long enough that the third chip lands underneath it. */}
-          <DateStepper date={date} onChange={changeDate} disabled={isSaving} />
-          {/* Every program, including the extras -- they are pickable any day but never
-              scheduled, so they appear here and never in programForDate. `wrap` because five
-              chips do not fit one row on a phone. */}
-          <SegmentedControl
-            options={SELECTABLE_PROGRAMS}
-            value={dayType}
-            onChange={(next) => confirmDiscard(() => setChosenProgram(next))}
-            wrap
-            disabled={isSaving}
+          <ThemedView style={styles.titles}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {date === today ? 'Today' : formatDay(date, { weekday: true })}
+            </ThemedText>
+            <Pressable
+              onPress={() => setPicking(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Choose session, ${title}`}>
+              <ThemedText type="subtitle">
+                {title} <ThemedText themeColor="accent">▾</ThemedText>
+              </ThemedText>
+            </Pressable>
+          </ThemedView>
+          <Button
+            label={warmUp ? `Warm-up (${warmUp.movements.length})` : 'All exercises'}
+            variant="secondary"
+            onPress={() => setView('list')}
           />
-          {variationsFor(dayType).length > 1 ? (
-            <SegmentedControl
-              options={[...variationsFor(dayType)]}
-              value={variation}
-              onChange={(v) =>
-                confirmDiscard(() => {
-                  // For this session only -- Settings still holds the cut you are running.
-                  setVariationOverride(v as Variation);
-                  setSwapped({});
-                })
-              }
-              accessibilityLabelFor={(v) => `Variation ${v}`}
-              disabled={isSaving || isLoading}
-            />
-          ) : null}
         </ThemedView>
       }
       footer={
@@ -464,6 +473,24 @@ export default function LiftingScreen() {
           disabled={isSaving || isLoading}
         />
       }>
+      <SessionPicker
+        visible={picking}
+        onClose={() => setPicking(false)}
+        date={date}
+        onDate={changeDate}
+        program={dayType}
+        onProgram={(next) => confirmDiscard(() => setChosenProgram(next))}
+        variation={variation}
+        onVariation={(v) =>
+          confirmDiscard(() => {
+            // For this session only -- Settings still holds the cut you are running.
+            setVariationOverride(v);
+            setSwapped({});
+          })
+        }
+        isSaving={isSaving}
+        isLoading={isLoading}
+      />
       {loadFailed ? <LoadFailure what="this session" onRetry={retryLoad} /> : null}
       {leftOnPastDay ? (
         <ThemedView style={styles.pastDay}>
@@ -477,305 +504,192 @@ export default function LiftingScreen() {
           a note underneath them would explain the change after you had read it. */}
       {plan ? <PlanCard headline={plan.headline} rationale={plan.rationale} changes={plan.changes} /> : null}
 
-      {/* Before the exercises, because that is when it is any use. The Mobility program
-          existed and nothing linked it to the start of a lifting day, which left Posterior
-          opening on a barbell deadlift off a cold hip. */}
-      {warmUp ? (
-        <Card style={styles.warmUpCard}>
-          <ThemedText type="sectionTitle" themeColor="textSecondary">
-            First
-          </ThemedText>
-          <ThemedView style={styles.warmUpRow}>
-            {warmUp.movements.map((movement) => (
-              <Pressable
-                key={movement}
-                onPress={() => router.push({ pathname: '/exercise', params: { name: movement } })}
-                accessibilityRole="link"
-                accessibilityLabel={`${movement}, how to do it`}
-                style={({ pressed }) => [pressed && styles.pressed]}>
-                <ThemedText type="small" themeColor="accent">
-                  {movement}
-                </ThemedText>
-              </Pressable>
+      {view === 'one' && exercise ? (
+        <>
+          <ThemedView
+            style={styles.dots}
+            accessible
+            accessibilityLabel={`Exercise ${index + 1} of ${session.length}`}>
+            {session.map((ex, i) => (
+              <ThemedView
+                key={ex.name}
+                style={[
+                  styles.dot,
+                  { backgroundColor: i === index || doneSetsOf(ex.name) > 0 ? theme.accent : theme.backgroundSelected },
+                  i !== index && doneSetsOf(ex.name) > 0 && styles.faded,
+                ]}
+              />
             ))}
           </ThemedView>
-          {/* The ramp matters as much as the mobility, and it is the part that gets skipped
-              precisely because it was never written down. */}
-          {warmUp.rampFor ? (
-            <ThemedText type="small" themeColor="textMuted">
-              Then two ramp-up sets of {warmUp.rampFor}: about half your working weight, then most
-              of it. Neither counts as a set.
-            </ThemedText>
+          <LiftExercise
+            key={exercise.name}
+            exercise={exercise}
+            swappedFrom={'swappedFrom' in exercise ? String(exercise.swappedFrom) : undefined}
+            input={inputs[exercise.name]}
+            previous={previous[exercise.name]}
+            isDeload={!!plan && hasVariations(dayType)}
+            disabled={isSaving || isLoading}
+            equipment={equipment}
+            swapOpen={swapFor === exercise.name}
+            onToggleSwap={() => setSwapFor(swapFor === exercise.name ? null : exercise.name)}
+            onSwap={(to) => {
+              // Keyed by the *scheduled* name, so swapping twice replaces rather than stacks
+              // and "undo" can simply delete the key.
+              const from = 'swappedFrom' in exercise ? String(exercise.swappedFrom) : exercise.name;
+              setSwapped((prev) => {
+                const nextSwaps = { ...prev };
+                if (to === null) delete nextSwaps[from];
+                else nextSwaps[from] = to;
+                return nextSwaps;
+              });
+              setSwapFor(null);
+              // Unsaved like a typed set: a step, link or midnight move asks before dropping it.
+              setDirty(true);
+            }}
+            onChange={(patch) => setField(exercise.name, patch)}
+            onOpen={() => openExercise(exercise.name)}
+          />
+          {next ? (
+            <Pressable
+              onPress={() => goTo(index + 1)}
+              accessibilityRole="button"
+              accessibilityLabel={`Next: ${next.name}`}
+              style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.rowText}>
+                Next: <ThemedText type="smallBold">{next.name}</ThemedText>, {next.targetSets} sets of {next.targetReps}
+              </ThemedText>
+              <ThemedText themeColor="textSecondary">›</ThemedText>
+            </Pressable>
           ) : null}
-        </Card>
+          {progress.isComplete ? (
+            <Button label="Finish session" variant="secondary" onPress={() => setView('done')} />
+          ) : null}
+        </>
       ) : null}
 
-      {session.map((ex) => {
-        const details = exerciseByName(ex.name);
-        const metric = details?.metric ?? 'reps';
-        const load = details?.load ?? 'lb';
-        const loadHeading = loadLabel(load);
-        return (
-        <Card key={ex.name} style={styles.exerciseCard}>
-          <ThemedView style={styles.exerciseHeading}>
-            {/* Opens the detail screen rather than expanding in place -- a list you are
-                working through mid-session should not reflow under your thumb. */}
-            <Pressable
-              onPress={() => router.push({ pathname: '/exercise', params: { name: ex.name } })}
-              style={({ pressed }) => [styles.exerciseName, pressed && styles.pressed]}
-              accessibilityRole="link"
-              accessibilityLabel={`${ex.name}, how to do it`}>
-              <ThemedText type="defaultBold" themeColor="accent">
-                {ex.name}
-              </ThemedText>
-            </Pressable>
-            {/* Marked rather than left to be noticed: the same exercise showing 2 sets
-                this week and 3 the next is a change worth naming where it happens. */}
-            <ThemedText type="small" themeColor={plan ? 'accent' : 'textSecondary'}>
-              {ex.targetSets} × {ex.targetReps}
-              {plan && hasVariations(dayType) ? ' · deload' : ''}
-            </ThemedText>
-          </ThemedView>
-
-          {/* Swapping is per-session and never written to settings: doing push-ups because
-              the bench is taken is a fact about today, not a change to your program. */}
-          <ThemedView style={styles.swapRow}>
-            {'swappedFrom' in ex && ex.swappedFrom ? (
-              <ThemedText type="small" themeColor="textMuted">
-                {/* Says out loud that this is not a change to the programme. Swaps vanish
-                    on the next load, and the only way to find that out was to come back
-                    tomorrow. */}
-                Just for today, in for {String(ex.swappedFrom)}
-              </ThemedText>
-            ) : (
-              <ThemedView style={styles.spacer} />
-            )}
-            <Pressable
-              onPress={() => setSwapFor(swapFor === ex.name ? null : ex.name)}
-              disabled={isSaving || isLoading}
-              accessibilityRole="button"
-              accessibilityLabel={`Swap ${ex.name} for something else`}
-              style={({ pressed }) => [pressed && styles.pressed]}>
-              <ThemedText type="small" themeColor="accent">
-                {swapFor === ex.name ? 'Cancel' : 'Swap'}
-              </ThemedText>
-            </Pressable>
-          </ThemedView>
-
-          {swapFor === ex.name ? <SwapList name={ex.name} equipment={equipment} disabled={isSaving || isLoading} onPick={(to) => {
-            // Keyed by the *scheduled* name, so swapping twice replaces rather than stacks
-            // and "undo" can simply delete the key.
-            const from = ('swappedFrom' in ex && ex.swappedFrom ? String(ex.swappedFrom) : ex.name);
-            setSwapped((prev) => {
-              const next = { ...prev };
-              if (to === null) delete next[from];
-              else next[from] = to;
-              return next;
-            });
-            setSwapFor(null);
-            // Unsaved like a typed set: a step, link or midnight move asks before dropping it.
-            setDirty(true);
-          }} /> : null}
-
-          {/* The number you actually need mid-set. Without it the only way to find last
-              week's load was to date-step backwards through the screen. */}
-          <ThemedText type="small" themeColor={previous[ex.name] ? 'accent' : 'textMuted'}>
-            {describePrevious(previous[ex.name], metric)}
-          </ThemedText>
-
-          <ThemedView style={styles.inputsRow}>
-            {loadHeading && (
-            <ThemedView style={styles.weightCol}>
+      {view === 'list' ? (
+        <>
+          {/* Before the exercises, because that is when it is any use. */}
+          {warmUp ? (
+            <Card style={styles.warmUpCard}>
               <ThemedText type="sectionTitle" themeColor="textSecondary">
-                {loadHeading}
+                Warm up first
               </ThemedText>
-              <ThemedTextInput
-                value={inputs[ex.name]?.weight ?? ''}
-                onChangeText={(text) => setField(ex.name, { weight: text })}
-                keyboardType={load === 'band' ? 'default' : 'decimal-pad'}
-                inputMode={load === 'band' ? 'text' : 'decimal'}
-                style={styles.input}
-                placeholder={loadPlaceholder(load)}
-                // "lb" alone is meaningless out of context: VoiceOver reads controls in
-                // isolation, so each input names its exercise.
-                accessibilityLabel={`${ex.name}, ${load === 'band' ? 'which band' : 'weight in pounds'}`}
-                editable={!isLoading && !isSaving}
-              />
-            </ThemedView>
-            )}
-            <ThemedView style={styles.repsCol}>
-              <ThemedText type="sectionTitle" themeColor="textSecondary">
-                {metricLabel(metric)}
-              </ThemedText>
-              <ThemedTextInput
-                value={inputs[ex.name]?.reps ?? ''}
-                onChangeText={(text) => setField(ex.name, { reps: text })}
-                style={styles.input}
-                placeholder={metricPlaceholder(metric)}
-                accessibilityLabel={`${ex.name}, ${metricLabel(metric).toLowerCase()}`}
-                accessibilityHint={metric === 'reps' ? 'Comma separated, one number per set' : undefined}
-                editable={!isLoading && !isSaving}
-              />
-            </ThemedView>
-          </ThemedView>
-
-          {/* Only where reps are what is being counted. "How many did you have left" is a
-              question about reps, and a timed plank or a loaded carry has no answer to it. */}
-          {metric === 'reps' ? (
-            <ThemedView style={styles.effortRow}>
-              <ThemedText type="sectionTitle" themeColor="textSecondary">
-                Left in the tank
-              </ThemedText>
-              <SegmentedControl
-                options={RIR_OPTIONS}
-                value={inputs[ex.name]?.rir ?? ''}
-                // Re-tapping clears back to unrated, like the energy and sleep scales. An
-                // unrated session is a real state: it means the estimate reads the set the
-                // way it always has, rather than assuming anything about the effort.
-                onChange={(v) => {
-                  setDirty(true);
-                  setInputs((prev) => ({
-                    ...prev,
-                    [ex.name]: { ...(prev[ex.name] ?? BLANK_INPUT), rir: prev[ex.name]?.rir === v ? '' : v },
-                  }));
-                }}
-                accessibilityLabelFor={(v) => `${ex.name}, ${describeRirOption(v)}`}
-                disabled={isSaving || isLoading}
-              />
-            </ThemedView>
+              <ThemedView style={styles.warmUpRow}>
+                {warmUp.movements.map((movement) => (
+                  <Pressable
+                    key={movement}
+                    onPress={() => openExercise(movement)}
+                    accessibilityRole="link"
+                    accessibilityLabel={`${movement}, how to do it`}
+                    style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
+                    <ThemedText type="small" themeColor="accent">
+                      {movement}
+                    </ThemedText>
+                  </Pressable>
+                ))}
+              </ThemedView>
+              {/* The ramp matters as much as the mobility, and it is the part that gets skipped
+                  precisely because it was never written down. */}
+              {warmUp.rampFor ? (
+                <ThemedText type="small" themeColor="textMuted">
+                  Then two ramp-up sets of {warmUp.rampFor}: about half your working weight, then most
+                  of it. Neither counts as a set.
+                </ThemedText>
+              ) : null}
+            </Card>
           ) : null}
+          <Card style={styles.list}>
+            {session.map((ex, i) => {
+              const done = doneSetsOf(ex.name);
+              const status = done
+                ? `${done} of ${ex.targetSets} sets`
+                : `${ex.targetSets} sets of ${ex.targetReps}`;
+              return (
+                <Pressable
+                  key={ex.name}
+                  onPress={() => goTo(i)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${ex.name}, ${status}`}
+                  style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                  <ThemedView style={styles.rowText}>
+                    <ThemedText type="defaultBold">{ex.name}</ThemedText>
+                    <ThemedText type="small" themeColor={done >= ex.targetSets ? 'goal' : 'textSecondary'}>
+                      {status}
+                    </ThemedText>
+                  </ThemedView>
+                  <ThemedText themeColor={i === index ? 'accent' : 'textSecondary'}>{i === index ? 'Now' : '›'}</ThemedText>
+                </Pressable>
+              );
+            })}
+          </Card>
+          {exercise ? <Button label={`Back to ${exercise.name}`} onPress={() => goTo(index)} variant="secondary" /> : null}
+        </>
+      ) : null}
 
-          {details?.canBeAssisted && (
-            <ThemedView style={styles.assistedRow}>
-              <ThemedText type="small" themeColor="textSecondary">
-                Assisted
-              </ThemedText>
-              <Switch
-                value={inputs[ex.name]?.assisted ?? false}
-                onValueChange={(next) => setField(ex.name, { assisted: next })}
-                accessibilityLabel={`${ex.name}, assisted`}
-                disabled={isSaving || isLoading}
-                trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
-              />
-            </ThemedView>
-          )}
-        </Card>
-        );
-      })}
-
-      <Card style={styles.finishCard}>
-        {wheel ? (
-          <>
-            <ThemedText type="sectionTitle" themeColor="textSecondary">
-              Finisher
+      {view === 'done' ? (
+        <>
+          <ThemedView style={styles.doneHeading}>
+            <ThemedText type="subtitle" themeColor="goal">
+              {title} done
             </ThemedText>
-            <FinisherWheel wedges={wheel} onLand={handleLanded} disabled={isSaving} />
-            <Button label="Not today" variant="secondary" onPress={() => setWheel(null)} />
-          </>
-        ) : progress.isComplete ? (
-          <>
-            <ThemedText type="defaultBold">Session complete — {progress.total} of {progress.total} logged.</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              Five to ten minutes of bodyweight work, chosen for you. Entirely optional.
+              {progress.logged} of {progress.total} exercises logged
             </ThemedText>
-            {/* Two paths, and ending the workout is a first-class one. That is what makes
-                the finisher optional -- not a wedge on the wheel that randomly excuses
-                you, which would make skipping assigned rather than chosen. */}
-            <Button label="Spin for a finisher" onPress={openWheel} disabled={isSaving} />
-            <Button label="End workout" variant="secondary" onPress={() => router.push('/')} />
-          </>
-        ) : (
-          <ThemedText type="small" themeColor="textMuted">
-            {progress.logged} of {progress.total} logged. Fill in the rest to finish the session.
-          </ThemedText>
-        )}
-      </Card>
+          </ThemedView>
+          {stronger.length > 0 ? (
+            <Card style={styles.finishCard}>
+              <ThemedText type="smallBold" themeColor="goal">
+                Stronger than last time
+              </ThemedText>
+              {stronger.map((line) => (
+                <ThemedText key={line} type="small">
+                  {line}
+                </ThemedText>
+              ))}
+            </Card>
+          ) : null}
+          <Card style={styles.finishCard}>
+            {wheel ? (
+              <>
+                <ThemedText type="sectionTitle" themeColor="textSecondary">
+                  Finisher
+                </ThemedText>
+                <FinisherWheel wedges={wheel} onLand={handleLanded} disabled={isSaving} />
+                <Button label="Not today" variant="secondary" onPress={() => setWheel(null)} />
+              </>
+            ) : (
+              <>
+                <ThemedText type="defaultBold">Feel like a finisher?</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Five to ten minutes of bodyweight work, chosen for you. Entirely optional.
+                </ThemedText>
+                {/* Ending the workout is a first-class path. That is what makes the finisher optional. */}
+                <Button label="Spin for a finisher" onPress={openWheel} disabled={isSaving} />
+                <Button label="End workout" variant="secondary" onPress={() => router.push('/')} />
+              </>
+            )}
+          </Card>
+          <Button label="Back to exercises" variant="secondary" onPress={() => setView('list')} />
+        </>
+      ) : null}
     </Screen>
   );
 }
 
-/**
- * The reps-in-reserve scale, as chips.
- *
- * Zero to four, because past about four the set was a warm-up rather than working weight,
- * and the estimate stops crediting reps past about twelve. Chips rather than a
- * keyboard: this gets answered standing over a bar with the set still in your arms.
- */
-const RIR_OPTIONS = Array.from({ length: MAX_RIR + 1 }, (_, i) => String(i));
-
-/** Spoken label for one chip. "2" alone means nothing read out of context. */
-function describeRirOption(value: string): string {
-  return value === '0' ? 'taken to failure' : `${value} reps left in reserve`;
-}
-
-/** "Last: 185 lb × 8,8,7 (Aug 4)", or a nudge when there is nothing to beat yet. */
-function describePrevious(entry: LiftEntry | null | undefined, metric?: Metric): string {
-  if (!entry) return 'No previous session logged';
-  const parts = describeLiftSession(entry, metric);
-  const when = formatDay(entry.date);
-  return `Last: ${parts} (${when})`;
-}
-
-/** The alternatives to one exercise: same movement pattern, filtered to kit you have. */
-function SwapList({
-  name,
-  equipment,
-  disabled,
-  onPick,
-}: {
-  name: string;
-  equipment: Equipment[];
-  disabled: boolean;
-  onPick: (to: string | null) => void;
-}) {
-  const options = swapsFor(name, equipment);
-  if (options.length === 0) {
-    return (
-      <ThemedText type="small" themeColor="textMuted">
-        Nothing else here trains this pattern with the kit you have. Add equipment in Settings.
-      </ThemedText>
-    );
-  }
-  return (
-    <ThemedView style={styles.swapList}>
-      {options.map((option) => (
-        <Pressable
-          key={option.name}
-          onPress={() => onPick(option.name)}
-          disabled={disabled}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.swapOption, pressed && styles.pressed]}>
-          <ThemedText type="small">{option.name}</ThemedText>
-        </Pressable>
-      ))}
-      <Pressable
-        onPress={() => onPick(null)}
-        disabled={disabled}
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.swapOption, pressed && styles.pressed]}>
-        <ThemedText type="small" themeColor="textSecondary">
-          Put the original back
-        </ThemedText>
-      </Pressable>
-    </ThemedView>
-  );
-}
-
 const styles = StyleSheet.create({
-  header: { gap: Spacing.two },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  titles: { flex: 1 },
   pastDay: { gap: Spacing.two, backgroundColor: 'transparent' },
-  swapRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
-  spacer: { flex: 1, backgroundColor: 'transparent' },
-  swapList: { gap: Spacing.one, backgroundColor: 'transparent' },
-  swapOption: { paddingVertical: Spacing.one },
+  dots: { flexDirection: 'row', gap: Spacing.one },
+  dot: { flex: 1, height: 6, borderRadius: 3 },
+  faded: { opacity: 0.6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 52 },
+  rowText: { flex: 1, backgroundColor: 'transparent' },
+  list: { gap: Spacing.one },
+  link: { minHeight: 44, justifyContent: 'center' },
+  doneHeading: { alignItems: 'center' },
   finishCard: { gap: Spacing.two },
-  effortRow: { gap: Spacing.one, backgroundColor: 'transparent' },
   warmUpCard: { gap: Spacing.two },
   // Wrapping, because four movement names do not fit one phone row.
   warmUpRow: {
@@ -785,41 +699,5 @@ const styles = StyleSheet.create({
     rowGap: Spacing.one,
     backgroundColor: 'transparent',
   },
-  exerciseCard: {
-    gap: Spacing.two,
-  },
-  exerciseHeading: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
-  // Shrinkable so a long exercise name wraps instead of shoving the target off the row.
-  exerciseName: { flexShrink: 1 },
   pressed: { opacity: 0.6 },
-  assistedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
-  inputsRow: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
-  // Weight is a short number, reps is a comma list -- splitting the row 1:2 instead of
-  // 1:1 is what stops the old "Reps (e.g. 8,8,7,6)" label from wrapping onto three lines.
-  weightCol: { flex: 1, minWidth: 0, gap: Spacing.half, backgroundColor: 'transparent' },
-  repsCol: { flex: 2, minWidth: 0, gap: Spacing.half, backgroundColor: 'transparent' },
-  input: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
-    minHeight: 44,
-    paddingVertical: Spacing.one,
-  },
 });

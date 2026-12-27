@@ -135,6 +135,27 @@ beforeEach(() => {
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 
+/** The session controls live in a sheet: open it, tap one, close it. */
+async function pick(label: string) {
+  await fireEvent.press(screen.getByLabelText(/^Choose session/));
+  await fireEvent.press(screen.getByLabelText(label));
+  await fireEvent.press(screen.getByLabelText('Done'));
+}
+
+/** Jumps to one exercise through the full list. */
+async function goTo(name: string) {
+  await fireEvent.press(screen.getByLabelText(/^(Warm-up|All exercises)/));
+  await fireEvent.press(screen.getByLabelText(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, \\d`)));
+}
+
+/** Ticks the next pending set of the exercise on screen, `count` times. */
+async function logSets(count = 3) {
+  for (let i = 0; i < count; i++) {
+    await fireEvent.press(screen.getAllByLabelText(/, tap when done$/)[0]);
+  }
+}
+const doneSets = () => screen.queryAllByLabelText(/, done$/).length;
+
 /**
  * Renders, then puts the screen on Full Body.
  *
@@ -143,7 +164,7 @@ beforeEach(() => {
  */
 async function renderLifting() {
   const view = await render(<LiftingScreen />);
-  await fireEvent.press(screen.getByLabelText('Full Body'));
+  await pick('Full Body');
   await waitFor(() => expect(screen.getByText(firstOf('A'))).toBeTruthy());
   return view;
 }
@@ -170,7 +191,7 @@ describe('the Lifting screen', () => {
       await waitFor(() => expect(datesRead().at(-1)).toBe(TOMORROW));
       expect(screen.getByText('Today')).toBeTruthy();
       // The new day opens on its own scheduled program, which depends on the real weekday.
-      await fireEvent.changeText(screen.getAllByLabelText(/, reps$/)[0], '8,8,8');
+      await logSets();
       await fireEvent.press(screen.getByLabelText('Save'));
       await waitFor(() => expect(mocked.upsertLiftEntry).toHaveBeenCalled());
       expect(savedDates()).toEqual([TOMORROW]);
@@ -178,10 +199,10 @@ describe('the Lifting screen', () => {
 
     it('keeps the day and what you typed, and says so, when something is typed', async () => {
       await renderLifting();
-      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      await logSets(3);
       await rollOver(TOMORROW);
 
-      expect(screen.getByLabelText(`${firstOf('A')}, reps`).props.value).toBe('8,8,8');
+      expect(doneSets()).toBe(3);
       expect(screen.getByText(/not today/)).toBeTruthy();
       expect(datesRead()).not.toContain(TOMORROW);
       await fireEvent.press(screen.getByLabelText('Save'));
@@ -191,7 +212,7 @@ describe('the Lifting screen', () => {
 
     it('asks before moving to today from the note', async () => {
       await renderLifting();
-      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      await logSets(3);
       await rollOver(TOMORROW);
 
       await fireEvent.press(screen.getByLabelText('Move to today'));
@@ -202,7 +223,7 @@ describe('the Lifting screen', () => {
 
     it('leaves a day you stepped to on purpose where it is', async () => {
       await renderLifting();
-      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await pick('Previous day');
       const yesterday = toDateKey(subDays(new Date(), 1));
       await waitFor(() => expect(datesRead().at(-1)).toBe(yesterday));
       await rollOver(TOMORROW);
@@ -233,11 +254,11 @@ describe('the Lifting screen', () => {
       mockToday = SAT;
       await render(<LiftingScreen />);
       await waitFor(() => expect(screen.getByText(firstOfProgram('Push/Pull'))).toBeTruthy());
-      await fireEvent.press(screen.getByLabelText('Variation B'));
+      await pick('Variation B');
       await waitFor(() => expect(screen.getByText(firstOfProgram('Push/Pull', 'B'))).toBeTruthy());
 
-      await fireEvent.press(screen.getByLabelText('Previous day'));
-      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await pick('Previous day');
+      await pick('Previous day');
 
       await waitFor(() => expect(screen.getByText(firstOfProgram('Posterior'))).toBeTruthy());
     });
@@ -246,10 +267,10 @@ describe('the Lifting screen', () => {
       mockToday = SAT;
       await render(<LiftingScreen />);
       await waitFor(() => expect(screen.getByText(firstOfProgram('Push/Pull'))).toBeTruthy());
-      await fireEvent.press(screen.getByLabelText('Full Body'));
+      await pick('Full Body');
 
-      await fireEvent.press(screen.getByLabelText('Previous day'));
-      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await pick('Previous day');
+      await pick('Previous day');
 
       await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenLastCalledWith(mockDb, THU, 'Full Body'));
       expect(screen.getByText(firstOf('A'))).toBeTruthy();
@@ -258,7 +279,7 @@ describe('the Lifting screen', () => {
     it('goes back to the schedule when it follows today across midnight', async () => {
       mockToday = FRI;
       await render(<LiftingScreen />);
-      await fireEvent.press(screen.getByLabelText('Full Body'));
+      await pick('Full Body');
       await waitFor(() => expect(screen.getByText(firstOf('A'))).toBeTruthy());
 
       await rollOver(SAT);
@@ -272,11 +293,11 @@ describe('the Lifting screen', () => {
       mockToday = SAT; // Not a default training day, so it opens on Full Body until the schedule arrives.
       await render(<LiftingScreen />);
       await waitFor(() => expect(screen.getByText(firstOf('A'))).toBeTruthy());
-      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      await logSets(3);
 
       await act(async () => loadSettings({ ...SETTINGS, trainingDays: [2, 4, 6] }));
 
-      expect(screen.getByLabelText(`${firstOf('A')}, reps`).props.value).toBe('8,8,8');
+      expect(doneSets()).toBe(3);
     });
 
     it('shows the cut saved in Settings when nothing is typed', async () => {
@@ -294,11 +315,11 @@ describe('the Lifting screen', () => {
       mockToday = SAT;
       await render(<LiftingScreen />);
       await waitFor(() => expect(screen.getByText(firstOf('A'))).toBeTruthy());
-      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      await logSets(3);
 
       await act(async () => loadSettings({ ...SETTINGS, variations: { 'Full Body': 'B' } }));
 
-      expect(screen.getByLabelText(`${firstOf('A')}, reps`).props.value).toBe('8,8,8');
+      expect(doneSets()).toBe(3);
     });
   });
 
@@ -309,12 +330,13 @@ describe('the Lifting screen', () => {
       let finish!: () => void;
       mocked.upsertLiftEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
       await renderLifting();
-      await fireEvent.press(screen.getByLabelText('Variation C'));
-      await waitFor(() => expect(screen.getByLabelText('Push-ups, assisted')).toBeTruthy());
-      await fireEvent.changeText(screen.getByLabelText('Push-ups, reps'), '10,10,8');
+      await pick('Variation C');
+      await waitFor(() => expect(screen.getByText(firstOf('C'))).toBeTruthy());
+      await goTo('Push-ups');
+      await logSets(1);
       const locked = () => [
-        screen.getByLabelText('Push-ups, reps').props.editable === false,
-        screen.getByLabelText(`${firstOf('C')}, weight in pounds`).props.editable === false,
+        screen.getByLabelText('Push-ups, set 1, one more').props.accessibilityState.disabled === true,
+        screen.getByLabelText(/^Push-ups, set 2,/).props.accessibilityState.disabled === true,
         screen.getByLabelText('Push-ups, assisted').props.disabled === true,
       ];
       expect(locked()).toEqual([false, false, false]);
@@ -415,7 +437,7 @@ describe('the Lifting screen', () => {
       mockParams = { date: 'banana', program: 'Core' };
       await view.rerender(<LiftingScreen />);
 
-      await waitFor(() => expect(screen.getByLabelText('Core')).toBeTruthy());
+      await waitFor(() => expect(screen.getByLabelText(/^Choose session/)).toBeTruthy());
       expect(datesRead()).not.toContain('banana');
     });
 
@@ -454,9 +476,9 @@ describe('the Lifting screen', () => {
     await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
     await fireEvent.press(await screen.findByText('Glute Bridge'));
 
-    await fireEvent.press(screen.getByLabelText('Core'));
+    await pick('Core');
     await act(async () => discardAnswer().onPress!());
-    await fireEvent.press(screen.getByLabelText('Full Body'));
+    await pick('Full Body');
 
     await waitFor(() => expect(screen.getByText(scheduled)).toBeTruthy());
   });
@@ -465,12 +487,12 @@ describe('the Lifting screen', () => {
     // A swap is a fact about one session; the program stays pinned across the step, so only the date changes.
     await renderLifting();
     const scheduled = firstOf('A');
-    await fireEvent.press(screen.getByLabelText('Full Body'));
+    await pick('Full Body');
     await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
     await fireEvent.press(await screen.findByText('Glute Bridge'));
 
     // A swap is unsaved input like a typed set, so stepping away asks first (item 47).
-    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await pick('Previous day');
     expect(screen.getByText('Glute Bridge')).toBeTruthy();
     await act(async () => discardAnswer().onPress!());
 
@@ -483,7 +505,7 @@ describe('the Lifting screen', () => {
     mocked.upsertLiftEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
     await renderLifting();
     const scheduled = firstOf('A');
-    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, reps`), '8,8,8');
+    await logSets(3);
     await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
     await screen.findByText('Glute Bridge');
 
@@ -502,12 +524,12 @@ describe('the Lifting screen', () => {
   it('locks Swap and an open swap list while the day cannot be read', async () => {
     await renderLifting();
     const scheduled = firstOf('A');
-    await fireEvent.press(screen.getByLabelText('Full Body')); // pinned, so the step keeps the exercise
+    await pick('Full Body'); // pinned, so the step keeps the exercise
     await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
     await screen.findByText('Glute Bridge');
     mocked.listLiftEntriesForDate.mockRejectedValue(new Error('database is locked'));
 
-    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await pick('Previous day');
     await screen.findByLabelText('Try again');
     await fireEvent.press(screen.getByText('Glute Bridge'));
     await fireEvent.press(screen.getByText('Put the original back'));
@@ -519,11 +541,11 @@ describe('the Lifting screen', () => {
 
   it('drops a cut chosen for one session when you step to another day', async () => {
     await renderLifting();
-    await fireEvent.press(screen.getByLabelText('Full Body'));
-    await fireEvent.press(screen.getByLabelText('Variation B'));
+    await pick('Full Body');
+    await pick('Variation B');
     await waitFor(() => expect(screen.getByText(firstOf('B'))).toBeTruthy());
 
-    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await pick('Previous day');
 
     await waitFor(() => expect(screen.getByText(firstOf('A'))).toBeTruthy());
   });
@@ -534,7 +556,7 @@ describe('the Lifting screen', () => {
     // reverted, and running B for a session meant changing Settings first.
     await renderLifting();
 
-    await fireEvent.press(screen.getByLabelText('Variation B'));
+    await pick('Variation B');
 
     await waitFor(() => expect(screen.getByText(firstOf('B'))).toBeTruthy());
     expect(screen.queryByText(firstOf('A'))).toBeNull();
@@ -547,7 +569,7 @@ describe('the Lifting screen', () => {
     await renderLifting();
 
     await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, weight in pounds`), '135');
-    await fireEvent.press(screen.getByLabelText('Variation B'));
+    await pick('Variation B');
 
     expect(Alert.alert).toHaveBeenCalledWith(
       expect.stringMatching(/discard/i),
@@ -573,7 +595,7 @@ describe('the Lifting screen', () => {
     it('asks before stepping to another day, and stays put until it is answered', async () => {
       await type();
 
-      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await pick('Previous day');
 
       expect(Alert.alert).toHaveBeenCalledWith(
         expect.stringMatching(/discard/i),
@@ -586,12 +608,12 @@ describe('the Lifting screen', () => {
 
     it('goes to the day once you discard, and keeps what you typed if you cancel', async () => {
       await type();
-      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await pick('Previous day');
       await act(async () => answers()[0].find((b) => b.text === 'Cancel')!.onPress?.());
       expect(screen.getByLabelText(`${firstOf('A')}, weight in pounds`).props.value).toBe('135');
       expect(datesRead()).not.toContain(yesterday());
 
-      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await pick('Previous day');
       await act(async () => answers()[1].find((b) => b.text === 'Discard')!.onPress!());
 
       await waitFor(() => expect(datesRead()).toContain(yesterday()));
@@ -600,7 +622,7 @@ describe('the Lifting screen', () => {
     it('does not ask when nothing was typed', async () => {
       await renderLifting();
 
-      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await pick('Previous day');
 
       expect(Alert.alert).not.toHaveBeenCalled();
       await waitFor(() => expect(datesRead()).toContain(yesterday()));
@@ -609,8 +631,8 @@ describe('the Lifting screen', () => {
     it('asks once, however many times it is asked while the question is up', async () => {
       await type();
 
-      await fireEvent.press(screen.getByLabelText('Previous day'));
-      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await pick('Previous day');
+      await pick('Previous day');
 
       expect(Alert.alert).toHaveBeenCalledTimes(1);
     });
@@ -632,12 +654,12 @@ describe('the Lifting screen', () => {
 
     it('asks again after a discard, when there is something new to lose', async () => {
       await type();
-      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await pick('Previous day');
       await act(async () => answers()[0].find((b) => b.text === 'Discard')!.onPress!());
       await waitFor(() => expect(datesRead()).toContain(yesterday()));
 
       await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, weight in pounds`), '140');
-      await fireEvent.press(screen.getByLabelText('Next day'));
+      await pick('Next day');
 
       expect(Alert.alert).toHaveBeenCalledTimes(2);
     });
@@ -686,7 +708,7 @@ describe('the Lifting screen', () => {
 
   it('does not ask when there is nothing to lose', async () => {
     await renderLifting();
-    await fireEvent.press(screen.getByLabelText('Variation B'));
+    await pick('Variation B');
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 
@@ -698,7 +720,7 @@ describe('the Lifting screen', () => {
 
     const scheduled = firstOf('A');
     await fireEvent.changeText(screen.getByLabelText(`${scheduled}, weight in pounds`), '60');
-    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, reps`), '8,8,7');
+    await logSets(4);
     await fireEvent.press(screen.getByLabelText(`${scheduled}, 2 reps left in reserve`));
     await fireEvent.press(screen.getByLabelText('Save'));
 
@@ -717,7 +739,7 @@ describe('the Lifting screen', () => {
 
     const scheduled = firstOf('A');
     await fireEvent.changeText(screen.getByLabelText(`${scheduled}, weight in pounds`), '60');
-    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, reps`), '8,8,7');
+    await logSets(4);
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() =>
@@ -734,7 +756,7 @@ describe('the Lifting screen', () => {
     await renderLifting();
 
     const scheduled = firstOf('A');
-    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, reps`), '8');
+    await logSets(4);
     await fireEvent.press(screen.getByLabelText(`${scheduled}, 2 reps left in reserve`));
     await fireEvent.press(screen.getByLabelText(`${scheduled}, 2 reps left in reserve`));
     await fireEvent.press(screen.getByLabelText('Save'));
@@ -751,6 +773,7 @@ describe('the Lifting screen', () => {
     // The Mobility program existed and nothing linked it to a lifting day, which left the
     // Posterior session opening on a barbell deadlift off a cold hip.
     await renderLifting();
+    await fireEvent.press(screen.getByLabelText(/^Warm-up/));
 
     for (const movement of WARM_UPS['Full Body']) {
       expect(screen.getByLabelText(`${movement}, how to do it`)).toBeTruthy();
@@ -771,7 +794,9 @@ describe('the Lifting screen', () => {
     await renderLifting();
 
     const scheduled = firstOf('A');
+    await logSets(4);
     await fireEvent.press(screen.getByLabelText(`${scheduled}, 2 reps left in reserve`));
+    for (let i = 4; i > 0; i--) await fireEvent.press(screen.getByLabelText(new RegExp(`, set ${i}, .*, done$`)));
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(mocked.deleteLiftEntry).toHaveBeenCalled());
@@ -833,7 +858,9 @@ describe('the Lifting screen', () => {
 
       await act(() => bumpDataGeneration());
 
-      await waitFor(() => expect(screen.getByLabelText(`${firstOf('A')}, reps`).props.value).toBe('5,5,5'));
+      await waitFor(() => expect(screen.getByLabelText(/^Exercise 2 of/)).toBeTruthy());
+      await goTo(firstOf('A'));
+      await waitFor(() => expect(doneSets()).toBe(3));
       await fireEvent.press(screen.getByLabelText('Save'));
       await waitFor(() => expect(mocked.upsertLiftEntry).toHaveBeenCalled());
       expect(mocked.deleteLiftEntry).not.toHaveBeenCalledWith(
@@ -846,19 +873,19 @@ describe('the Lifting screen', () => {
 
     it('drops what was typed before a Reset, since you chose to wipe everything', async () => {
       await renderLifting();
-      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      await logSets(3);
 
       await act(() => bumpDataGeneration());
 
-      await waitFor(() => expect(screen.getByLabelText(`${firstOf('A')}, reps`).props.value).toBe(''));
+      await waitFor(() => expect(doneSets()).toBe(0));
       // Nothing unsaved is left, so leaving the day asks nothing.
-      await fireEvent.press(screen.getByLabelText('Previous day'));
+      await pick('Previous day');
       expect(Alert.alert).not.toHaveBeenCalled();
     });
 
     it('writes nothing when a restore was queued ahead of Save (item 48)', async () => {
       await renderLifting();
-      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      await logSets(3);
       // The restore is already in the write queue when Save is tapped, so it commits (and
       // bumps the generation) before Save's queued task runs with the form captured at tap.
       // The reload stays pending, so 'Saved' could only come from Save itself.
@@ -883,7 +910,7 @@ describe('the Lifting screen', () => {
 
     it('stops saying Saved, since what it saved was replaced', async () => {
       await renderLifting();
-      await fireEvent.changeText(screen.getByLabelText(`${firstOf('A')}, reps`), '8,8,8');
+      await logSets(3);
       await fireEvent.press(screen.getByLabelText('Save'));
       await waitFor(() => expect(screen.getByLabelText('Saved')).toBeTruthy());
 
@@ -898,13 +925,13 @@ describe('the Lifting screen', () => {
 
     const scheduled = firstOf('A');
     await fireEvent.changeText(screen.getByLabelText(`${scheduled}, weight in pounds`), '60');
-    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, reps`), '8,8,7');
+    await logSets(3);
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() =>
       expect(mocked.upsertLiftEntry).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ exerciseName: scheduled, weight: 60, reps: '8,8,7', dayType: 'Full Body' })
+        expect.objectContaining({ exerciseName: scheduled, weight: 60, reps: '6,6,6', dayType: 'Full Body' })
       )
     );
   });
@@ -991,13 +1018,12 @@ describe('when a finisher cannot be recorded', () => {
 
   async function landOn(name: string) {
     await renderLifting();
-    // The wheel is offered once every exercise has reps logged.
-    // Timed and distance movements are labelled by their metric, so match any of the three.
-    const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    for (const { name: exercise } of exercisesFor('Full Body', 'A')) {
-      const field = screen.getByLabelText(new RegExp(`^${escape(exercise)}, (reps|time|distance)$`));
-      await fireEvent.changeText(field, '8,8,8');
+    // The wheel is offered on the done screen, once every exercise has a set logged.
+    for (const ex of exercisesFor('Full Body', 'A')) {
+      await goTo(ex.name);
+      await logSets(1);
     }
+    await fireEvent.press(screen.getByLabelText('Finish session'));
     await fireEvent.press(await screen.findByLabelText('Spin for a finisher'));
     await act(async () => mockOnLand!({ name }));
   }
@@ -1029,7 +1055,7 @@ describe('when a save fails', () => {
     await renderLifting();
     const scheduled = firstOf('A');
     await fireEvent.changeText(screen.getByLabelText(`${scheduled}, weight in pounds`), '60');
-    await fireEvent.changeText(screen.getByLabelText(`${scheduled}, reps`), '8,8,7');
+    await logSets(3);
     return scheduled;
   }
 
@@ -1051,7 +1077,7 @@ describe('when a save fails', () => {
     await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
 
     expect(screen.getByLabelText(`${scheduled}, weight in pounds`).props.value).toBe('60');
-    expect(screen.getByLabelText(`${scheduled}, reps`).props.value).toBe('8,8,7');
+    expect(doneSets()).toBe(3);
 
     await fireEvent.press(screen.getByLabelText('Save'));
     expect(await screen.findByLabelText('Saved')).toBeTruthy();
@@ -1066,7 +1092,7 @@ describe('when a save fails', () => {
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
     (Alert.alert as jest.Mock).mockClear();
 
-    await fireEvent.press(screen.getByLabelText('Variation B'));
+    await pick('Variation B');
 
     expect(Alert.alert).toHaveBeenCalledWith(
       expect.stringMatching(/discard/i),
@@ -1076,26 +1102,97 @@ describe('when a save fails', () => {
   });
 });
 
-describe('the column headings', () => {
-  // They come from loadLabel and metricLabel, not from this screen's markup, so a sweep of the
-  // JSX for caps labels missed them once. This pins what the screen actually shows: one heading
-  // per card, in sentence case with the unit lowercase. Full Body A has lb, band, reps and time.
-  it('reads them in sentence case, one per card, with the unit lowercase', async () => {
-    await renderLifting();
-    const cards = exercisesFor('Full Body', 'A').map((e) => exerciseByName(e.name));
-    // Same defaults as the screen: no details means a weighted exercise counted in reps.
-    const loads = cards.map((d) => d?.load ?? 'lb');
-    const metrics = cards.map((d) => d?.metric ?? 'reps');
-    const count = <T,>(list: T[], value: T) => list.filter((v) => v === value).length;
-    const shown = (text: string) => screen.queryAllByText(text).length;
+describe('one exercise at a time', () => {
+  const [first, second] = exercisesFor('Full Body', 'A');
+  const last = (weight: number, reps: string) => ({
+    id: 1,
+    date: '2026-01-05',
+    dayType: 'Full Body' as const,
+    exerciseName: first.name,
+    weight,
+    loadLabel: null,
+    reps,
+    variation: 'A' as const,
+    assisted: false,
+    rir: null,
+  });
+  const saved = () => mocked.upsertLiftEntry.mock.calls.map(([, entry]) => entry);
+  const save = async () => {
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(mocked.deleteLiftEntry).toHaveBeenCalled());
+  };
 
-    expect(count(loads, 'band')).toBeGreaterThan(0);
-    expect(count(metrics, 'time')).toBeGreaterThan(0);
-    expect(shown('lb')).toBe(count(loads, 'lb'));
-    expect(shown('Band')).toBe(count(loads, 'band'));
-    expect(shown('Reps')).toBe(count(metrics, 'reps'));
-    expect(shown('Time')).toBe(count(metrics, 'time'));
-    expect(shown('Distance')).toBe(count(metrics, 'distance'));
-    for (const caps of ['LB', 'BAND', 'REPS', 'TIME', 'DISTANCE']) expect(screen.queryByText(caps)).toBeNull();
+  it('shows one exercise, a row per target set, and moves on with Next', async () => {
+    await renderLifting();
+    expect(screen.queryByLabelText(`${second.name}, how to do it`)).toBeNull();
+    expect(screen.getAllByLabelText(/, tap when done$/)).toHaveLength(first.targetSets);
+
+    await fireEvent.press(screen.getByLabelText(`Next: ${second.name}`));
+    expect(screen.getByLabelText(`${second.name}, how to do it`)).toBeTruthy();
+  });
+
+  it('opens on the first exercise with nothing logged', async () => {
+    mocked.listLiftEntriesForDate.mockResolvedValue([last(65, '8')]);
+    await render(<LiftingScreen />);
+    await pick('Full Body');
+
+    await waitFor(() => expect(screen.getByLabelText(`${second.name}, how to do it`)).toBeTruthy());
+  });
+
+  it("saves a ticked set with last time's reps and weight", async () => {
+    mocked.getPreviousLiftEntry.mockImplementation(async (_db, name) => (name === first.name ? last(65, '8,7') : null));
+    await renderLifting();
+    await waitFor(() => expect(screen.getByLabelText(`${first.name}, set 1, 8 reps, tap when done`)).toBeTruthy());
+    await logSets(2);
+    await save();
+
+    expect(saved()).toEqual([expect.objectContaining({ weight: 65, reps: '8,7' })]);
+  });
+
+  it('writes nothing after the only set is ticked and then unticked', async () => {
+    mocked.getPreviousLiftEntry.mockImplementation(async (_db, name) => (name === first.name ? last(65, '8') : null));
+    await renderLifting();
+    await waitFor(() => expect(screen.getByLabelText(`${first.name}, set 1, 8 reps, tap when done`)).toBeTruthy());
+    await logSets(1);
+    await fireEvent.press(screen.getByLabelText(`${first.name}, set 1, 8 reps, done`));
+    await save();
+
+    expect(saved()).toEqual([]);
+  });
+
+  it('changes the reps of a ticked set, and the weight in fives', async () => {
+    await renderLifting();
+    await fireEvent.changeText(screen.getByLabelText(`${first.name}, weight in pounds`), '60');
+    await fireEvent.press(screen.getByLabelText(`${first.name}, 5 pounds more`));
+    await logSets(2);
+    await fireEvent.press(screen.getByLabelText(`${first.name}, set 2, one more`));
+    await save();
+
+    expect(saved()).toEqual([expect.objectContaining({ weight: 65, reps: '6,7' })]);
+  });
+
+  it('asks for effort once every target set is ticked', async () => {
+    await renderLifting();
+    await logSets(first.targetSets - 1);
+    expect(screen.queryByLabelText(`${first.name}, 2 reps left in reserve`)).toBeNull();
+    await logSets(1);
+    expect(screen.getByLabelText(`${first.name}, 2 reps left in reserve`)).toBeTruthy();
+  });
+
+  it('says which lifts beat last time on the done screen', async () => {
+    mocked.getPreviousLiftEntry.mockImplementation(async (_db, name) => (name === first.name ? last(65, '8') : null));
+    await renderLifting();
+    await waitFor(() => expect(screen.getByLabelText(`${first.name}, set 1, 8 reps, tap when done`)).toBeTruthy());
+    await fireEvent.changeText(screen.getByLabelText(`${first.name}, weight in pounds`), '70');
+    for (const ex of exercisesFor('Full Body', 'A')) {
+      await goTo(ex.name);
+      await logSets(1);
+    }
+    await fireEvent.press(screen.getByLabelText('Finish session'));
+
+    expect(screen.getByText('Full Body A done')).toBeTruthy();
+    expect(screen.getByText('Stronger than last time')).toBeTruthy();
+    expect(screen.getByText(`${first.name}: 70 lb × 8`)).toBeTruthy();
+    expect(screen.queryByText(new RegExp(`^${second.name}:`))).toBeNull();
   });
 });
