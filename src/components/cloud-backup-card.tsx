@@ -9,7 +9,14 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { isAppleSignInAvailable, lastBackupAt, signOut as signOutOfCloud, signedInUid } from '@/lib/cloud-auth';
 import { BackupNeedsConfirmation, type BackupSummary } from '@/lib/cloud-backup';
-import { backupNow, isCloudConfigured, loadRemoteBackup, restoreBackup, signInToCloud } from '@/lib/cloud-sync';
+import {
+  backupNow,
+  isCloudConfigured,
+  loadRemoteBackup,
+  restoreBackup,
+  signInToCloud,
+  summarizeDevice,
+} from '@/lib/cloud-sync';
 import { CloudError } from '@/lib/firebase-rest';
 
 /**
@@ -117,9 +124,11 @@ export function CloudBackupCard({
         setNote('There is no cloud backup for this account yet.');
         return;
       }
+      const phone = await summarizeDevice(db);
       // Confirmed against what is actually in the backup, not against a promise about it:
-      // the fetch and the validation have both already happened by this point.
-      Alert.alert('Restore from cloud?', describeRestore(remote.summary), [
+      // the fetch and the validation have both already happened by this point. What the phone
+      // holds is named too, since that is what the restore throws away.
+      Alert.alert('Restore from cloud?', describeRestore(remote.summary, phone), [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Replace my data',
@@ -266,13 +275,20 @@ function describeReplace(error: BackupNeedsConfirmation): [title: string, messag
 }
 
 /** Spells out both halves of the trade: what arrives, and what it lands on top of. */
-function describeRestore(summary: BackupSummary): string {
-  const span =
-    summary.firstDate && summary.lastDate ? ` covering ${summary.firstDate} to ${summary.lastDate}` : '';
+function describeRestore(summary: BackupSummary, phone: BackupSummary): string {
+  const holds =
+    phone.days === 0 && phone.lifts === 0
+      ? 'This phone holds nothing yet.'
+      : `This phone holds ${phone.days} days and ${phone.lifts} lifts${describeSpan(phone)}.`;
   return (
-    `The backup holds ${summary.days} days and ${summary.lifts} lifts${span}, taken ${formatWhen(summary.createdAt)}.\n\n` +
+    `The backup holds ${summary.days} days and ${summary.lifts} lifts${describeSpan(summary)}, taken ${formatWhen(summary.createdAt)}.\n\n` +
+    `${holds}\n\n` +
     'Everything currently on this phone will be replaced. This cannot be undone.'
   );
+}
+
+function describeSpan(summary: BackupSummary): string {
+  return summary.firstDate && summary.lastDate ? ` covering ${summary.firstDate} to ${summary.lastDate}` : '';
 }
 
 function formatWhen(iso: string): string {
