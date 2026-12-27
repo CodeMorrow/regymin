@@ -41,7 +41,7 @@ Nutrition appears only if MyFitnessPal exports to Health (its Settings → Apps 
 
 You pick one to seven training weekdays. The app deals its three programs (Full Body, Posterior, Push/Pull) across them in week order and cycles when it runs out. **Every program stays selectable on every date.** Lifting on Tuesday because Monday fell through counts the same: `workoutCompletion` counts *sessions*, not scheduled sessions. The schedule only decides what is preselected and what "N of N" is measured against.
 
-The Log screen's workout chip opens on what the schedule suggests, but a suggestion is not a statement that you trained, so it is **saved only if you tap a chip** (or the day already holds a label). Weighing in on a scheduled day therefore does not count as a completed session; lifting it, logging a run (a distance or a time, typed or from Health, whatever the day is labelled), or tagging it yourself does. Days saved before this change keep whatever label they were saved with.
+The Log screen's Workout row opens on what the schedule suggests, but a suggestion is not a statement that you trained, so it is **saved only if you tap a chip** (or the day already holds a label). Weighing in on a scheduled day therefore does not count as a completed session; lifting it, logging a run (a distance or a time, typed or from Health, whatever the day is labelled), or tagging it yourself does. Days saved before this change keep whatever label they were saved with.
 
 Log and Lifting follow today across midnight: a screen left open overnight on the day that ended moves to the new day when you come back, unless something on it is not saved. Then it stays on that day with what you typed, and says so, with a *Move to today* button that asks before discarding.
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, Pressable, StyleSheet, Switch } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
@@ -11,7 +11,6 @@ import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
-import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useFollowToday } from '@/hooks/use-follow-today';
@@ -19,6 +18,7 @@ import { useToday } from '@/hooks/use-today';
 import {
   deleteDailyEntry,
   getDailyEntry,
+  getLastWeightBefore,
   getSettings,
   serializeWrite,
   setFinisher as saveFinisher,
@@ -26,6 +26,8 @@ import {
 } from '@/db/queries';
 import { FinisherWheel } from '@/components/finisher-wheel';
 import { LoadFailure } from '@/components/load-failure';
+import { DisclosureRow, InputRow, RowList } from '@/components/log-rows';
+import { WeightEntry } from '@/components/weight-entry';
 import { drawWheel, finishersFor, type Finisher } from '@/constants/finishers';
 import { hasLoggedRun } from '@/lib/session';
 import { useAsyncAction } from '@/hooks/use-async-action';
@@ -58,15 +60,57 @@ import {
   WORKOUT_TYPE_OPTIONS,
 } from '@/lib/calculations';
 
-const FIELDS: { key: LogFieldKey; label: string; unit: string; keyboard: 'decimal-pad' | 'number-pad' }[] = [
-  { key: 'weight', label: 'Weight', unit: 'lb', keyboard: 'decimal-pad' },
-  { key: 'waistInches', label: 'Waist', unit: 'in', keyboard: 'decimal-pad' },
+type FieldSpec = { key: LogFieldKey; label: string; unit: string; keyboard: 'decimal-pad' | 'number-pad' };
+
+/** The rows under the weigh-in. Waist is measured rarely, so it sits behind More. */
+const FIELDS: FieldSpec[] = [
   { key: 'calories', label: 'Calories', unit: 'kcal', keyboard: 'number-pad' },
   { key: 'protein', label: 'Protein', unit: 'g', keyboard: 'number-pad' },
-  { key: 'water', label: 'Water', unit: 'oz', keyboard: 'number-pad' },
-  { key: 'sleepHours', label: 'Sleep', unit: 'hrs', keyboard: 'decimal-pad' },
   { key: 'steps', label: 'Steps', unit: '', keyboard: 'number-pad' },
+  { key: 'sleepHours', label: 'Sleep', unit: 'hrs', keyboard: 'decimal-pad' },
+  { key: 'water', label: 'Water', unit: 'oz', keyboard: 'number-pad' },
 ];
+const WEIGHT: FieldSpec = { key: 'weight', label: 'Weight', unit: 'lb', keyboard: 'decimal-pad' };
+const WAIST: FieldSpec = { key: 'waistInches', label: 'Waist', unit: 'in', keyboard: 'decimal-pad' };
+
+/** Which Health reads leave which fields blank when they fail. */
+const UNREAD_KEYS: Record<HealthPart, HealthKey[]> = {
+  weight: ['weight'],
+  steps: ['steps'],
+  calories: ['calories'],
+  protein: ['protein'],
+  water: ['water'],
+  sleep: ['sleepHours'],
+  runs: ['runDistance', 'runDuration'],
+  'run distance': ['runDistance'],
+};
+
+function MeasureRow({
+  spec: { key, label, unit, keyboard },
+  values,
+  noteFor,
+  onChange,
+  editable,
+}: {
+  spec: FieldSpec;
+  values: LogForm['values'];
+  noteFor: (key: HealthKey, value: string) => string | undefined;
+  onChange: (key: LogFieldKey, text: string) => void;
+  editable: boolean;
+}) {
+  return (
+    <InputRow
+      label={label}
+      unit={unit}
+      value={values[key]}
+      onChangeText={(text) => onChange(key, text)}
+      keyboardType={keyboard}
+      inputMode={keyboard === 'number-pad' ? 'numeric' : 'decimal'}
+      note={noteFor(key, values[key])}
+      editable={editable}
+    />
+  );
+}
 
 export default function LogScreen() {
   const db = useSQLiteContext();
@@ -102,6 +146,9 @@ export default function LogScreen() {
    *  day's) form over a real day -- but not for the date stepper, which is the way out. */
   const [loadFailed, setLoadFailed] = useState(false);
   const isLoading = isFetching || loadFailed;
+  const [lastWeight, setLastWeight] = useState<number | null>(null);
+  const [workoutOpen, setWorkoutOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   /** Whether this day exists in the database, so "clear" is only offered for a real row. */
   const [hasEntry, setHasEntry] = useState(false);
   /** Set by every field, cleared on load, on save, on clearing the day, and on agreeing to discard. A ref rather than state because
@@ -157,8 +204,13 @@ export default function LogScreen() {
       setUnreadable([]);
       try {
         const readOn = toDateKey(new Date());
-        const [existing, settings] = await Promise.all([getDailyEntry(db, date), getSettings(db)]);
+        const [existing, settings, last] = await Promise.all([
+          getDailyEntry(db, date),
+          getSettings(db),
+          getLastWeightBefore(db, date),
+        ]);
         if (signal.cancelled) return;
+        setLastWeight(last);
         setHasEntry(existing != null);
 
         const stored = existing ?? blankDailyEntry(date);
@@ -351,6 +403,44 @@ export default function LogScreen() {
     );
   };
 
+  const locked = isLoading || isSaving;
+  const setValue = (key: LogFieldKey, text: string) => {
+    markDirty();
+    setForm((prev) => ({ ...prev, values: { ...prev.values, [key]: text } }));
+    dropHealthNote(key);
+  };
+  const noteFor = (key: HealthKey, value: string) => {
+    if (fromHealth.has(key)) return 'From Health';
+    return value === '' && unreadable.some((part) => UNREAD_KEYS[part].includes(key)) ? 'Not read' : undefined;
+  };
+  const rowProps = { values, noteFor, onChange: setValue, editable: !locked };
+  const workoutRow = (
+    <View>
+      <DisclosureRow
+        label="Workout"
+        value={workoutType || 'Choose'}
+        open={workoutOpen}
+        onPress={() => setWorkoutOpen((open) => !open)}
+        disabled={locked}
+      />
+      {workoutOpen ? (
+        <View style={styles.chips}>
+          <SegmentedControl
+            options={workoutOptions}
+            value={workoutType}
+            onChange={(next) => {
+              markDirty();
+              setForm((prev) => ({ ...prev, workoutType: next, workoutChosen: true }));
+              setWorkoutOpen(false);
+            }}
+            wrap
+            disabled={locked}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+
   return (
     <Screen
       avoidKeyboard
@@ -364,12 +454,12 @@ export default function LogScreen() {
       }>
       {loadFailed ? <LoadFailure what="this day" onRetry={() => load({ cancelled: false })} /> : null}
       {leftOnPastDay ? (
-        <ThemedView style={styles.pastDay}>
-          <ThemedText type="small" themeColor="textSecondary">
+        <Card style={styles.groupCard}>
+          <ThemedText type="defaultBold" themeColor="goal">
             {`This is ${formatDay(date, { weekday: true })}, not today.`}
           </ThemedText>
           <Button label="Move to today" variant="secondary" onPress={() => changeDate(today)} />
-        </ThemedView>
+        </Card>
       ) : null}
       {stillCountingNote ? (
         <ThemedText type="small" themeColor="textSecondary">
@@ -377,43 +467,40 @@ export default function LogScreen() {
         </ThemedText>
       ) : null}
       {unreadable.length > 0 ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Couldn&apos;t read {describeUnreadable(unreadable)} from Health just now. Blank fields below are blank
-          because of that, not because nothing was recorded. It tries again when you come back to this screen or change day, unless you have unsaved changes.
-        </ThemedText>
-      ) : null}
-      {unreadable.length > 0 ? (
-        <Button
-          label="Read Health again"
-          variant="secondary"
-          onPress={() => confirmDiscard('Reading Health again reloads the day and discards them.', () => load({ cancelled: false }))}
-          disabled={isSaving || isLoading}
-        />
+        <Card style={styles.groupCard}>
+          <ThemedText type="small" themeColor="goal">
+            Couldn&apos;t read {describeUnreadable(unreadable)} from Health just now. Blank fields below are blank
+            because of that, not because nothing was recorded. It tries again when you come back to this screen or change day, unless you have unsaved changes.
+          </ThemedText>
+          <Button
+            label="Read Health again"
+            variant="secondary"
+            onPress={() => confirmDiscard('Reading Health again reloads the day and discards them.', () => load({ cancelled: false }))}
+            disabled={locked}
+          />
+        </Card>
       ) : null}
 
-      <Card style={styles.groupCard}>
-        <ThemedText type="sectionTitle" themeColor="textSecondary">
-          Workout
-        </ThemedText>
-        <SegmentedControl
-          options={workoutOptions}
-          value={workoutType}
-          onChange={(next) => {
-            markDirty();
-            setForm((prev) => ({ ...prev, workoutType: next, workoutChosen: true }));
-          }}
-          wrap
-          disabled={isSaving || isLoading}
+      {/* A run day leads with the run, so the weigh-in drops to a row in the list. */}
+      {showRun ? (
+        <RowList>{workoutRow}</RowList>
+      ) : (
+        <WeightEntry
+          value={values.weight}
+          onChange={(text) => setValue('weight', text)}
+          last={lastWeight}
+          note={noteFor('weight', values.weight)}
+          editable={!locked}
         />
-      </Card>
+      )}
 
       {showRun ? (
         <Card style={styles.groupCard}>
           <ThemedText type="sectionTitle" themeColor="textSecondary">
             Run
           </ThemedText>
-          <ThemedView style={styles.runRow}>
-            <ThemedView style={styles.fieldCell}>
+          <View style={styles.runRow}>
+            <View style={styles.fieldCell}>
               <Field
                 label="Distance"
                 unit="mi"
@@ -424,11 +511,12 @@ export default function LogScreen() {
                   dropHealthNote('runDistance');
                 }}
                 keyboardType="decimal-pad"
-                hint={fromHealth.has('runDistance') ? 'From Health' : undefined}
-                editable={!isLoading && !isSaving}
+                hint={noteFor('runDistance', runDistance)}
+                editable={!locked}
+                boxStyle={[styles.runBox, { backgroundColor: theme.background }]}
               />
-            </ThemedView>
-            <ThemedView style={styles.fieldCell}>
+            </View>
+            <View style={styles.fieldCell}>
               <Field
                 label="Time"
                 unit="mm:ss"
@@ -439,14 +527,15 @@ export default function LogScreen() {
                   dropHealthNote('runDuration');
                 }}
                 keyboardType="numbers-and-punctuation"
-                hint={fromHealth.has('runDuration') ? 'From Health' : undefined}
-                editable={!isLoading && !isSaving}
+                hint={noteFor('runDuration', runDuration)}
+                editable={!locked}
+                boxStyle={[styles.runBox, { backgroundColor: theme.background }]}
               />
-            </ThemedView>
-          </ThemedView>
+            </View>
+          </View>
           {/* Derived, never stored: a saved pace could disagree with the two numbers it
               came from, and nothing would say which was right. */}
-          <ThemedText type="small" themeColor={pace ? 'accent' : 'textMuted'}>
+          <ThemedText type={pace ? 'defaultBold' : 'small'} themeColor={pace ? 'accent' : 'textMuted'}>
             {pace ? `${pace} pace` : 'Pace shows once distance and time are both in.'}
           </ThemedText>
         </Card>
@@ -488,32 +577,48 @@ export default function LogScreen() {
               </ThemedText>
               {/* Drawn once when the wheel opens rather than per spin, so pressing Spin
                   again does not quietly reshuffle the board you were looking at. */}
-              <Button label="Spin for a finisher" onPress={() => setWheel(drawWheel(finishersFor(RUN_LABEL)))} />
+              <Button label="Spin for a finisher" variant="secondary" onPress={() => setWheel(drawWheel(finishersFor(RUN_LABEL)))} />
             </>
           )}
         </Card>
       ) : null}
 
-      <ThemedView style={styles.fieldGrid}>
-        {FIELDS.map((f) => (
-          <ThemedView key={f.key} style={styles.fieldCell}>
-            <Field
-              label={f.label}
-              unit={f.unit}
-              value={values[f.key]}
-              onChangeText={(text) => {
-                markDirty();
-                setForm((prev) => ({ ...prev, values: { ...prev.values, [f.key]: text } }));
-                dropHealthNote(f.key);
-              }}
-              keyboardType={f.keyboard}
-              hint={fromHealth.has(f.key) ? 'From Health' : undefined}
-              editable={!isLoading && !isSaving}
-            />
-          </ThemedView>
+      <RowList>
+        {showRun ? <MeasureRow spec={WEIGHT} {...rowProps} /> : workoutRow}
+        {FIELDS.map((spec) => (
+          <MeasureRow key={spec.key} spec={spec} {...rowProps} />
         ))}
-      </ThemedView>
+        <DisclosureRow
+          label="More"
+          hint="Waist, sleep quality, notes"
+          open={moreOpen}
+          onPress={() => setMoreOpen((open) => !open)}
+        />
+      </RowList>
 
+      <View style={styles.energy}>
+        <View style={styles.energyHead}>
+          <ThemedText type="defaultBold">Energy</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            1 drained, 5 great
+          </ThemedText>
+        </View>
+        <SegmentedControl
+          options={ENERGY_RATING_OPTIONS}
+          value={energy}
+          // Re-tapping the selected rating clears it back to unrated -- without this
+          // there's no way to undo a mis-tap on a field that's legitimately optional.
+          onChange={(v) => {
+            markDirty();
+            setForm((prev) => ({ ...prev, energy: prev.energy === v ? '' : v }));
+          }}
+          accessibilityLabelFor={(v) => `Energy ${v} of 5`}
+          disabled={locked}
+        />
+      </View>
+
+      {moreOpen ? (
+        <>
       <Card style={styles.groupCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           Sleep quality
@@ -534,29 +639,10 @@ export default function LogScreen() {
         />
       </Card>
 
-      <Card style={styles.groupCard}>
-        <ThemedText type="sectionTitle" themeColor="textSecondary">
-          Energy
-        </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          1 = drained · 5 = great
-        </ThemedText>
-        <SegmentedControl
-          options={ENERGY_RATING_OPTIONS}
-          value={energy}
-          // Re-tapping the selected rating clears it back to unrated -- without this
-          // there's no way to undo a mis-tap on a field that's legitimately optional.
-          onChange={(v) => {
-            markDirty();
-            setForm((prev) => ({ ...prev, energy: prev.energy === v ? '' : v }));
-          }}
-          accessibilityLabelFor={(v) => `Energy ${v} of 5`}
-          disabled={isSaving || isLoading}
-        />
-      </Card>
-
-      <Card style={styles.groupCard}>
-        <ThemedView style={styles.lifeRow}>
+      <RowList>
+        <MeasureRow spec={WAIST} {...rowProps} />
+        <View style={styles.life}>
+        <View style={styles.lifeRow}>
           <ThemedText type="defaultBold">Life happened</ThemedText>
           <Switch
             value={lifeHappened}
@@ -564,16 +650,19 @@ export default function LogScreen() {
               markDirty();
               setForm((prev) => ({ ...prev, lifeHappened: next }));
             }}
-            disabled={isSaving || isLoading}
-            trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+            disabled={locked}
+            accessibilityLabel="Life happened"
+            // The off track has to be visible against the card: `border` is the 3:1 boundary token.
+            trackColor={{ true: theme.accent, false: theme.border }}
           />
-        </ThemedView>
+        </View>
         <ThemedText type="small" themeColor="textSecondary">
           Marks a day that went sideways for reasons outside the plan. It shows up in the
           weekly review as context — it does not excuse the day from your adherence numbers,
           so the percentages stay honest.
         </ThemedText>
-      </Card>
+        </View>
+      </RowList>
 
       <Card style={styles.groupCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
@@ -604,37 +693,24 @@ export default function LogScreen() {
           </ThemedText>
         </Card>
       ) : null}
+        </>
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   groupCard: { gap: Spacing.two },
-  pastDay: { gap: Spacing.two, backgroundColor: 'transparent' },
-  lifeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
-  runRow: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
-  fieldGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-  },
-  // Two per row on a phone. minWidth:0 is what stops a long value from widening the cell
-  // and pushing the row past the screen edge.
-  fieldCell: {
-    flexBasis: '48%',
-    flexGrow: 1,
-    minWidth: 0,
-  },
+  chips: { paddingBottom: Spacing.three },
+  life: { paddingVertical: Spacing.two, gap: Spacing.one },
+  lifeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  energy: { gap: Spacing.two },
+  energyHead: { flexDirection: 'row', justifyContent: 'space-between' },
+  // Plain views: a themed one paints the page colour behind the rounded boxes, as black square corners.
+  runRow: { flexDirection: 'row', gap: Spacing.two },
+  // minWidth:0 is what stops a long value from widening the cell and pushing the row past the screen edge.
+  fieldCell: { flex: 1, minWidth: 0 },
+  runBox: { borderRadius: Spacing.three },
   notesInput: {
     fontSize: 16,
     lineHeight: 22,

@@ -58,6 +58,7 @@ jest.mock('@/components/finisher-wheel', () => ({
 jest.mock('@/db/queries', () => ({
   getDailyEntry: jest.fn(),
   getSettings: jest.fn(),
+  getLastWeightBefore: jest.fn(),
   upsertDailyEntry: jest.fn(),
   deleteDailyEntry: jest.fn(),
   setFinisher: jest.fn(),
@@ -155,6 +156,7 @@ beforeEach(() => {
   mockToday = toDateKey(new Date());
   mocked.getSettings.mockResolvedValue(SETTINGS);
   mocked.getDailyEntry.mockResolvedValue(null);
+  mocked.getLastWeightBefore.mockResolvedValue(null);
   mocked.upsertDailyEntry.mockResolvedValue(undefined);
   mocked.deleteDailyEntry.mockResolvedValue(undefined);
   mockedHealth.readHealthDay.mockResolvedValue(NO_HEALTH);
@@ -168,6 +170,15 @@ async function renderLog() {
   const view = await render(<LogScreen />);
   await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenCalled());
   return view;
+}
+
+/** Waist, sleep quality, life happened, notes and Clear sit behind More. */
+const openMore = () => fireEvent.press(screen.getByLabelText(/^More/));
+
+/** The workout chips sit behind their row and close on a pick. */
+async function pickWorkout(option: string) {
+  await fireEvent.press(screen.getByLabelText(/^Workout,/));
+  await fireEvent.press(screen.getByLabelText(option));
 }
 
 /** The single entry the screen wrote. */
@@ -538,6 +549,7 @@ describe('a link to another day', () => {
     mocked.getDailyEntry.mockResolvedValueOnce(day({ date: '2026-08-14', weight: 228 }));
     mocked.deleteDailyEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
     const view = await renderLog();
+    await openMore();
     await fireEvent.press(await screen.findByLabelText('Clear this day'));
     const clear = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
     await act(async () => {
@@ -627,6 +639,7 @@ describe('the daily reminder, and logging today', () => {
   it('reschedules after today is cleared, so today\'s reminder comes back', async () => {
     mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), weight: 228 }));
     await renderLog();
+    await openMore();
     await fireEvent.press(await screen.findByLabelText('Clear this day'));
     const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
     await act(async () => buttons.find((b) => b.text === 'Clear')!.onPress!());
@@ -639,6 +652,7 @@ describe('the daily reminder, and logging today', () => {
     const view = await renderLog();
     mockParams = { date: '2026-08-12' };
     await view.rerender(<LogScreen />);
+    await openMore();
     await fireEvent.press(await screen.findByLabelText('Clear this day'));
     const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
     await act(async () => buttons.find((b) => b.text === 'Clear')!.onPress!());
@@ -683,6 +697,7 @@ describe('coming back to the tab while a write is running', () => {
     mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), weight: 228 }));
     mocked.deleteDailyEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
     await renderLog();
+    await openMore();
     await fireEvent.press(await screen.findByLabelText('Clear this day'));
     const clear = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
     await act(async () => {
@@ -768,6 +783,7 @@ describe('typing while a save is in flight', () => {
     mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), runDistanceMi: 3, runDurationSec: 1500 }));
     await renderLog();
     await waitFor(() => expect(screen.getByLabelText('Weight in lb').props.editable).toBe(true));
+    await openMore();
     const inputs = () => [
       screen.getByLabelText('Weight in lb'),
       screen.getByLabelText('Notes for today'),
@@ -861,6 +877,7 @@ describe('stepping to another day', () => {
     mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', weight: 228 }));
     await renderLog();
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '231');
+    await openMore();
     await fireEvent.press(await screen.findByLabelText('Clear this day'));
     const clear = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
     await act(async () => clear.find((b) => b.text === 'Clear')!.onPress!());
@@ -878,7 +895,9 @@ describe('stepping to another day', () => {
     ['the day type', 'Run'],
   ])('asks when the only thing changed is %s, not only after typing a number', async (_name, label) => {
     await renderLog();
-    await fireEvent.press(screen.getByLabelText(label));
+    if (label.startsWith('Sleep')) await openMore();
+    if (label === 'Run') await pickWorkout(label);
+    else await fireEvent.press(screen.getByLabelText(label));
 
     await fireEvent.press(screen.getByLabelText('Previous day'));
 
@@ -978,6 +997,7 @@ describe('the Log screen', () => {
   it('writes what was typed', async () => {
     await renderLog();
 
+    await openMore();
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228.4');
     await fireEvent.changeText(screen.getByLabelText('Protein in g'), '190');
     await fireEvent.changeText(screen.getByLabelText('Notes for today'), 'Slept badly, lifted anyway');
@@ -1039,6 +1059,7 @@ describe('the Log screen', () => {
     // A watch can say how long you slept; only you can say whether it was any good.
     await renderLog();
 
+    await openMore();
     await fireEvent.press(screen.getByLabelText('Energy 2 of 5'));
     await fireEvent.press(screen.getByLabelText('Sleep quality 5 of 5'));
     await fireEvent.press(screen.getByLabelText('Save'));
@@ -1051,7 +1072,7 @@ describe('the Log screen', () => {
     await renderLog();
     expect(screen.queryByLabelText('Distance in mi')).toBeNull();
 
-    await fireEvent.press(screen.getByLabelText('Run'));
+    await pickWorkout('Run');
 
     expect(await screen.findByLabelText('Distance in mi')).toBeTruthy();
     expect(screen.getByLabelText('Time in mm:ss')).toBeTruthy();
@@ -1070,7 +1091,7 @@ describe('the Log screen', () => {
   it('works the pace out rather than asking for it', async () => {
     // Derived, never stored: a saved pace could disagree with the two numbers it came from.
     await renderLog();
-    await fireEvent.press(screen.getByLabelText('Run'));
+    await pickWorkout('Run');
 
     expect(await screen.findByText(/Pace shows once/)).toBeTruthy();
 
@@ -1082,7 +1103,7 @@ describe('the Log screen', () => {
 
   it('saves a run as distance and seconds', async () => {
     await renderLog();
-    await fireEvent.press(screen.getByLabelText('Run'));
+    await pickWorkout('Run');
     await fireEvent.changeText(await screen.findByLabelText('Distance in mi'), '3');
     await fireEvent.changeText(screen.getByLabelText('Time in mm:ss'), '27:00');
     await fireEvent.press(screen.getByLabelText('Save'));
@@ -1095,7 +1116,7 @@ describe('the Log screen', () => {
     // A run is a session, so it earns the same optional finisher a lifting day does -- but
     // a wheel sitting on an empty run card reads as something you owe before you have run.
     await renderLog();
-    await fireEvent.press(screen.getByLabelText('Run'));
+    await pickWorkout('Run');
     expect(screen.queryByLabelText('Spin for a finisher')).toBeNull();
 
     await fireEvent.changeText(await screen.findByLabelText('Distance in mi'), '3');
@@ -1108,6 +1129,7 @@ describe('the Log screen', () => {
     mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', weight: 228 }));
     await renderLog();
 
+    await openMore();
     await fireEvent.press(await screen.findByLabelText('Clear this day'));
 
     // Asked, not done: this is the one destructive action on the screen.
@@ -1121,6 +1143,7 @@ describe('the Log screen', () => {
 
   it('does not offer to clear a day that was never logged', async () => {
     await renderLog();
+    await openMore();
     expect(screen.queryByLabelText('Clear this day')).toBeNull();
   });
 
@@ -1128,6 +1151,7 @@ describe('the Log screen', () => {
     mocked.getDailyEntry.mockResolvedValue(day({ date: '2026-08-14', weight: 228 }));
     await renderLog();
 
+    await openMore();
     await fireEvent.press(await screen.findByLabelText('Clear this day'));
     const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
     // Through act, because this is the alert's own callback rather than a press the library
@@ -1262,7 +1286,7 @@ describe('the Log screen', () => {
     const scheduled = workoutTypeForDate(toDateKey(new Date()), SETTINGS.trainingDays, SETTINGS.runDays);
     expect(scheduled).not.toBe('Run');
     // The chip stays on what the schedule suggests, not on the run Health found...
-    expect(screen.getByLabelText(scheduled).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByLabelText(`Workout, ${scheduled}`)).toBeTruthy();
     // ...and that suggestion is not stored: it is not a statement that you trained (item 32).
     expect('workoutType' in written()).toBe(false);
   });
@@ -1309,6 +1333,7 @@ describe('the Log screen', () => {
     // week was like, not so the percentages can be softened.
     await renderLog();
 
+    await openMore();
     await fireEvent(screen.getByRole('switch'), 'valueChange', true);
     await fireEvent.press(screen.getByLabelText('Save'));
 
@@ -1554,7 +1579,7 @@ describe('when a finisher cannot be recorded', () => {
 
   async function landOn(name: string) {
     await renderLog();
-    await fireEvent.press(screen.getByLabelText('Run'));
+    await pickWorkout('Run');
     await fireEvent.changeText(screen.getByLabelText('Distance in mi'), '3');
     await fireEvent.changeText(screen.getByLabelText('Time in mm:ss'), '27:00');
     await fireEvent.press(await screen.findByLabelText('Spin for a finisher'));
@@ -1700,6 +1725,7 @@ describe('saving a day that is still counting', () => {
     // They were read while the day was running, so they are as partial after midnight as before it.
     await renderLog();
     await waitFor(() => expect(screen.getByLabelText('Steps').props.value).toBe('1200'));
+    await openMore();
     await fireEvent.changeText(screen.getByLabelText('Waist in in'), '40');
     await rollOver(toDateKey(addDays(new Date(), 1)));
 
@@ -1769,7 +1795,7 @@ describe('the workout label on a scheduled day', () => {
   it('stores the label you pick', async () => {
     await renderLog();
 
-    await fireEvent.press(screen.getByLabelText(other()));
+    await pickWorkout(other());
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
@@ -1780,7 +1806,7 @@ describe('the workout label on a scheduled day', () => {
     // Tapping the one that is already selected is still saying it.
     await renderLog();
 
-    await fireEvent.press(screen.getByLabelText(scheduled()));
+    await pickWorkout(scheduled());
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
@@ -1801,6 +1827,7 @@ describe('the workout label on a scheduled day', () => {
   it('does not store the label of a day you cleared, which is a suggestion again', async () => {
     mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), workoutType: other(), weight: 230 }));
     await renderLog();
+    await openMore();
     await fireEvent.press(await screen.findByLabelText('Clear this day'));
     const clear = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
     await act(async () => {
@@ -1813,5 +1840,82 @@ describe('the workout label on a scheduled day', () => {
 
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
     expect('workoutType' in written()).toBe(false);
+  });
+});
+
+describe('the redesigned layout', () => {
+  const weight = () => screen.getByLabelText('Weight in lb');
+
+  it('steps a typed weight by 0.2 either way, and saves the result', async () => {
+    await renderLog();
+    await fireEvent.changeText(weight(), '197.9');
+    await fireEvent.press(screen.getByLabelText('0.2 more'));
+    expect(weight().props.value).toBe('198.1');
+    await fireEvent.press(screen.getByLabelText('0.2 less'));
+    await fireEvent.press(screen.getByLabelText('0.2 less'));
+    expect(weight().props.value).toBe('197.7');
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ weight: 197.7 });
+  });
+
+  it('starts from the last weigh-in before this day, only while the field is blank', async () => {
+    mocked.getLastWeightBefore.mockResolvedValue(197.5);
+    await renderLog();
+    expect(mocked.getLastWeightBefore).toHaveBeenCalledWith(mockDb, mockToday);
+    await fireEvent.press(await screen.findByLabelText('Start from 197.5'));
+    expect(weight().props.value).toBe('197.5');
+    expect(screen.queryByLabelText('Start from 197.5')).toBeNull();
+  });
+
+  it('steps from the last weigh-in when nothing is typed', async () => {
+    mocked.getLastWeightBefore.mockResolvedValue(197.5);
+    await renderLog();
+    await fireEvent.press(await screen.findByLabelText('0.2 more'));
+    expect(weight().props.value).toBe('197.7');
+  });
+
+  it('invents no weight when there is none to start from', async () => {
+    await renderLog();
+    expect(screen.queryByLabelText(/^Start from/)).toBeNull();
+    await fireEvent.press(screen.getByLabelText('0.2 more'));
+    expect(weight().props.value).toBe('');
+  });
+
+  it('keeps the workout chips behind the row, and closes them on a pick', async () => {
+    await renderLog();
+    expect(screen.queryByLabelText('Run')).toBeNull();
+    await fireEvent.press(screen.getByLabelText(/^Workout,/));
+    await fireEvent.press(screen.getByLabelText('Run'));
+    expect(screen.getByLabelText('Workout, Run')).toBeTruthy();
+    expect(screen.queryByLabelText('Run')).toBeNull();
+  });
+
+  it('keeps waist, sleep quality, life happened and notes behind More', async () => {
+    await renderLog();
+    for (const label of ['Waist in in', 'Sleep quality 1 of 5', 'Life happened', 'Notes for today']) {
+      expect(screen.queryByLabelText(label)).toBeNull();
+    }
+    await fireEvent.press(screen.getByLabelText(/^More/));
+    for (const label of ['Waist in in', 'Sleep quality 1 of 5', 'Life happened', 'Notes for today']) {
+      expect(screen.getByLabelText(label)).toBeTruthy();
+    }
+  });
+
+  it('shows weight as a row, without the steppers, on a run day', async () => {
+    await renderLog();
+    await fireEvent.press(screen.getByLabelText(/^Workout,/));
+    await fireEvent.press(screen.getByLabelText('Run'));
+    expect(screen.queryByLabelText('0.2 more')).toBeNull();
+    expect(weight()).toBeTruthy();
+  });
+
+  it('marks a blank field Health could not read', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, unreadable: ['steps', 'sleep'] });
+    await renderLog();
+    await waitFor(() => expect(screen.getAllByText('Not read')).toHaveLength(2));
+    await fireEvent.changeText(screen.getByLabelText('Steps'), '900');
+    expect(screen.getAllByText('Not read')).toHaveLength(1);
   });
 });

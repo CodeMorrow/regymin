@@ -12,7 +12,7 @@ appId: com.jmorrow3906.regymin
 # expo-router: each tab renders its own screen.
 # Each assertion is text found on that screen only (source in parentheses).
 - tapOn: 'Log'
-- assertVisible: 'Sleep quality' # src/app/(tabs)/log.tsx
+- assertVisible: 'More, Waist.*' # src/app/(tabs)/log.tsx
 - tapOn: 'History'
 - assertVisible: 'Weekly' # the Daily/Weekly control, src/app/(tabs)/history.tsx
 - tapOn: 'Lifting'
