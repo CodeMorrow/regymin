@@ -165,7 +165,7 @@ export default function ExerciseScreen() {
           ) : null}
           {ratingsOnlyFall(trend) ? (
             <ThemedText type="small" themeColor="textMuted">
-              Your ratings read this as a fall, but the sets as logged did not fall, so the dashboard does not warn
+              Your ratings read this as a fall, but the sets as logged did not fall, so Today does not warn
               about it.
             </ThemedText>
           ) : null}

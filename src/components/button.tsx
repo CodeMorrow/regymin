@@ -47,7 +47,8 @@ const styles = StyleSheet.create({
     // 52 clears Apple's 44pt minimum with room for a primary action to feel primary.
     minHeight: 52,
     paddingHorizontal: Spacing.four,
-    borderRadius: Spacing.three,
+    // Half the height: a pill, so an action never looks like a card.
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 interface SegmentedControlProps<T extends string> {
   options: readonly T[];
@@ -30,6 +31,7 @@ export function SegmentedControl<T extends string>({
   bold,
   accessibilityLabelFor,
 }: SegmentedControlProps<T>) {
+  const theme = useTheme();
   return (
     <ThemedView style={[styles.row, wrap && styles.rowWrap]}>
       {options.map((option) => {
@@ -45,7 +47,12 @@ export function SegmentedControl<T extends string>({
             accessibilityState={{ selected, disabled: !!disabled }}>
             <ThemedView
               type={selected ? 'accent' : 'backgroundElement'}
-              style={[styles.segment, wrap && styles.chip, disabled && styles.disabled]}>
+              style={[
+                styles.segment,
+                wrap && styles.chip,
+                { borderColor: selected ? theme.accent : theme.border },
+                disabled && styles.disabled,
+              ]}>
               <ThemedText
                 type={bold || selected ? 'smallBold' : 'small'}
                 themeColor={selected ? 'accentText' : 'textSecondary'}
@@ -79,6 +86,7 @@ const styles = StyleSheet.create({
     minHeight: 44, // Apple HIG minimum touch target
     paddingHorizontal: Spacing.two,
     borderRadius: Spacing.three,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },

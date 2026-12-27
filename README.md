@@ -4,7 +4,7 @@ A personal health tracker for one person: weight (as a 7-day rolling average, no
 
 SQLite on the device is the source of truth. Nothing leaves the phone unless you press a button: a CSV or database export, or the optional cloud backup under your Apple ID.
 
-Calorie and protein targets are **derived from your current weight**, never stored, so they move as the trend moves. A weekly review on the dashboard reads the last finished Monday–Sunday week and may suggest a calorie change. It never applies one; a fresh install shows nothing until a week has finished.
+Calorie and protein targets are **derived from your current weight**, never stored, so they move as the trend moves. A weekly review on Today reads the last finished Monday–Sunday week and may suggest a calorie change. It never applies one; a fresh install shows nothing until a week has finished.
 
 ## Stack
 
@@ -56,7 +56,7 @@ Two extra programs, selectable any day and **never scheduled for you**, built on
 
 ### Deload
 
-After four hard weeks (two or more lifting days each), the fifth is a deload: the same lifts and weights, two thirds of the sets, nothing to failure. It is **derived from the lifting dates you logged**, never stored, so there is no "I deloaded" flag to disagree with the sets. A week with fewer than two lifting days resets the cycle, so a week you mostly missed never earns a second week of being told to go easy. The dashboard gives a week of notice, and deload sessions are left out of the strength trend so the app does not warn about its own prescription.
+After four hard weeks (two or more lifting days each), the fifth is a deload: the same lifts and weights, two thirds of the sets, nothing to failure. It is **derived from the lifting dates you logged**, never stored, so there is no "I deloaded" flag to disagree with the sets. A week with fewer than two lifting days resets the cycle, so a week you mostly missed never earns a second week of being told to go easy. Today gives a week of notice, and deload sessions are left out of the strength trend so the app does not warn about its own prescription.
 
 ### Effort and strength
 
