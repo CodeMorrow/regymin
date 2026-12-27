@@ -60,6 +60,7 @@ const READS: Record<string, (db: SQLiteDatabase) => Promise<unknown>> = {
   getDailyEntry: (db) => queries.getDailyEntry(db, D),
   getFirstEntryDate: (db) => queries.getFirstEntryDate(db),
   getLastWeighInDate: (db) => queries.getLastWeighInDate(db, D),
+  getLastWeightBefore: (db) => queries.getLastWeightBefore(db, D),
   listDailyEntries: (db) => queries.listDailyEntries(db),
   listDailyEntriesInRange: (db) => queries.listDailyEntriesInRange(db, D, D),
   getSettings: (db) => queries.getSettings(db),
