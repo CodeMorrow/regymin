@@ -1,4 +1,4 @@
-import { StyleSheet, type TextInputProps } from 'react-native';
+import { StyleSheet, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 
 import { Card } from '@/components/card';
 import { ThemedText } from '@/components/themed-text';
@@ -12,6 +12,7 @@ interface FieldProps extends TextInputProps {
   /** Unit shown beside the value (lb, kcal, g) rather than buried in the label. */
   unit?: string;
   hint?: string;
+  boxStyle?: StyleProp<ViewStyle>;
 }
 
 /**
@@ -19,7 +20,7 @@ interface FieldProps extends TextInputProps {
  * is set in a large tabular figure, and the unit sits beside it instead of padding out the
  * label. Numeric keyboards get `inputMode` so the phone shows the right keys.
  */
-export function Field({ label, unit, hint, style, ...rest }: FieldProps) {
+export function Field({ label, unit, hint, style, boxStyle, ...rest }: FieldProps) {
   const theme = useTheme();
   const numeric = rest.keyboardType === 'decimal-pad' || rest.keyboardType === 'number-pad';
 
@@ -29,7 +30,7 @@ export function Field({ label, unit, hint, style, ...rest }: FieldProps) {
     // outline there is nothing marking where the tappable field begins or ends.
     // Read-only cards (stats, chart) stay borderless: they group content rather than being
     // interactive components, so WCAG 1.4.11 does not apply to them the same way.
-    <Card style={[styles.card, { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: theme.border }]}>
+    <Card style={[styles.card, { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: theme.border }, boxStyle]}>
       <ThemedText type="sectionTitle" themeColor="textSecondary">
         {label}
       </ThemedText>

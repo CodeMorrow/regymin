@@ -35,6 +35,7 @@ export default function RootLayout() {
             {/* The detail screens, and the only ones with a native header: each needs the
                 back button, and each takes its title from what you opened. */}
             <Stack.Screen name="exercise" options={{ headerShown: true, headerBackTitle: 'Back' }} />
+            <Stack.Screen name="review" options={{ headerShown: true, headerBackTitle: 'Back' }} />
             <Stack.Screen name="finisher" options={{ headerShown: true, headerBackTitle: 'Back' }} />
           </Stack>
           {faultMenu ? <FaultBanner /> : null}

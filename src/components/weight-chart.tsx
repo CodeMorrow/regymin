@@ -28,6 +28,8 @@ interface WeightChartProps extends ViewProps {
   height?: number;
   /** Drawn as a dashed reference line when it falls inside the plotted range. */
   goalWeight?: number | null;
+  /** The average line alone, for a headline card: no axes, dots or legend. */
+  compact?: boolean;
 }
 
 export function WeightChart({
@@ -37,6 +39,7 @@ export function WeightChart({
   asOfDate,
   height = 150,
   goalWeight = null,
+  compact = false,
   style,
   ...rest
 }: WeightChartProps) {
@@ -60,6 +63,33 @@ export function WeightChart({
   );
 
   if (!hasData) return null;
+
+  if (compact) {
+    if (!linePoints) return null;
+    return (
+      <View
+        style={style}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`Seven day average weight, ${windowDays} days to ${formatDay(asOfDate ?? toDateKey(new Date()))}.`}
+        {...rest}>
+        <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+          {/* A single averaged day makes no line, so it is drawn as a point. */}
+          {!linePoints.includes(' ') ? (
+            <Circle cx={Number(linePoints.split(',')[0])} cy={Number(linePoints.split(',')[1])} r={3} fill={theme.accent} />
+          ) : null}
+          <Polyline
+            points={linePoints}
+            fill="none"
+            stroke={theme.accent}
+            strokeWidth={3.5}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        </Svg>
+      </View>
+    );
+  }
 
   const startLabel = formatDay(toDateKey(subDays(parseISO(asOfDate ?? toDateKey(new Date())), windowDays - 1)));
 

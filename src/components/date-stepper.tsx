@@ -2,6 +2,7 @@ import { Pressable, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { formatDay } from '@/lib/dates';
 import { EARLIEST_DAY } from '@/lib/linked-day';
@@ -16,6 +17,7 @@ export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
   // Not a bare `new Date()`: nothing re-renders at midnight, so a stepper left open
   // overnight went on calling yesterday "Today".
   const today = useToday();
+  const theme = useTheme();
   const isToday = date === today;
 
   const shift = (deltaDays: number) => onChange(shiftDay(date, deltaDays));
@@ -32,7 +34,7 @@ export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
       <Pressable
         onPress={() => shift(-1)}
         disabled={previousDisabled}
-        style={({ pressed }) => [styles.arrow, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.arrow, { backgroundColor: theme.backgroundElement }, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel="Previous day">
         <ThemedText style={[styles.chevron, previousDisabled && styles.chevronDisabled]} themeColor="text">
@@ -47,7 +49,7 @@ export function DateStepper({ date, onChange, disabled }: DateStepperProps) {
       <Pressable
         onPress={() => shift(1)}
         disabled={nextDisabled}
-        style={({ pressed }) => [styles.arrow, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.arrow, { backgroundColor: theme.backgroundElement }, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel="Next day">
         <ThemedText style={[styles.chevron, nextDisabled && styles.chevronDisabled]} themeColor="text">
@@ -81,6 +83,7 @@ const styles = StyleSheet.create({
   arrow: {
     width: 44,
     height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },

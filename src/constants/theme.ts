@@ -37,6 +37,8 @@ export const Colors = {
     accent: '#077271',
     accentText: '#ffffff',
     danger: '#C62B2E',
+    // Goal progress and finished work; teal stays for actions and your own data line.
+    goal: '#8A5300',
   },
   dark: {
     text: '#ffffff',
@@ -57,6 +59,7 @@ export const Colors = {
     // the brand rather than reading as a flat cut-out.
     accentText: '#00201F',
     danger: '#FF6B6E',
+    goal: '#FFB454',
   },
 } as const;
 

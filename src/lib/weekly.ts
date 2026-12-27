@@ -242,6 +242,9 @@ export interface NonNegotiable {
    *  failed, and must not render as three broken promises because height is blank. */
   met: boolean | null;
   detail: string;
+  /** What was done out of what was asked. `done` is null exactly when `met` is. */
+  done: number | null;
+  of: number;
 }
 
 /**
@@ -266,8 +269,8 @@ export function nonNegotiables(
   const daysOf = (pct: number) => Math.round((pct / 100) * 7);
   const score = (pct: number | null): Omit<NonNegotiable, 'label'> =>
     pct == null
-      ? { met: null, detail: 'No target set' }
-      : { met: daysOf(pct) >= SOLID_ADHERENCE_DAYS, detail: `${daysOf(pct)} of 7 days` };
+      ? { met: null, detail: 'No target set', done: null, of: 7 }
+      : { met: daysOf(pct) >= SOLID_ADHERENCE_DAYS, detail: `${daysOf(pct)} of 7 days`, done: daysOf(pct), of: 7 };
 
   return [
     { label: 'Protein', ...score(proteinPct) },
@@ -276,6 +279,8 @@ export function nonNegotiables(
       label: 'Training',
       met: workouts.logged >= workouts.planned,
       detail: `${workouts.logged} of ${workouts.planned} sessions`,
+      done: workouts.logged,
+      of: workouts.planned,
     },
   ];
 }

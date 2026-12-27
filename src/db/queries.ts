@@ -104,6 +104,22 @@ export async function getFirstEntryDate(db: SQLiteDatabase): Promise<string | nu
   return row?.date ?? null;
 }
 
+export async function getLastWeighInDate(db: SQLiteDatabase, onOrBefore: string): Promise<string | null> {
+  const row = await db.getFirstAsync<{ date: string | null }>(
+    'SELECT MAX(date) as date FROM daily_entries WHERE weight IS NOT NULL AND date <= ?',
+    [onOrBefore]
+  );
+  return row?.date ?? null;
+}
+
+export async function getLastWeightBefore(db: SQLiteDatabase, date: string): Promise<number | null> {
+  const row = await db.getFirstAsync<{ weight: number }>(
+    'SELECT weight FROM daily_entries WHERE weight IS NOT NULL AND date < ? ORDER BY date DESC LIMIT 1',
+    [date]
+  );
+  return row?.weight ?? null;
+}
+
 export async function listDailyEntries(db: SQLiteDatabase, limit?: number): Promise<DailyEntry[]> {
   const rows = await db.getAllAsync<DailyEntryRow>(
     `SELECT * FROM daily_entries ORDER BY date DESC${limit ? ' LIMIT ?' : ''}`,
