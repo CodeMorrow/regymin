@@ -172,6 +172,13 @@ describe('the History screen', () => {
     expect(screen.getByText('Run, 27:00')).toBeTruthy();
   });
 
+  it('keeps the time of a run with no distance to pace it', async () => {
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', runDistanceMi: 0, runDurationSec: 1620 })]);
+    await renderHistory();
+
+    expect(await screen.findByText('Run, 0 mi, 27:00')).toBeTruthy();
+  });
+
   it('speaks the whole row from its one button', async () => {
     mocked.listDailyEntries.mockResolvedValue([
       entry({ date: '2026-08-12', weight: 228.4, finisher: 'Core Ladder' }),
@@ -267,6 +274,9 @@ describe('the History screen', () => {
 
     expect(await screen.findByLabelText('See the Core session on Wed, Aug 12')).toBeTruthy();
     expect(screen.queryByLabelText('See the Upper A session on Wed, Aug 12')).toBeNull();
+    // The retired name is spoken by the row's button, and the link stays reachable by VoiceOver.
+    expect(screen.getByLabelText('Edit Wed, Aug 12, Upper A')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'See the Core session on Wed, Aug 12', includeHiddenElements: false })).toBeTruthy();
   });
 
   it('does not offer to open a session under a program that no longer exists', async () => {

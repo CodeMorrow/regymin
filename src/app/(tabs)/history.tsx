@@ -123,6 +123,7 @@ export default function HistoryScreen() {
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={failure}
+          ListHeaderComponentStyle={styles.dailyHeader}
           ListEmptyComponent={loadFailed ? null : <Empty message="Nothing logged yet. Your first entry starts the trend." />}
           renderItem={({ item, index }) => (
             <DayRow
@@ -201,7 +202,8 @@ function DayRow({
   // Retired program names still sit in old rows, and the Lifting screen cannot show one, so
   // they are named but not linked.
   const programs = session?.programs ?? [];
-  const spoken = [day, entry.weight != null ? `${formatWeight(entry.weight)} lb` : null, detail];
+  const retired = programs.filter((program) => !canOpenSession(program));
+  const spoken = [day, entry.weight != null ? `${formatWeight(entry.weight)} lb` : null, ...retired, detail];
 
   return (
     <View
@@ -236,11 +238,11 @@ function DayRow({
               <SymbolView name="chevron.right" size={11} tintColor={theme.accent} />
             </Pressable>
           ) : (
-            <View key={program} pointerEvents="none">
+            <Silent key={program}>
               <ThemedText type="small" themeColor="textSecondary">
                 {program}
               </ThemedText>
-            </View>
+            </Silent>
           )
         )}
         {detail !== '' && (
@@ -310,7 +312,7 @@ function describeDay(entry: DailyEntry, lifted: boolean): string {
     const pace = runPace(entry.runDistanceMi, entry.runDurationSec);
     const distance = entry.runDistanceMi != null ? `${entry.runDistanceMi} mi` : null;
     const time = entry.runDurationSec != null ? formatDuration(entry.runDurationSec) : null;
-    parts.push(`Run, ${pace ? `${distance} at ${pace}` : (distance ?? time)}`);
+    parts.push(`Run, ${pace ? `${distance} at ${pace}` : [distance, time].filter(Boolean).join(', ')}`);
   }
   if (entry.finisher) parts.push(entry.finisher);
 
@@ -353,6 +355,7 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   weekList: { gap: Spacing.two },
+  dailyHeader: { marginBottom: Spacing.two },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
