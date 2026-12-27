@@ -1,3 +1,5 @@
+import { PROGRAM_VARIATIONS, EXTRA_PROGRAM_EXERCISES, PROGRAMS } from '@/constants/exercises';
+import { deloadedExercises } from '@/lib/deload';
 import { setRows, stepSet, stepWeight, strongerThanLast, toggleSet } from '@/lib/set-rows';
 
 describe('setRows', () => {
@@ -23,6 +25,29 @@ describe('setRows', () => {
 
   it('keeps every logged set, even past the target', () => {
     expect(setRows('5,5,5', 2, null, '5')).toHaveLength(3);
+  });
+});
+
+describe('a suggestion that would be saved', () => {
+  it('is always a number, for every exercise in every program and deload week', () => {
+    const scheduled = PROGRAMS.flatMap((program) =>
+      Object.values(PROGRAM_VARIATIONS[program]).flatMap((list) => [...list, ...deloadedExercises(program, list)])
+    );
+    for (const { targetReps } of [...scheduled, ...Object.values(EXTRA_PROGRAM_EXERCISES).flat()]) {
+      expect([targetReps, setRows('', 1, null, targetReps)[0].value]).toEqual([
+        targetReps,
+        expect.stringMatching(/^\d+(s|yd|min)?$/),
+      ]);
+    }
+  });
+
+  it('keeps minutes as minutes and steps them by one', () => {
+    expect(setRows('', 1, null, '10 min')[0].value).toBe('10min');
+    expect(stepSet('10min', 0, 1)).toBe('11min');
+  });
+
+  it('never offers unreadable text from last time', () => {
+    expect(setRows('', 1, 'AMRAP', 'AMRAP')[0].value).toBe('1');
   });
 });
 
@@ -56,6 +81,7 @@ describe('stepWeight', () => {
     expect(stepWeight('65', null, 5)).toBe('70');
     expect(stepWeight('', 27.5, -5)).toBe('22.5');
     expect(stepWeight('2.5', null, -5)).toBe('0');
+    expect(stepWeight('5.1', null, -5)).toBe('0.1');
   });
 
   it('gives nothing when there is nothing to step from, or the text is unreadable', () => {

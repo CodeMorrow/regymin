@@ -39,7 +39,9 @@ function describeRirOption(value: string): string {
 
 /** "Last: 185 lb × 8,8,7 (Aug 4)", or a nudge when there is nothing to beat yet. */
 function describePrevious(entry: LiftEntry | null | undefined, metric: Metric): string {
-  if (!entry) return 'No previous session logged';
+  // Unread is not empty: only a read that found nothing may say there is nothing.
+  if (entry === undefined) return 'Last session unavailable';
+  if (entry === null) return 'No previous session logged';
   return `Last: ${describeLiftSession(entry, metric)} (${formatDay(entry.date)})`;
 }
 

@@ -437,7 +437,7 @@ describe('the Lifting screen', () => {
       mockParams = { date: 'banana', program: 'Core' };
       await view.rerender(<LiftingScreen />);
 
-      await waitFor(() => expect(screen.getByLabelText(/^Choose session/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByLabelText('Choose session, Core')).toBeTruthy());
       expect(datesRead()).not.toContain('banana');
     });
 
@@ -1194,5 +1194,49 @@ describe('one exercise at a time', () => {
     expect(screen.getByText('Stronger than last time')).toBeTruthy();
     expect(screen.getByText(`${first.name}: 70 lb × 8`)).toBeTruthy();
     expect(screen.queryByText(new RegExp(`^${second.name}:`))).toBeNull();
+  });
+
+  it("does not fill another day's weight when this day's last session cannot be read", async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mocked.getPreviousLiftEntry.mockImplementation(async (_db, name) => (name === first.name ? last(185, '8') : null));
+    await renderLifting();
+    await waitFor(() => expect(screen.getByLabelText(`${first.name}, set 1, 8 reps, tap when done`)).toBeTruthy());
+    mocked.getPreviousLiftEntry.mockRejectedValue(new Error('database is locked'));
+    await pick('Previous day');
+
+    await waitFor(() => expect(screen.getByText('Last session unavailable')).toBeTruthy());
+    await logSets(1);
+    await save();
+    expect(saved()).toEqual([expect.objectContaining({ weight: null, reps: '6' })]);
+  });
+
+  it("fills last time's band", async () => {
+    const band = exercisesFor('Full Body', 'A').find((e) => exerciseByName(e.name)?.load === 'band')!.name;
+    mocked.getPreviousLiftEntry.mockImplementation(async (_db, name) =>
+      name === band ? { ...last(0, '12'), exerciseName: band, weight: null, loadLabel: 'Green' } : null
+    );
+    await renderLifting();
+    await goTo(band);
+    await waitFor(() => expect(screen.getByLabelText(`${band}, set 1, 12 reps, tap when done`)).toBeTruthy());
+    await logSets(1);
+    await save();
+
+    expect(saved()).toEqual([expect.objectContaining({ loadLabel: 'Green' })]);
+  });
+
+  it('shows a stored rating before every set is done, so it can be cleared', async () => {
+    mocked.listLiftEntriesForDate.mockResolvedValue([{ ...last(65, '8'), rir: 2 }]);
+    await render(<LiftingScreen />);
+    await pick('Full Body');
+    await waitFor(() => expect(screen.getByLabelText(/^Exercise 2 of/)).toBeTruthy());
+    await goTo(first.name);
+
+    expect(screen.getByLabelText(`${first.name}, 2 reps left in reserve`)).toBeTruthy();
+  });
+
+  it('offers no finish until every exercise has a set', async () => {
+    await renderLifting();
+    await logSets(1);
+    expect(screen.queryByLabelText('Finish session')).toBeNull();
   });
 });
