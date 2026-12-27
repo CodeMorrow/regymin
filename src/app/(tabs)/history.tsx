@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { FlatList, Pressable, StyleSheet } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { FlatList, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { Card } from '@/components/card';
 import { LoadFailure } from '@/components/load-failure';
@@ -9,12 +10,22 @@ import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BottomTabInset, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { SELECTABLE_PROGRAMS } from '@/constants/exercises';
-import { listDailyEntries, listLiftDays } from '@/db/queries';
-import type { DailyEntry } from '@/db/schema';
-import { allWeeklySummaries, formatDuration, formatWeight, runPace, type WeeklySummary } from '@/lib/calculations';
+import { useTheme } from '@/hooks/use-theme';
+import { getSettings, listAllLiftDates, listDailyEntries, listLiftDays } from '@/db/queries';
+import type { DailyEntry, Settings } from '@/db/schema';
+import {
+  allWeeklySummaries,
+  formatDuration,
+  formatWeight,
+  plannedSessionDays,
+  runPace,
+  workoutCompletion,
+  type WeeklySummary,
+} from '@/lib/calculations';
 import { formatDay } from '@/lib/dates';
+import { movesTowardGoal } from '@/lib/goal';
 import { blankDailyEntry } from '@/lib/log-form';
 
 type Mode = 'Daily' | 'Weekly';
@@ -28,6 +39,9 @@ export default function HistoryScreen() {
   /** Which days have a session on them, and under which program, so a day can open the
    *  lifts it belongs to rather than only the numbers logged against it. */
   const [liftDays, setLiftDays] = useState<Record<string, { dayType: string; programs: string[] }>>({});
+  /** Days with a training session (mobility and core left out), for the weekly session count. */
+  const [trainingDates, setTrainingDates] = useState<string[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
 
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -38,10 +52,17 @@ export default function HistoryScreen() {
         // allWeeklySummaries needs every entry to honor its "from the first logged
         // entry" contract. At realistic personal-app scale (one row/day, single user)
         // even a decade of daily use is a few thousand small rows -- cheap to load.
-        const [all, sessions] = await Promise.all([listDailyEntries(db), listLiftDays(db)]);
+        const [all, sessions, trained, stored] = await Promise.all([
+          listDailyEntries(db),
+          listLiftDays(db),
+          listAllLiftDates(db),
+          getSettings(db),
+        ]);
         if (signal.cancelled) return;
         setEntries(all);
         setLiftDays(Object.fromEntries(sessions.map((s) => [s.date, s])));
+        setTrainingDates(trained);
+        setSettings(stored);
         setLoadFailed(false);
       } catch (error) {
         console.error('Failed to load history:', error);
@@ -82,8 +103,19 @@ export default function HistoryScreen() {
     [mode, entries]
   );
 
+  // shortcut: past weeks are counted against today's schedule; the app stores no schedule history.
+  const planned = settings ? plannedSessionDays(settings.trainingDays, settings.runDays) : undefined;
+  const goal = settings?.goalWeight ?? null;
+
   return (
-    <Screen scroll={false} header={<SegmentedControl options={MODES} value={mode} onChange={setMode} bold />}>
+    <Screen
+      scroll={false}
+      header={
+        <>
+          <ThemedText type="title">History</ThemedText>
+          <SegmentedControl options={MODES} value={mode} onChange={setMode} bold />
+        </>
+      }>
       {mode === 'Daily' ? (
         <FlatList
           data={days}
@@ -92,83 +124,169 @@ export default function HistoryScreen() {
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={failure}
           ListEmptyComponent={loadFailed ? null : <Empty message="Nothing logged yet. Your first entry starts the trend." />}
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => router.push({ pathname: '/log', params: { date: item.date } })}
-              style={({ pressed }) => pressed && styles.pressed}
-              accessibilityRole="button"
-              accessibilityLabel={`Edit ${item.date}`}>
-              <Card style={styles.row}>
-                <ThemedView style={styles.rowLeft}>
-                  <ThemedText type="defaultBold">{formatDay(item.date, { weekday: true })}</ThemedText>
-                  {/* What you actually did, not just what the day was labelled. The run and
-                      the finisher were recorded and then never appeared again anywhere. */}
-                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                    {describeDay(item, liftDays[item.date]?.dayType)}
-                  </ThemedText>
-                  {/* Retired program names still sit in old rows, and the Lifting screen
-                      cannot show one -- linking there would open the right date under the
-                      wrong session. */}
-                  {(liftDays[item.date]?.programs ?? []).filter(canOpenSession).map((program, _, openable) => (
-                    <Pressable
-                      key={program}
-                      onPress={() => router.push({ pathname: '/lifting', params: { date: item.date, program } })}
-                      hitSlop={8}
-                      accessibilityRole="link"
-                      accessibilityLabel={`See the ${program} session on ${item.date}`}>
-                      <ThemedText type="small" themeColor="accent">
-                        {openable.length > 1 ? `See ${program}` : 'See the session'}
-                      </ThemedText>
-                    </Pressable>
-                  ))}
-                </ThemedView>
-                <ThemedView style={styles.rowRight}>
-                  <ThemedText type="defaultBold" numberOfLines={1}>
-                    {item.weight != null ? formatWeight(item.weight) : '—'}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {item.weight != null ? 'lb' : ''}
-                  </ThemedText>
-                </ThemedView>
-              </Card>
-            </Pressable>
+          renderItem={({ item, index }) => (
+            <DayRow
+              entry={item}
+              session={liftDays[item.date]}
+              first={index === 0}
+              last={index === days.length - 1}
+              onOpenDay={() => router.push({ pathname: '/log', params: { date: item.date } })}
+              onOpenSession={(program) => router.push({ pathname: '/lifting', params: { date: item.date, program } })}
+            />
           )}
         />
       ) : (
         <FlatList
           data={weeks}
           keyExtractor={(item) => item.weekStart}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, styles.weekList]}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={failure}
           ListEmptyComponent={loadFailed ? null : <Empty message="Nothing logged yet." />}
-          renderItem={({ item }) => (
-            <Card style={styles.weekCard}>
-              <ThemedView style={styles.weekHeading}>
-                <ThemedText type="defaultBold">Week of {formatDay(item.weekStart, { weekday: true })}</ThemedText>
-                <ThemedText
-                  type="smallBold"
-                  themeColor={
-                    item.changeFromPriorWeek == null ? 'textSecondary' : item.changeFromPriorWeek > 0 ? 'danger' : 'accent'
-                  }>
-                  {item.changeFromPriorWeek != null
-                    ? `${item.changeFromPriorWeek > 0 ? '+' : ''}${item.changeFromPriorWeek.toFixed(1)} lb`
-                    : '—'}
-                </ThemedText>
-              </ThemedView>
-              <ThemedView style={styles.weekGrid}>
-                <WeekStat label="Avg weight" value={item.avgWeight != null ? formatWeight(item.avgWeight) : '—'} />
-                <WeekStat label="Avg cal" value={item.avgCalories != null ? item.avgCalories.toFixed(0) : '—'} />
-                <WeekStat label="Protein" value={item.avgProtein != null ? `${item.avgProtein.toFixed(0)}g` : '—'} />
-                <WeekStat label="Water" value={item.avgWater != null ? `${item.avgWater.toFixed(0)}oz` : '—'} />
-                <WeekStat label="Sleep" value={item.avgSleepHours != null ? `${item.avgSleepHours.toFixed(1)}h` : '—'} />
-                <WeekStat label="Energy" value={item.avgEnergy != null ? `${item.avgEnergy.toFixed(1)}/5` : '—'} />
-              </ThemedView>
-            </Card>
-          )}
+          ListFooterComponent={
+            goal != null && weeks.length > 0 ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                Color follows your goal: teal moves toward it, amber moves away, in every phase.
+              </ThemedText>
+            ) : null
+          }
+          renderItem={({ item }) => {
+            const sessions = workoutCompletion(entries, item.weekStart, trainingDates, planned);
+            return (
+              <Card style={styles.weekCard}>
+                <ThemedView style={styles.weekHeading}>
+                  <ThemedText type="defaultBold">Week of {formatDay(item.weekStart)}</ThemedText>
+                  <WeekChange week={item} goal={goal} />
+                </ThemedView>
+                <ThemedView style={styles.weekGrid}>
+                  <WeekStat label="Weight" value={item.avgWeight != null ? formatWeight(item.avgWeight) : '—'} />
+                  <WeekStat
+                    label="Calories"
+                    value={item.avgCalories != null ? Math.round(item.avgCalories).toLocaleString('en-US') : '—'}
+                  />
+                  <WeekStat label="Protein" value={item.avgProtein != null ? `${item.avgProtein.toFixed(0)}g` : '—'} />
+                  <WeekStat label="Sessions" value={`${sessions.logged}/${sessions.planned}`} />
+                </ThemedView>
+              </Card>
+            );
+          }}
         />
       )}
     </Screen>
+  );
+}
+
+/**
+ * One day in the list. The row's button is a sibling behind the content, not its parent, so each
+ * session link stays reachable by VoiceOver instead of being swallowed by the row.
+ */
+function DayRow({
+  entry,
+  session,
+  first,
+  last,
+  onOpenDay,
+  onOpenSession,
+}: {
+  entry: DailyEntry;
+  session: { dayType: string; programs: string[] } | undefined;
+  first: boolean;
+  last: boolean;
+  onOpenDay: () => void;
+  onOpenSession: (program: string) => void;
+}) {
+  const theme = useTheme();
+  const day = formatDay(entry.date, { weekday: true });
+  const detail = describeDay(entry, session != null);
+  // Retired program names still sit in old rows, and the Lifting screen cannot show one, so
+  // they are named but not linked.
+  const programs = session?.programs ?? [];
+  const spoken = [day, entry.weight != null ? `${formatWeight(entry.weight)} lb` : null, detail];
+
+  return (
+    <View
+      style={[
+        styles.row,
+        { backgroundColor: theme.backgroundElement },
+        first && styles.firstRow,
+        last && styles.lastRow,
+        !first && { borderTopWidth: 1, borderTopColor: theme.backgroundSelected },
+      ]}>
+      <Pressable
+        onPress={onOpenDay}
+        style={({ pressed }) => [StyleSheet.absoluteFill, pressed && { backgroundColor: theme.backgroundSelected }]}
+        accessibilityRole="button"
+        accessibilityLabel={`Edit ${spoken.filter(Boolean).join(', ')}`}
+      />
+      <View style={styles.rowLeft} pointerEvents="box-none">
+        <Silent>
+          <ThemedText type="defaultBold">{day}</ThemedText>
+        </Silent>
+        {programs.map((program) =>
+          canOpenSession(program) ? (
+            <Pressable
+              key={program}
+              onPress={() => onOpenSession(program)}
+              style={({ pressed }) => [styles.sessionLink, pressed && styles.pressed]}
+              accessibilityRole="link"
+              accessibilityLabel={`See the ${program} session on ${day}`}>
+              <ThemedText type="small" themeColor="accent">
+                {program}
+              </ThemedText>
+              <SymbolView name="chevron.right" size={11} tintColor={theme.accent} />
+            </Pressable>
+          ) : (
+            <View key={program} pointerEvents="none">
+              <ThemedText type="small" themeColor="textSecondary">
+                {program}
+              </ThemedText>
+            </View>
+          )
+        )}
+        {detail !== '' && (
+          <Silent>
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+              {detail}
+            </ThemedText>
+          </Silent>
+        )}
+      </View>
+      <Silent style={styles.rowRight}>
+        <ThemedText type="defaultBold" style={styles.number}>
+          {entry.weight != null ? formatWeight(entry.weight) : '—'}
+        </ThemedText>
+        <SymbolView name="chevron.right" size={14} tintColor={theme.textSecondary} />
+      </Silent>
+    </View>
+  );
+}
+
+/** Text the row's button already speaks: taps fall through to it, and VoiceOver skips it. */
+function Silent({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+  return (
+    <View style={style} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {children}
+    </View>
+  );
+}
+
+/** The week's change in average weight, coloured by whether it moved toward the goal. Nothing
+ *  when there is no prior week to measure against. */
+function WeekChange({ week, goal }: { week: WeeklySummary; goal: number | null }) {
+  const theme = useTheme();
+  if (week.changeFromPriorWeek == null || week.avgWeight == null) return null;
+  // Read at the tenth it is shown at, so "0.0" never carries an arrow or a colour.
+  const change = Number(week.changeFromPriorWeek.toFixed(1));
+  const toward = movesTowardGoal(week.avgWeight, change, goal);
+  return (
+    <ThemedView type="backgroundSelected" style={styles.pill}>
+      <ThemedText
+        type="smallBold"
+        style={{ color: toward == null ? theme.textSecondary : toward ? theme.accent : theme.goal }}>
+        {change > 0 ? '↑ ' : change < 0 ? '↓ ' : ''}
+        {Math.abs(change).toFixed(1)} lb
+      </ThemedText>
+    </ThemedView>
   );
 }
 
@@ -178,26 +296,25 @@ function canOpenSession(program: string | undefined): program is string {
 }
 
 /**
- * The one line under the date: what the day held, in the order it matters.
+ * What the day held besides its lifting sessions, which are listed above this line.
  *
- * The program comes from the sets actually logged rather than the workout label, because
- * the label is a plan and the sets are a fact -- a Monday session done on Tuesday is
- * labelled Rest and is still a session.
+ * With sets logged, the workout label is dropped: the label is a plan and the sets are a fact --
+ * a Monday session done on Tuesday is labelled Rest and is still a session.
  */
-function describeDay(entry: DailyEntry, program: string | undefined): string {
+function describeDay(entry: DailyEntry, lifted: boolean): string {
   const parts: string[] = [];
-  if (program) parts.push(program);
-  else if (entry.workoutType) parts.push(entry.workoutType);
+  const ran = entry.runDistanceMi != null || entry.runDurationSec != null;
+  if (!lifted && entry.workoutType && !(ran && entry.workoutType === 'Run')) parts.push(entry.workoutType);
 
-  if (entry.runDistanceMi != null || entry.runDurationSec != null) {
+  if (ran) {
     const pace = runPace(entry.runDistanceMi, entry.runDurationSec);
     const distance = entry.runDistanceMi != null ? `${entry.runDistanceMi} mi` : null;
     const time = entry.runDurationSec != null ? formatDuration(entry.runDurationSec) : null;
-    parts.push([distance, time, pace].filter(Boolean).join(' · '));
+    parts.push(`Run, ${pace ? `${distance} at ${pace}` : (distance ?? time)}`);
   }
   if (entry.finisher) parts.push(entry.finisher);
 
-  return parts.length > 0 ? parts.join(' · ') : 'No workout logged';
+  return parts.join(' · ');
 }
 
 function Empty({ message }: { message: string }) {
@@ -211,7 +328,7 @@ function Empty({ message }: { message: string }) {
 function WeekStat({ label, value }: { label: string; value: string }) {
   return (
     <ThemedView style={styles.weekStat}>
-      <ThemedText type="defaultBold" numberOfLines={1}>
+      <ThemedText type="defaultBold" style={styles.number} numberOfLines={1}>
         {value}
       </ThemedText>
       <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
@@ -228,7 +345,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: Spacing.four,
     paddingBottom: BottomTabInset + Spacing.five,
-    gap: Spacing.two,
   },
   emptyText: {
     textAlign: 'center',
@@ -236,22 +352,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.four,
   },
   pressed: { opacity: 0.7 },
+  weekList: { gap: Spacing.two },
   row: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     gap: Spacing.two,
-    minHeight: 60,
+    minHeight: 56,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    overflow: 'hidden',
   },
-  // Shrinkable so a long workout label truncates rather than pushing the weight off-row.
-  rowLeft: { gap: Spacing.half, flexShrink: 1, minWidth: 0, backgroundColor: 'transparent' },
-  rowRight: {
+  firstRow: { borderTopLeftRadius: Spacing.four, borderTopRightRadius: Spacing.four },
+  lastRow: { borderBottomLeftRadius: Spacing.four, borderBottomRightRadius: Spacing.four },
+  rowLeft: { flex: 1, minWidth: 0 },
+  // Sized to its text so the rest of the row still opens the day.
+  sessionLink: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: Spacing.half,
-    flexShrink: 0,
-    backgroundColor: 'transparent',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: Spacing.one,
+    minHeight: 44,
+    minWidth: 44,
+    paddingRight: Spacing.three,
   },
+  rowRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  number: { fontFamily: Fonts.rounded, fontVariant: ['tabular-nums'] },
+  pill: { borderRadius: Spacing.three, paddingHorizontal: Spacing.two, paddingVertical: Spacing.half },
   weekCard: { gap: Spacing.three },
   weekHeading: {
     flexDirection: 'row',
@@ -268,5 +394,5 @@ const styles = StyleSheet.create({
     rowGap: Spacing.three,
     backgroundColor: 'transparent',
   },
-  weekStat: { flexBasis: '33%', minWidth: 0, gap: Spacing.half, backgroundColor: 'transparent' },
+  weekStat: { flexBasis: '25%', minWidth: 0, gap: Spacing.half, backgroundColor: 'transparent' },
 });
