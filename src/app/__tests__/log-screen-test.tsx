@@ -1875,6 +1875,14 @@ describe('the redesigned layout', () => {
     expect(weight().props.value).toBe('197.7');
   });
 
+  it('does not step over text it cannot read', async () => {
+    mocked.getLastWeightBefore.mockResolvedValue(197.5);
+    await renderLog();
+    await fireEvent.changeText(weight(), '.');
+    await fireEvent.press(screen.getByLabelText('0.2 more'));
+    expect(weight().props.value).toBe('.');
+  });
+
   it('invents no weight when there is none to start from', async () => {
     await renderLog();
     expect(screen.queryByLabelText(/^Start from/)).toBeNull();
