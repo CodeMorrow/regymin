@@ -16,7 +16,7 @@ appId: com.jmorrow3906.regymin
 - tapOn: 'History'
 - assertVisible: 'Weekly' # the Daily/Weekly control, src/app/(tabs)/history.tsx
 - tapOn: 'Lifting'
-- assertVisible: 'Push/Pull' # the program chips, src/app/(tabs)/lifting.tsx
+- assertVisible: 'Choose session, .*' # the session title button, src/app/(tabs)/lifting.tsx
 - tapOn: 'Settings'
 - assertVisible: 'Your targets' # src/app/(tabs)/settings.tsx (the tab is also labelled Settings, so not that)
 # expo-sharing: the native share sheet opens for a database backup.
