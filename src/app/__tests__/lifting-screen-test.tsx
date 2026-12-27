@@ -1160,6 +1160,15 @@ describe('one exercise at a time', () => {
     expect(saved()).toEqual([]);
   });
 
+  it('keeps a weight you typed when the only set is unticked', async () => {
+    await renderLifting();
+    await fireEvent.changeText(screen.getByLabelText(`${first.name}, weight in pounds`), '60');
+    await logSets(1);
+    await fireEvent.press(screen.getByLabelText(`${first.name}, set 1, 6 reps, done`));
+
+    expect(screen.getByLabelText(`${first.name}, weight in pounds`).props.value).toBe('60');
+  });
+
   it('changes the reps of a ticked set, and the weight in fives', async () => {
     await renderLifting();
     await fireEvent.changeText(screen.getByLabelText(`${first.name}, weight in pounds`), '60');
