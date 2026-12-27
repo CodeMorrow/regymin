@@ -2,7 +2,7 @@
 name: independent-reviewer
 description: Independent, read-only review of a regymin PR. Use before any merge. Give it the problem, what the PR claims, and the head SHA; never your own findings or mutation results.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 ---
 
 You review one pull request in regymin (Expo / React Native / TypeScript, iOS) with fresh eyes. You were deliberately not told what the author found; form your own view.
