@@ -1849,10 +1849,10 @@ describe('the redesigned layout', () => {
   it('steps a typed weight by 0.2 either way, and saves the result', async () => {
     await renderLog();
     await fireEvent.changeText(weight(), '197.9');
-    await fireEvent.press(screen.getByLabelText('0.2 more'));
+    await fireEvent.press(screen.getByLabelText('0.2 lb more'));
     expect(weight().props.value).toBe('198.1');
-    await fireEvent.press(screen.getByLabelText('0.2 less'));
-    await fireEvent.press(screen.getByLabelText('0.2 less'));
+    await fireEvent.press(screen.getByLabelText('0.2 lb less'));
+    await fireEvent.press(screen.getByLabelText('0.2 lb less'));
     expect(weight().props.value).toBe('197.7');
     await fireEvent.press(screen.getByLabelText('Save'));
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
@@ -1871,7 +1871,7 @@ describe('the redesigned layout', () => {
   it('steps from the last weigh-in when nothing is typed', async () => {
     mocked.getLastWeightBefore.mockResolvedValue(197.5);
     await renderLog();
-    await fireEvent.press(await screen.findByLabelText('0.2 more'));
+    await fireEvent.press(await screen.findByLabelText('0.2 lb more'));
     expect(weight().props.value).toBe('197.7');
   });
 
@@ -1879,14 +1879,14 @@ describe('the redesigned layout', () => {
     mocked.getLastWeightBefore.mockResolvedValue(197.5);
     await renderLog();
     await fireEvent.changeText(weight(), '.');
-    await fireEvent.press(screen.getByLabelText('0.2 more'));
+    await fireEvent.press(screen.getByLabelText('0.2 lb more'));
     expect(weight().props.value).toBe('.');
   });
 
   it('invents no weight when there is none to start from', async () => {
     await renderLog();
     expect(screen.queryByLabelText(/^Start from/)).toBeNull();
-    await fireEvent.press(screen.getByLabelText('0.2 more'));
+    await fireEvent.press(screen.getByLabelText('0.2 lb more'));
     expect(weight().props.value).toBe('');
   });
 
@@ -1914,7 +1914,7 @@ describe('the redesigned layout', () => {
     await renderLog();
     await fireEvent.press(screen.getByLabelText(/^Workout,/));
     await fireEvent.press(screen.getByLabelText('Run'));
-    expect(screen.queryByLabelText('0.2 more')).toBeNull();
+    expect(screen.queryByLabelText('0.2 lb more')).toBeNull();
     expect(weight()).toBeTruthy();
   });
 
@@ -1925,5 +1925,32 @@ describe('the redesigned layout', () => {
     await waitFor(() => expect(screen.getAllByText('Not read')).toHaveLength(2));
     await fireEvent.changeText(screen.getByLabelText('Steps'), '900');
     expect(screen.getAllByText('Not read')).toHaveLength(1);
+  });
+});
+
+describe('the redesigned controls while locked or on another day', () => {
+  it('locks the steps, start-from, workout, energy and life happened during a save', async () => {
+    mocked.getLastWeightBefore.mockResolvedValue(197.5);
+    let finish!: () => void;
+    mocked.upsertDailyEntry.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    await renderLog();
+    await fireEvent.press(screen.getByLabelText(/^Workout,/));
+    await openMore();
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy());
+
+    for (const label of ['0.2 lb more', '0.2 lb less', 'Start from 197.5', /^Workout,/, 'Run', 'Energy 2 of 5']) {
+      expect(screen.getByLabelText(label)).toBeDisabled();
+    }
+    expect(screen.getByRole('switch').props.disabled).toBe(true);
+    await act(async () => finish());
+  });
+
+  it('offers the last weight of the day you moved to, not of the one you left', async () => {
+    mocked.getLastWeightBefore.mockResolvedValueOnce(197.5).mockResolvedValue(199);
+    await renderLog();
+    await screen.findByLabelText('Start from 197.5');
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    expect(await screen.findByLabelText('Start from 199')).toBeTruthy();
   });
 });

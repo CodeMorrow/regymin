@@ -29,7 +29,7 @@ export function WeightEntry({ value, onChange, last, note, editable }: WeightEnt
       onPress={() => onChange((from! + delta).toFixed(1))}
       disabled={!canStep}
       accessibilityRole="button"
-      accessibilityLabel={`${STEP} ${delta > 0 ? 'more' : 'less'}`}
+      accessibilityLabel={`${STEP} lb ${delta > 0 ? 'more' : 'less'}`}
       accessibilityState={{ disabled: !canStep }}
       style={[styles.step, { backgroundColor: theme.backgroundSelected }, !canStep && styles.disabled]}>
       <ThemedText type="defaultBold">{text}</ThemedText>
@@ -80,7 +80,8 @@ const styles = StyleSheet.create({
   card: { alignItems: 'center', gap: Spacing.two },
   input: {
     alignSelf: 'stretch',
-    height: 64,
+    // minHeight, so larger Dynamic Type sizes grow the field rather than clip the number.
+    minHeight: 64,
     textAlign: 'center',
     fontFamily: Fonts.rounded,
     fontSize: 56,
