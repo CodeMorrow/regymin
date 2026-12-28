@@ -173,7 +173,8 @@ export default function ExerciseScreen() {
         <LoadFailure what="your history" savingPaused={false} onRetry={() => load({ cancelled: false })} />
       ) : null}
 
-      <Card style={styles.card}>
+      {/* No gap: each row brings its own space, and a gap would sit above every divider. */}
+      <Card>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           Your history
         </ThemedText>
