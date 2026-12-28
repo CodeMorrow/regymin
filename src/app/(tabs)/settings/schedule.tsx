@@ -121,5 +121,5 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   // minWidth:0 so a long place name wraps inside its half rather than widening the row.
-  intentionCell: { flex: 1, minWidth: 0 },
+  intentionCell: { flex: 1, minWidth: 0, backgroundColor: 'transparent' },
 });

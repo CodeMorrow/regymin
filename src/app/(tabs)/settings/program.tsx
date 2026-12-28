@@ -53,13 +53,15 @@ export default function ProgramScreen() {
         {PROGRAMS.map((program) => (
           <ThemedView key={program} style={styles.variationRow}>
             <ThemedText style={styles.variationName}>{program}</ThemedText>
-            <SegmentedControl
-              options={[...VARIATIONS]}
-              value={variations[program] ?? 'A'}
-              onChange={(v) => setVariations((prev) => ({ ...prev, [program]: v as Variation }))}
-              accessibilityLabelFor={(v) => `${program} variation ${v}`}
-              disabled={isBusy || isLoading}
-            />
+            <ThemedView style={styles.variationControl}>
+              <SegmentedControl
+                options={[...VARIATIONS]}
+                value={variations[program] ?? 'A'}
+                onChange={(v) => setVariations((prev) => ({ ...prev, [program]: v as Variation }))}
+                accessibilityLabelFor={(v) => `${program} variation ${v}`}
+                disabled={isBusy || isLoading}
+              />
+            </ThemedView>
           </ThemedView>
         ))}
       </Card>
@@ -120,6 +122,8 @@ const styles = StyleSheet.create({
   },
   // Fixed so the three controls line up under each other rather than stepping in and out
   // with the length of the program name.
+  // Takes what the name leaves; without it the three segments size to their content and C runs off the card.
+  variationControl: { flex: 1, minWidth: 0, backgroundColor: 'transparent' },
   variationName: { width: 92 },
   equipmentRow: {
     flexDirection: 'row',
