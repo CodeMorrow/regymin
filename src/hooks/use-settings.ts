@@ -67,8 +67,7 @@ export function useSettings(apply?: (settings: Settings) => void) {
    * A queued write that does nothing, and says so, if the data was replaced after the form was read. A restore
    * runs from another screen, so a write tapped here could otherwise queue behind it and put old values back.
    */
-  const write = useCallback(async (task: () => Promise<unknown>): Promise<boolean> => {
-    const readFrom = loadedAt.current;
+  const write = useCallback(async (task: () => Promise<unknown>, readFrom = loadedAt.current): Promise<boolean> => {
     const written = await serializeWrite(async () => {
       if (getDataGeneration() !== readFrom) return false;
       await task();
@@ -82,7 +81,10 @@ export function useSettings(apply?: (settings: Settings) => void) {
 
   const retry = useCallback(() => load({ cancelled: false }), [load]);
 
-  return { data, isLoading: isFetching || loadFailed, loadFailed, retry, write };
+  /** For a handler that awaits before it writes: take this at the tap and hand it to `write`. */
+  const readGeneration = useCallback(() => loadedAt.current, []);
+
+  return { readGeneration, data, isLoading: isFetching || loadFailed, loadFailed, retry, write };
 }
 
 /** Save for the screens with a form. Writes `patch` over the stored row, leaving what this screen does not show. */
@@ -90,6 +92,8 @@ export function useSaveSettings({ write, retry }: ReturnType<typeof useSettings>
   const db = useSQLiteContext();
   const { isBusy, run } = useAsyncAction();
   const [saved, setSaved] = useState(false);
+  // "Saved" is about the visit it happened on.
+  useFocusEffect(useCallback(() => setSaved(false), []));
 
   const save = (patch: Partial<Omit<Settings, 'id'>>) =>
     run(

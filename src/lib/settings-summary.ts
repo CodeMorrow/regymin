@@ -40,7 +40,7 @@ export function backupSummary(lastBackup: string | null): string {
   return lastBackup ? `Last cloud backup ${formatDay(toDateKey(new Date(lastBackup)))}` : 'Cloud backup and file exports';
 }
 
-/** The largest deficit, in tens, that keeps the target at or above the floor. Null when even none does. */
+/** A deficit, in tens, that keeps the target at or above the floor; rounding can allow 10 more. Null when none does. */
 export function deficitClearingFloor(tdee: number): number | null {
   const room = Math.floor((tdee - CALORIE_FLOOR) / 10) * 10;
   return room >= 0 ? room : null;

@@ -51,7 +51,7 @@ export default function RemindersScreen() {
     }
   }, []);
   const form = useSettings(apply);
-  const { isLoading, write } = form;
+  const { isLoading, write, readGeneration } = form;
 
   /**
    * Sets a reminder time and tells the phone, immediately.
@@ -61,6 +61,7 @@ export default function RemindersScreen() {
    * because syncReminders replaces the whole schedule rather than diffing it.
    */
   const applyReminder = async (times: { dailyMin: number | null; weeklyMin: number | null }) => {
+    const readFrom = readGeneration();
     setIsApplying(true);
     try {
       const turningOn = times.dailyMin != null || times.weeklyMin != null;
@@ -69,7 +70,7 @@ export default function RemindersScreen() {
         return;
       }
       setReminderNote(null);
-      if (!(await write(() => setReminderTimes(db, times)))) return;
+      if (!(await write(() => setReminderTimes(db, times), readFrom))) return;
       // Shown only once written: showing it first left a switch that said on over a database that
       // said off, and the next Save then wrote the unsaved time over it.
       setDailyReminder(times.dailyMin);

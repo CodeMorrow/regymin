@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Pressable, StyleSheet } from 'react-native';
 
@@ -8,6 +8,7 @@ import { CloudBackupCard } from '@/components/cloud-backup-card';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { getIsRestoring, setIsRestoring, subscribeDataGeneration } from '@/db/data-generation';
 import { getSettings, listAllLiftEntries, listDailyEntries, resetAllData, serializeWrite } from '@/db/queries';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useToday } from '@/hooks/use-today';
@@ -26,7 +27,7 @@ export default function BackupScreen() {
   // Export gets its own instance: it only reads, so there is no reason for it to gray out a Reset.
   const { isBusy: isExporting, run: runExport } = useAsyncAction();
   const [exportNote, setExportNote] = useState<string | null>(null);
-  const [isRestoring, setIsRestoring] = useState(false);
+  const isRestoring = useSyncExternalStore(subscribeDataGeneration, getIsRestoring);
 
   /**
    * Makes the phone's reminders match what a restore brought back.
@@ -46,7 +47,7 @@ export default function BackupScreen() {
       setReminderNote(permitted ? null : REMINDERS_BLOCKED_NOTE);
     } catch (error) {
       console.error('Failed to update reminders after a restore:', error);
-      setReminderNote('Your data was restored, but the reminders could not be updated. Switch them off and on again.');
+      setReminderNote('Your data was restored, but the reminders could not be updated. Switch them off and on again under Reminders and Health.');
     }
   };
 
@@ -92,6 +93,7 @@ export default function BackupScreen() {
   };
 
   const handleReset = () => {
+    setExportNote(null);
     Alert.alert(
       'Reset all data?',
       'This permanently deletes every logged entry, lift, and setting. This cannot be undone. Choose Back up first to export a copy of the database. Only the cloud backup can be restored from inside the app.',
@@ -110,6 +112,8 @@ export default function BackupScreen() {
                 // the OS, so a wipe that skipped this would leave the phone still asking
                 // in the evening for numbers that no longer exist.
                 await clearReminders();
+                // Nothing else on this screen changes when the data goes.
+                setExportNote('All data was reset.');
               },
               'Reset failed',
               'Your data could not be reset. Please try again.'
@@ -123,7 +127,7 @@ export default function BackupScreen() {
 
   return (
     <Screen topInset={false}>
-      <CloudBackupCard onRestored={handleRestored} onRestoring={setIsRestoring} disabled={isBusy} />
+      <CloudBackupCard onRestored={handleRestored} onRestoring={setIsRestoring} disabled={isBusy || isRestoring} />
       {reminderNote ? (
         <ThemedText type="small" themeColor="danger">
           {reminderNote}

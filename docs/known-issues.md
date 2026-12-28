@@ -87,6 +87,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 48 | A Lifting Save tapped while a restore or Reset was already in the write queue ran after it and wrote the form captured at tap over the replaced rows. Save now notes the data generation when tapped and, if it has changed by the time its queued write runs, writes nothing and says so ("Not saved"; owner's choice over skipping silently). A failed restore rolls back without bumping the generation, so Save still writes. Left open: a tap in the one render between the bump and the reload starting captures the new generation with the old form, so it is not caught. A screen test pins it | #98 |
 | 50 | Changing your cut in Settings discarded sets typed on Lifting and not yet saved: the settings load on focus applied the new cut, which changed the exercises and reloaded the day. The load now holds a new cut, like a new schedule, while the screen has unsaved input; it shows on the next visit once saved | #99 |
 | — | The cloud restore confirmation described the backup and then said everything on the phone would be replaced, without saying what that was, so an older backup over a phone with newer days read the same as one over an empty phone; it now also says what the phone holds (days, lifts, span), or that it holds nothing yet. Found by the 2026-12-16 audit | #103 |
+| — | Settings: the equipment chips stayed tappable during a load or a save, and the C variation ran off the screen | #10 |
 
 ## Open: defects and risks
 

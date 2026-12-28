@@ -34,12 +34,15 @@ const mockDb = {};
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 
 const mockPush = jest.fn();
+/** Every focus effect the screens registered, so a test can come back to a screen. */
+const mockFocus: (() => void)[] = [];
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
     // Re-runs when the callback changes, as the real one does.
     useEffect(callback, [callback]);
+    mockFocus.push(callback as () => void);
   },
 }));
 
@@ -132,6 +135,7 @@ beforeEach(() => {
   // The fault menu is its own concern, and its text would crowd the queries below.
   (globalThis as { __DEV__?: boolean }).__DEV__ = false;
   jest.clearAllMocks();
+  mockFocus.length = 0;
   auth.lastBackupAt.mockResolvedValue(null);
   mocked.getSettings.mockResolvedValue(SETTINGS);
   mocked.getFirstEntryDate.mockResolvedValue(null);
@@ -1298,5 +1302,174 @@ describe('the deficit that clears the calorie floor', () => {
     await renderBody();
 
     expect(screen.queryByText(/clears it/)).toBeNull();
+  });
+});
+
+describe('found by review', () => {
+  const holdNextWrite = () => {
+    let release!: () => void;
+    mocked.serializeWrite.mockImplementationOnce(
+      (task) => new Promise((resolve, reject) => (release = () => void task().then(resolve, reject)))
+    );
+    return () => release();
+  };
+  const disabled = (label: string) => {
+    const { props } = screen.getByLabelText(label);
+    return !!(props.accessibilityState?.disabled ?? props.disabled);
+  };
+
+  it('saves from the form read after a replacement', async () => {
+    await renderBody();
+    await act(async () => bumpDataGeneration());
+    await idle('Save');
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.updateSettings).toHaveBeenCalled());
+  });
+
+  it('refuses a Save tapped before a replacement even when the screen has reloaded by its turn', async () => {
+    await renderBody();
+    const release = holdNextWrite();
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await act(async () => bumpDataGeneration());
+
+    await act(async () => release());
+
+    expect(mocked.updateSettings).not.toHaveBeenCalled();
+    expect(Alert.alert).toHaveBeenCalledWith('Not saved', expect.any(String));
+  });
+
+  it('refuses a reminder whose data was replaced while iOS was asking for permission', async () => {
+    let answer!: (granted: boolean) => void;
+    reminders.ensureReminderPermission.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await renderReminders();
+    await act(async () => void fireEvent(screen.getByLabelText('Log today'), 'valueChange', true));
+    await act(async () => bumpDataGeneration());
+
+    await act(async () => answer(true));
+
+    expect(mocked.setReminderTimes).not.toHaveBeenCalled();
+    expect(Alert.alert).toHaveBeenCalledWith('Not saved', expect.any(String));
+  });
+
+  it('holds both reminder switches while one is being written', async () => {
+    let finish!: () => void;
+    mocked.setReminderTimes.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+    await renderReminders();
+
+    void fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
+    await waitFor(() => expect(mocked.setReminderTimes).toHaveBeenCalled());
+    expect([disabled('Log today'), disabled('Weekly review')]).toEqual([true, true]);
+
+    await act(async () => finish());
+    await waitFor(() => expect([disabled('Log today'), disabled('Weekly review')]).toEqual([false, false]));
+  });
+
+  it('locks the fields and the variations while a Save is in flight', async () => {
+    let finish!: () => void;
+    mocked.updateSettings.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    const body = await renderBody();
+    await fireEvent.press(screen.getByLabelText('Save'));
+    expect(screen.getByLabelText('Age in yr').props.editable).toBe(false);
+    await act(async () => finish());
+    await body.unmount();
+
+    mocked.updateSettings.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    await renderProgram();
+    // Not awaited: this handler's promise is the Save, which stays pending until the test lets it go.
+    void fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(disabled('Full Body variation B')).toBe(true));
+    await act(async () => finish());
+  });
+
+  it('writes every field each screen shows', async () => {
+    const body = await renderBody();
+    for (const [label, text] of [['Daily deficit in cal', '300'], ['Goal weight in lb', '190'], ['Starting weight in lb', '231'], ['Height in in', '73'], ['Age in yr', '38']]) {
+      await fireEvent.changeText(screen.getByLabelText(label), text);
+    }
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(written()).toMatchObject({ deficitTarget: 300, goalWeight: 190, startWeight: 231, heightInches: 73, age: 38 }));
+    await body.unmount();
+
+    mocked.updateSettings.mockClear();
+    const days = await renderSchedule();
+    // Training days come first, run days second.
+    await fireEvent.press(screen.getAllByLabelText('Tuesday')[0]);
+    await fireEvent.press(screen.getAllByLabelText('Thursday')[1]);
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(mocked.updateSettings).toHaveBeenCalled());
+    expect([...written().trainingDays].sort()).toEqual([1, 2, 3, 5]);
+    expect(written().runDays).toEqual([4]);
+    await days.unmount();
+
+    mocked.updateSettings.mockClear();
+    await renderProgram();
+    await fireEvent.press(screen.getByLabelText('Posterior variation C'));
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(written().variations).toEqual({ Posterior: 'C' }));
+  });
+
+  it('stops saying Saved when you come back to the screen', async () => {
+    await renderBody();
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await screen.findByLabelText('Saved');
+
+    await act(async () => mockFocus.forEach((focus) => focus()));
+
+    await screen.findByLabelText('Save');
+  });
+
+  it('keeps the restore lock when you leave the backup screen and come back', async () => {
+    const first = await renderBackup();
+    const restoring = mockOnRestoring!;
+    await act(async () => restoring(true));
+    await first.unmount();
+
+    await renderBackup();
+    expect(disabled('Reset all data')).toBe(true);
+    expect(mockCloudDisabled).toBe(true);
+
+    // The restore that started on the old screen is the one that lets go.
+    await act(async () => restoring(false));
+    expect(disabled('Reset all data')).toBe(false);
+    expect(mockCloudDisabled).toBeFalsy();
+  });
+
+  it('queues the wipe with the other writes, and says when it is done', async () => {
+    await renderBackup();
+    await fireEvent.press(screen.getByLabelText('Reset all data'));
+    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    await act(async () => buttons.find((b) => b.text === 'Reset')!.onPress!());
+
+    expect(mocked.serializeWrite).toHaveBeenCalled();
+    expect(await screen.findByText('All data was reset.')).toBeTruthy();
+  });
+
+  it('drops the menu summaries once a reload fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await render(<MenuScreen />);
+    await screen.findByLabelText('Reminders, Off');
+
+    mocked.getSettings.mockRejectedValue(new Error('database is locked'));
+    await act(async () => bumpDataGeneration());
+
+    expect(await screen.findByLabelText('Reminders')).toBeTruthy();
+  });
+
+  it('offers the Health row where Health is missing but sync is on', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    await render(<MenuScreen />);
+
+    expect(await screen.findByLabelText('Apple Health, On')).toBeTruthy();
+  });
+
+  it('shows no targets card over a failed load', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mocked.getSettings.mockRejectedValue(new Error('database is locked'));
+    await render(<BodyScreen />);
+    await screen.findByText(/Couldn.t load your settings/);
+
+    expect(screen.queryByText(/Set your height and age/)).toBeNull();
   });
 });

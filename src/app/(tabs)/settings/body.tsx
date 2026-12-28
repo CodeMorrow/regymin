@@ -70,26 +70,28 @@ export default function BodyScreen() {
     <Screen avoidKeyboard topInset={false}>
       {form.loadFailed ? <LoadFailure what="your settings" onRetry={form.retry} /> : null}
 
-      <Card style={styles.card}>
-        {targets == null ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            Set your height and age below, and log a weight, to see your daily targets.
-          </ThemedText>
-        ) : (
-          <>
-            <ThemedText type="defaultBold" themeColor={targets.isBelowFloor ? 'danger' : 'text'}>
-              {targets.calorieTarget} calories a day
-            </ThemedText>
+      {form.loadFailed || !form.data ? null : (
+        <Card style={styles.card}>
+          {targets == null ? (
             <ThemedText type="small" themeColor="textSecondary">
-              Maintenance about {targets.tdee} at {weight?.toFixed(1)} lb, {describeDeficit(deficit)}.
-              {targets.isBelowFloor
-                ? ` This is under ${CALORIE_FLOOR}, which the plan avoids: it risks muscle loss and rebound.` +
-                  (clearing != null ? ` A deficit of ${clearing} or less clears it.` : '')
-                : ''}
+              Set your height and age below, and log a weight, to see your daily targets.
             </ThemedText>
-          </>
-        )}
-      </Card>
+          ) : (
+            <>
+              <ThemedText type="defaultBold" themeColor={targets.isBelowFloor ? 'danger' : 'text'}>
+                {targets.calorieTarget} calories a day
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Maintenance about {targets.tdee} at {weight?.toFixed(1)} lb, {describeDeficit(deficit)}.
+                {targets.isBelowFloor
+                  ? ` This is under ${CALORIE_FLOOR}, which the plan avoids: it risks muscle loss and rebound.` +
+                    (clearing != null ? ` A deficit of ${clearing} or less clears it.` : '')
+                  : ''}
+              </ThemedText>
+            </>
+          )}
+        </Card>
+      )}
 
       <RowList>
         {FIELDS.map((f) => (

@@ -35,7 +35,7 @@ export function CloudBackupCard({
   onRestored: () => void | Promise<void>;
   /** True while a restore is writing, so the screen can stop anything that would write over it. */
   onRestoring?: (restoring: boolean) => void;
-  /** Stand still while the screen is writing something this could replace, such as a Settings save. */
+  /** Stand still while the screen is writing something this could replace, such as a Reset. */
   disabled?: boolean;
 }) {
   const db = useSQLiteContext();
