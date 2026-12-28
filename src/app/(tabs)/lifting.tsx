@@ -110,8 +110,9 @@ export default function LiftingScreen() {
   const [entriesFailed, setEntriesFailed] = useState(false);
   const [settingsFailed, setSettingsFailed] = useState(false);
   const loadFailed = entriesFailed || settingsFailed;
-  /** Bumped by Try again; both loads depend on it, so changing it re-runs them. */
-  const [loadKey, setLoadKey] = useState(0);
+  /** Bumped by Try again to re-run a load. Separate, so a settings retry cannot re-read the sets over typed ones. */
+  const [settingsKey, setSettingsKey] = useState(0);
+  const [entriesKey, setEntriesKey] = useState(0);
   const isLoading = isFetching || loadFailed;
   /** The wheel is revealed on demand rather than always shown: a finisher is optional, and
    *  a wheel sitting at the bottom of every session reads as something you owe. */
@@ -142,11 +143,6 @@ export default function LiftingScreen() {
    *  change to your program. */
   const [swapped, setSwapped] = useState<Record<string, string>>({});
   const [swapFor, setSwapFor] = useState<string | null>(null);
-  /** For the sets reload, which keeps a swap and so must not call the screen saved. */
-  const swappedRef = useRef(swapped);
-  useLayoutEffect(() => {
-    swappedRef.current = swapped;
-  }, [swapped]);
   // A cut or a swap belongs to the session you were on: this date and this program. Carrying "B"
   // onto another day or program would silently pick a cut you never chose for it. Reset during
   // render, as state that follows a value.
@@ -198,7 +194,7 @@ export default function LiftingScreen() {
   useFocusEffect(
     useCallback(() => {
       // Try again re-runs this too, by changing the key rather than by calling the load.
-      void loadKey;
+      void settingsKey;
       let cancelled = false;
       (async () => {
         try {
@@ -219,7 +215,7 @@ export default function LiftingScreen() {
       return () => {
         cancelled = true;
       };
-    }, [db, loadKey])
+    }, [db, settingsKey])
   );
 
   // The day's sets, deliberately on useEffect and NOT useFocusEffect: reloading these every
@@ -256,8 +252,7 @@ export default function LiftingScreen() {
         setCurrent(Math.max(0, exercisesFor(dayType, variation).findIndex((ex) => !base[ex.name].reps)));
         setView('one');
         setWheel(null);
-        // A swap outlives this reload; if it was unsaved it still is.
-        setDirty((was) => was && Object.keys(swappedRef.current).length > 0);
+        setDirty(false);
         setSaved(false);
       } catch (error) {
         console.error('Failed to load lifting entries:', error);
@@ -269,9 +264,12 @@ export default function LiftingScreen() {
     return () => {
       cancelled = true;
     };
-  }, [date, dayType, db, variation, loadKey, dataGeneration]);
+  }, [date, dayType, db, variation, entriesKey, dataGeneration]);
 
-  const retryLoad = () => setLoadKey((key) => key + 1);
+  const retryLoad = () => {
+    setSettingsKey((key) => key + 1);
+    if (entriesFailed) setEntriesKey((key) => key + 1);
+  };
 
   // The "Last:" line is read-only, so refreshing it on focus costs nothing and cannot
   // discard input. Fetched per exercise rather than in one query: each needs its own most
