@@ -89,6 +89,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | The cloud restore confirmation described the backup and then said everything on the phone would be replaced, without saying what that was, so an older backup over a phone with newer days read the same as one over an empty phone; it now also says what the phone holds (days, lifts, span), or that it holds nothing yet. Found by the 2026-12-16 audit | #103 |
 | — | Settings: the equipment chips stayed tappable during a load or a save, and the C variation ran off the screen | #10 |
 | 51 | A Lifting reload kept an exercise swap but called the screen saved, so a later step dropped it without asking; *Try again* now leaves an unsaved swap unsaved, and a restore or Reset drops it as it drops typed sets | #11 |
+| 53 | After a failed settings load on Lifting, *Try again* also re-read the day's sets and put the stored ones over typed, unsaved ones without asking. It now re-reads the sets only when the sets read is what failed | #12 |
 
 ## Open: defects and risks
 
@@ -135,8 +136,6 @@ None open.
 **46c. A real 401 tells you to sign in again, but the card offers only Sign out.** Any 401 on a backup request (a revoked token, a skewed clock) shows *Your sign-in has expired. Sign in again to back up.* (`firebase-rest.ts`, `errorForStatus`) while the card stays signed in. #95 removed the NaN-expiry path to it; the wording and the missing sign-in remain. Found reviewing #95. *Review, read.*
 
 **52. `npm audit --omit=dev` reports 35 advisories (1 critical, 6 high, 28 moderate), and only one high reaches the app.** That one is `decode-uri-component` under `query-string` 7, which `expo-router` uses to parse incoming links: a crafted, malformed percent-encoding in a `regymin://` link could stall the parse. Only this phone's own app would stall; no data is exposed or changed. The fix needs `expo-router` 58, which means the SDK 58 upgrade, so it waits for that. The critical (`cross-spawn`) and the other highs (`image-size` under the React Native CLI plugin, `ws` under `@expo/cli`, `minimatch` under `@expo/fingerprint` in the Expo CLI) are in build and dev tooling on the Mac, not in the bundle. Check at the next SDK upgrade, and whether `npm audit fix` without `--force` clears the tooling ones. Found by an audit on 2026-12-12. *Read (dependency tree); the link stall is not reproduced.*
-
-**53. *Try again* on Lifting replaces typed, unsaved sets.** When the settings load fails on coming back to the tab, *Try again* also re-reads the day's sets and puts the stored ones over what was typed, without asking; the screen can then still count as unsaved. Found while fixing 51. *Read, not reproduced.*
 
 ### Test gaps
 
