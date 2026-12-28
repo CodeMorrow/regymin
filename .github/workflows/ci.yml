@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [main]
   pull_request:
   # A run by hand, for the push that never got one (the #18 merge) and for re-checking a commit.
   workflow_dispatch:
