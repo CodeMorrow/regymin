@@ -333,6 +333,10 @@ describe('a window that mixes rated and unrated sessions', () => {
   it('shows a mixed window by the sets as logged, and any other by its own reading', () => {
     const mixed = strengthTrends(three([2, null, null]))[0];
     expect(shownTrend(mixed)).toMatchObject({ direction: 'flat', changePct: 0, current: mixed.loggedCurrent, best: mixed.loggedBest });
+    // The line on the exercise screen goes by the same reading as the number.
+    expect(shownTrend(mixed).series).toEqual(mixed.loggedSeries);
+    expect(mixed.loggedSeries).toHaveLength(mixed.sessions);
+    expect(mixed.series).not.toEqual(mixed.loggedSeries);
     // The rated first session reads higher than the same sets as logged, so the best differs.
     expect(shownTrend(mixed).best).toBeLessThan(mixed.best);
 

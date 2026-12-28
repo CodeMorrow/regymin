@@ -26,6 +26,7 @@ export function DisclosureRow({
   label,
   value,
   hint,
+  summary,
   open,
   onPress,
   disabled,
@@ -33,6 +34,8 @@ export function DisclosureRow({
   label: string;
   value?: string;
   hint?: string;
+  /** A one-line preview under the label. */
+  summary?: string;
   open: boolean;
   onPress: () => void;
   disabled?: boolean;
@@ -42,12 +45,17 @@ export function DisclosureRow({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={value ? `${label}, ${value}` : hint ? `${label}, ${hint}` : label}
+      accessibilityLabel={[label, value ?? hint ?? summary].filter(Boolean).join(', ')}
       accessibilityState={{ expanded: open, disabled: !!disabled }}
       style={styles.row}>
-      <ThemedText type="defaultBold" style={styles.label}>
-        {label}
-      </ThemedText>
+      <View style={styles.label}>
+        <ThemedText type="defaultBold">{label}</ThemedText>
+        {summary ? (
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            {summary}
+          </ThemedText>
+        ) : null}
+      </View>
       {value ? (
         <ThemedText type="defaultBold" themeColor="accent">
           {value}

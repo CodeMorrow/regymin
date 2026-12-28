@@ -1,19 +1,22 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import Svg, { Circle, Polyline } from 'react-native-svg';
 
 import { Card } from '@/components/card';
 import { LoadFailure } from '@/components/load-failure';
+import { DisclosureRow, RowList } from '@/components/log-rows';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { exerciseByName } from '@/constants/exercises';
+import { useTheme } from '@/hooks/use-theme';
 import { listAllLiftDates, listLiftEntriesForExercise } from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
 import { formatDay } from '@/lib/dates';
-import { describeLiftSession } from '@/lib/lift-format';
+import { describeEffort, describeLiftSession } from '@/lib/lift-format';
 import { isMixedWindow, shownTrend, strengthTrends, type LiftTrend } from '@/lib/strength';
 import { deloadDates } from '@/lib/deload';
 import { assistedProgression } from '@/lib/progression';
@@ -37,6 +40,8 @@ export default function ExerciseScreen() {
   const [liftDates, setLiftDates] = useState<string[]>([]);
 
   const [loadFailed, setLoadFailed] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
+  const [cuesOpen, setCuesOpen] = useState(false);
 
   const load = useCallback(
     async (signal: { cancelled: boolean }) => {
@@ -85,39 +90,19 @@ export default function ExerciseScreen() {
     [history, exercise?.canBeAssisted]
   );
 
+  const theme = useTheme();
+
   return (
     <Screen topInset={false}>
       <Stack.Screen options={{ title: exerciseName || 'Exercise' }} />
 
-      {exercise ? (
-        <>
-          {/* Only when it adds something. The short name is already in the header, so
-              repeating an identical full name is just the title twice. */}
-          {exercise.fullName !== exercise.name && <ThemedText type="subtitle">{exercise.fullName}</ThemedText>}
+      {/* Only when it adds something. The short name is already in the header, so
+          repeating an identical full name is just the title twice. */}
+      {exercise && exercise.fullName !== exercise.name ? (
+        <ThemedText themeColor="textSecondary">{exercise.fullName}</ThemedText>
+      ) : null}
 
-          <Card style={styles.card}>
-            <ThemedText type="sectionTitle" themeColor="textSecondary">
-              How to do it
-            </ThemedText>
-            <ThemedText>{exercise.how}</ThemedText>
-          </Card>
-
-          {/* A list rather than a paragraph, because this gets read standing over a bar
-              between sets -- and the fault you were about to make is rarely the first
-              sentence. */}
-          <Card style={styles.card}>
-            <ThemedText type="sectionTitle" themeColor="textSecondary">
-              Watch for
-            </ThemedText>
-            {exercise.cues.map((cue) => (
-              <ThemedView key={cue} style={styles.cueRow}>
-                <ThemedText themeColor="accent">·</ThemedText>
-                <ThemedText style={styles.cueText}>{cue}</ThemedText>
-              </ThemedView>
-            ))}
-          </Card>
-        </>
-      ) : (
+      {exercise ? null : (
         // Retired exercises still sit in your history and can be opened from it. Their sets
         // are worth showing even though the library no longer describes the movement.
         <Card style={styles.card}>
@@ -127,20 +112,6 @@ export default function ExerciseScreen() {
           </ThemedText>
         </Card>
       )}
-
-      {progression ? (
-        <Card style={styles.card}>
-          <ThemedText type="sectionTitle" themeColor="textSecondary">
-            Getting off the assistance
-          </ThemedText>
-          <ThemedText type="defaultBold" themeColor="accent">
-            {progression.headline}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {progression.detail}
-          </ThemedText>
-        </Card>
-      ) : null}
 
       {trend && shown ? (
         <Card style={styles.card}>
@@ -156,6 +127,7 @@ export default function ExerciseScreen() {
           <ThemedText type="defaultBold" themeColor={directionColor(shown.direction)}>
             {describeTrend(shown, trend.sessions)}
           </ThemedText>
+          <Sparkline series={shown.series} />
           {ratingsMakeItDiffer(trend) ? (
             <ThemedText type="small" themeColor="textMuted">
               Only {trend.rated} of {trend.sessions} sessions {trend.rated === 1 ? 'was' : 'were'} rated, so this goes by
@@ -183,11 +155,26 @@ export default function ExerciseScreen() {
         </Card>
       ) : null}
 
+      {progression ? (
+        <Card style={styles.card}>
+          <ThemedText type="sectionTitle" themeColor="textSecondary">
+            Getting off the assistance
+          </ThemedText>
+          <ThemedText type="defaultBold" themeColor="accent">
+            {progression.headline}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {progression.detail}
+          </ThemedText>
+        </Card>
+      ) : null}
+
       {loadFailed ? (
         <LoadFailure what="your history" savingPaused={false} onRetry={() => load({ cancelled: false })} />
       ) : null}
 
-      <Card style={styles.card}>
+      {/* No gap: each row brings its own space, and a gap would sit above every divider. */}
+      <Card>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           Your history
         </ThemedText>
@@ -200,17 +187,95 @@ export default function ExerciseScreen() {
             </ThemedText>
           )
         ) : (
-          history.map((entry) => (
-            <ThemedView key={entry.id} style={styles.historyRow}>
-              <ThemedText type="defaultBold">{describeLiftSession(entry, exercise?.metric)}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {formatDay(entry.date, { year: true })}
+          history.map((entry, index) => (
+            <View
+              key={entry.id}
+              style={[styles.historyRow, index > 0 && [styles.divided, { borderTopColor: theme.backgroundSelected }]]}>
+              <ThemedText type="defaultBold">
+                {describeLiftSession({ ...entry, assisted: false, rir: null }, exercise?.metric)}
               </ThemedText>
-            </ThemedView>
+              <ThemedText type="small" themeColor="textSecondary">
+                {[formatDay(entry.date, { year: true }), entry.assisted ? 'assisted' : null, describeEffort(entry.rir)]
+                  .filter(Boolean)
+                  .join(', ')}
+              </ThemedText>
+            </View>
           ))
         )}
       </Card>
+
+      {/* Last, and closed: between sets the numbers are what you came for. */}
+      {exercise ? (
+        <RowList>
+          <View>
+            <DisclosureRow
+              label="How to do it"
+              summary={howOpen ? undefined : exercise.how}
+              open={howOpen}
+              onPress={() => setHowOpen((open) => !open)}
+            />
+            {howOpen ? <ThemedText style={styles.opened}>{exercise.how}</ThemedText> : null}
+          </View>
+          <View>
+            <DisclosureRow
+              label="Watch for"
+              summary={`${exercise.cues.length} cues`}
+              open={cuesOpen}
+              onPress={() => setCuesOpen((open) => !open)}
+            />
+            {/* A list rather than a paragraph, because this gets read standing over a bar
+                between sets -- and the fault you were about to make is rarely the first
+                sentence. */}
+            {cuesOpen ? (
+              <View style={styles.opened}>
+                {exercise.cues.map((cue) => (
+                  <View key={cue} style={styles.cueRow}>
+                    <ThemedText themeColor="accent">·</ThemedText>
+                    <ThemedText style={styles.cueText}>{cue}</ThemedText>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        </RowList>
+      ) : null}
     </Screen>
+  );
+}
+
+const CHART = { width: 320, height: 70, pad: 6 };
+
+/** The estimate session by session; the label carries it for VoiceOver. */
+function Sparkline({ series }: { series: number[] }) {
+  const theme = useTheme();
+  const { width, height, pad } = CHART;
+  const max = Math.max(...series);
+  const min = Math.min(...series);
+  // At least a tenth of the top figure, so a wobble the headline calls steady does not draw as a climb.
+  const span = Math.max(max - min, max * 0.1);
+  const low = (max + min - span) / 2;
+  const points = series.map((value, i) => [
+    pad + (i * (width - 2 * pad)) / (series.length - 1),
+    height - pad - ((value - low) / span) * (height - 2 * pad),
+  ]);
+  const [lastX, lastY] = points[points.length - 1];
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`Estimated max over ${series.length} sessions, from ${Math.round(series[0])} to ${Math.round(series[series.length - 1])} pounds`}>
+      <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
+        <Polyline
+          points={points.map((p) => p.join(',')).join(' ')}
+          fill="none"
+          stroke={theme.accent}
+          strokeWidth={3.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <Circle cx={lastX} cy={lastY} r={6} fill={theme.accent} />
+      </Svg>
+    </View>
   );
 }
 
@@ -269,7 +334,6 @@ const styles = StyleSheet.create({
   cueRow: {
     flexDirection: 'row',
     gap: Spacing.one,
-    backgroundColor: 'transparent',
   },
   // Shrinkable so a long cue wraps under itself rather than pushing past the card edge.
   cueText: { flex: 1, minWidth: 0 },
@@ -279,11 +343,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     backgroundColor: 'transparent',
   },
-  historyRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
+  historyRow: { paddingVertical: Spacing.two },
+  divided: { borderTopWidth: 1 },
+  opened: { paddingBottom: Spacing.three, gap: Spacing.one },
 });

@@ -167,6 +167,9 @@ export interface LiftTrend {
   loggedCurrent: number;
   loggedBest: number;
   loggedChangePct: number;
+  /** One estimate per session in the window, oldest first: the line on the exercise screen. */
+  series: number[];
+  loggedSeries: number[];
 }
 
 function directionOf(changePct: number): LiftTrend['direction'] {
@@ -228,6 +231,8 @@ export function strengthTrends(
       loggedCurrent: logged[logged.length - 1],
       loggedBest: Math.max(...logged),
       loggedChangePct,
+      series: estimates,
+      loggedSeries: logged,
     });
   }
 
@@ -261,10 +266,10 @@ export function isMixedWindow(trend: Pick<LiftTrend, 'rated' | 'sessions'>): boo
  * not compare, and the trend's own reading otherwise. The warning does not follow it (`warnedDirection`): an
  * all-rated window can show a fall that only the ratings produce, and the screen says what it measured.
  */
-export function shownTrend(trend: LiftTrend): Pick<LiftTrend, 'current' | 'best' | 'changePct' | 'direction'> {
+export function shownTrend(trend: LiftTrend): Pick<LiftTrend, 'current' | 'best' | 'changePct' | 'direction' | 'series'> {
   return isMixedWindow(trend)
-    ? { current: trend.loggedCurrent, best: trend.loggedBest, changePct: trend.loggedChangePct, direction: trend.loggedDirection }
-    : { current: trend.current, best: trend.best, changePct: trend.changePct, direction: trend.direction };
+    ? { current: trend.loggedCurrent, best: trend.loggedBest, changePct: trend.loggedChangePct, direction: trend.loggedDirection, series: trend.loggedSeries }
+    : { current: trend.current, best: trend.best, changePct: trend.changePct, direction: trend.direction, series: trend.series };
 }
 
 /** What the warning goes by: always the sets as logged. */

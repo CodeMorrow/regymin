@@ -8,6 +8,7 @@ import { Colors } from '@/constants/theme';
 import * as queries from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
 import { toDateKey } from '@/lib/calculations';
+import { formatDay } from '@/lib/dates';
 
 /**
  * The exercise detail screen, rendered.
@@ -84,7 +85,16 @@ describe('the exercise screen', () => {
     await renderExercise();
 
     expect(await screen.findByText('How to do it')).toBeTruthy();
+    const deadlift = exerciseByName('Barbell Deadlift')!;
     expect(screen.getByText('Watch for')).toBeTruthy();
+    // Closed until asked: the estimate and the sets come first.
+    expect(screen.getByText(`${deadlift.cues.length} cues`)).toBeTruthy();
+    expect(screen.queryByText(deadlift.cues[0])).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: /^How to do it/ }));
+    expect(screen.getByRole('button', { name: /^How to do it/ }).props.accessibilityState.expanded).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: /^Watch for/ }));
+
     for (const cue of exerciseByName('Barbell Deadlift')!.cues) {
       expect(screen.getByText(cue)).toBeTruthy();
     }
@@ -417,6 +427,83 @@ describe('the exercise screen', () => {
       expect(screen.queryByText(/sessions was rated|With your ratings counted/)).toBeNull();
       expect(red).toContain(colorOf(/^Down /));
     });
+  });
+
+  it('puts the date, the assistance and the effort under the sets', async () => {
+    mockParams = { name: 'Pull-ups' };
+    mocked.listLiftEntriesForExercise.mockResolvedValue([entry({ date: ago(7), reps: '8,8,7', assisted: true, rir: 2 })]);
+    await renderExercise();
+
+    expect(await screen.findByText('8,8,7')).toBeTruthy();
+    expect(screen.getByText(`${formatDay(ago(7), { year: true })}, assisted, 2 left`)).toBeTruthy();
+  });
+
+  it('draws the estimate across the sessions, and says it in words', async () => {
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(21), weight: 185, reps: '5' }),
+      entry({ date: ago(14), weight: 195, reps: '5' }),
+      entry({ date: ago(7), weight: 205, reps: '5' }),
+    ]);
+    await renderExercise();
+
+    expect(await screen.findByLabelText('Estimated max over 3 sessions, from 216 to 239 pounds')).toBeTruthy();
+  });
+
+  /** The sparkline's heights, top of the chart being 0. */
+  async function lineHeights(weights: number[]): Promise<number[]> {
+    mocked.listLiftEntriesForExercise.mockResolvedValue(
+      weights.map((weight, i) => entry({ date: ago((weights.length - i) * 7), weight, reps: '5' }))
+    );
+    await renderExercise();
+    await screen.findByText('Estimated max');
+    const paths: string[] = [];
+    const walk = (node: any) => {
+      if (!node || typeof node === 'string') return;
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (node.type === 'RNSVGPath' && node.props.d) paths.push(node.props.d);
+      walk(node.children);
+    };
+    walk(screen.toJSON());
+    const numbers = paths[0].replace('M', '').trim().split(/[ ,]+/).map(Number);
+    return numbers.filter((_, i) => i % 2 === 1);
+  }
+
+  it('draws a rise going up', async () => {
+    const [first, , last] = await lineHeights([185, 195, 205]);
+    expect(last).toBeLessThan(first);
+  });
+
+  it('keeps a wobble small, rather than stretching it to the full height', async () => {
+    // About 1%, which the headline calls holding steady. The chart is 70 tall.
+    const heights = await lineHeights([200, 201, 202]);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(10);
+  });
+
+  it('draws an unchanged estimate across the middle', async () => {
+    const heights = await lineHeights([200, 200, 200]);
+    expect(heights).toHaveLength(3);
+    for (const y of heights) expect(y).toBeCloseTo(35);
+  });
+
+  it('closes an opened row again', async () => {
+    const deadlift = exerciseByName('Barbell Deadlift')!;
+    await renderExercise();
+
+    await fireEvent.press(await screen.findByRole('button', { name: /^Watch for/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Watch for/ }));
+
+    expect(screen.queryByText(deadlift.cues[0])).toBeNull();
+  });
+
+  it('draws the sets as logged when only some sessions were rated', async () => {
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(21), weight: 100, reps: '8', rir: 3 }),
+      entry({ date: ago(14), weight: 104, reps: '8' }),
+      entry({ date: ago(7), weight: 100, reps: '8' }),
+    ]);
+    await renderExercise();
+
+    expect(await screen.findByLabelText('Estimated max over 3 sessions, from 127 to 127 pounds')).toBeTruthy();
   });
 
   it('shows every set you logged, most recent first', async () => {

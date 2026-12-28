@@ -58,6 +58,7 @@ If a step fails after a UI rename, the string it looks for is named in a comment
       still does.
 - [ ] Clear today's entry: today's reminder comes back.
 - [ ] Spin the finisher wheel without logging anything: today's reminder still arrives (a spin is not a logged day).
+- [ ] Finisher sheet, from both Lifting and Log: spin, and once it lands the sheet closes onto the circuit. *Not today* and *Back* close it. With VoiceOver on, the wheel names its circuits.
 - [ ] Weekly review reminder arrives on the chosen day.
 - [ ] Switch both off: nothing arrives.
 - [ ] Deny notifications in iOS Settings, then reopen the app: Settings shows the blocked note, and the switches do

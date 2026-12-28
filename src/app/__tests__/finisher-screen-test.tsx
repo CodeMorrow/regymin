@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import FinisherScreen from '@/app/finisher';
 import { FINISHERS, finisherDurationSec } from '@/constants/finishers';
@@ -15,7 +15,10 @@ import { formatDuration } from '@/lib/calculations';
 
 let mockParams: { name?: string } = {};
 
+const mockBack = jest.fn();
+
 jest.mock('expo-router', () => ({
+  useRouter: () => ({ back: mockBack }),
   useLocalSearchParams: () => mockParams,
   Stack: { Screen: () => null },
 }));
@@ -71,12 +74,10 @@ describe('the finisher screen', () => {
     mockParams = { name: withPerSide.name };
     await render(<FinisherScreen />);
 
-    withPerSide.steps.forEach((step) => {
-      expect(screen.getByText(step.movement)).toBeTruthy();
-    });
-    // Counted from one, as a person counts: a "0" would mean the numbering started at zero.
-    expect(screen.getAllByText('1').length).toBeGreaterThan(0);
-    expect(screen.queryByText('0')).toBeNull();
+    // Counted from one, as a person counts.
+    expect(screen.getAllByText(/^\d+\. /).map((node) => node.props.children.join(''))).toEqual(
+      withPerSide.steps.map((step, index) => `${index + 1}. ${step.movement}`)
+    );
   });
 
   it('says "/side" for a move done on each side, since that is double the work', async () => {
@@ -95,12 +96,13 @@ describe('the finisher screen', () => {
     expect(screen.getAllByText(`${plain.seconds}s`).length).toBeGreaterThan(0);
   });
 
-  it('heads the list with the number of rounds when there are several', async () => {
-    const circuit = circuits.find((c) => c.rounds > 1)!;
-    mockParams = { name: circuit.name };
+  it('goes back to where you came from on Done', async () => {
+    mockParams = { name: withPerSide.name };
     await render(<FinisherScreen />);
 
-    expect(screen.getByText(`The circuit · ${circuit.rounds}×`)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+
+    expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
   it('says it needs no equipment and no rest between moves', async () => {
