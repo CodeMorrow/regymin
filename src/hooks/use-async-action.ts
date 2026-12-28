@@ -3,9 +3,7 @@ import { Alert } from 'react-native';
 
 /** Wraps an async write action with a shared busy flag and consistent error handling.
  *  Extracted after the same try/await/catch(console.error+Alert)/finally shape was
- *  independently copy-pasted at four call sites across log.tsx, lifting.tsx, and
- *  settings.tsx (settings.tsx's Save and Reset intentionally share one instance so
- *  they can't run concurrently). */
+ *  independently copy-pasted across the screens that write. */
 export function useAsyncAction() {
   const [isBusy, setIsBusy] = useState(false);
 

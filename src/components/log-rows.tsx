@@ -36,7 +36,8 @@ export function DisclosureRow({
   hint?: string;
   /** A one-line preview under the label. */
   summary?: string;
-  open: boolean;
+  /** Leave out for a row that goes to another screen rather than opening in place. */
+  open?: boolean;
   onPress: () => void;
   disabled?: boolean;
 }) {

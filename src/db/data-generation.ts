@@ -20,3 +20,13 @@ export function bumpDataGeneration(): void {
   generation += 1;
   listeners.forEach((listener) => listener());
 }
+
+/** A restore is writing. Held here, not in the screen that started it, which can be closed before it ends. */
+let restoring = false;
+
+export const getIsRestoring = () => restoring;
+
+export function setIsRestoring(value: boolean): void {
+  restoring = value;
+  listeners.forEach((listener) => listener());
+}
