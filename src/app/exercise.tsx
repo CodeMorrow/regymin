@@ -245,16 +245,18 @@ export default function ExerciseScreen() {
 
 const CHART = { width: 320, height: 70, pad: 6 };
 
-/** The estimate session by session. Stretches to the card; the label carries it for VoiceOver. */
+/** The estimate session by session; the label carries it for VoiceOver. */
 function Sparkline({ series }: { series: number[] }) {
   const theme = useTheme();
   const { width, height, pad } = CHART;
-  const low = Math.min(...series);
-  const span = Math.max(...series) - low;
+  const max = Math.max(...series);
+  const min = Math.min(...series);
+  // At least a tenth of the top figure, so a wobble the headline calls steady does not draw as a climb.
+  const span = Math.max(max - min, max * 0.1);
+  const low = (max + min - span) / 2;
   const points = series.map((value, i) => [
     pad + (i * (width - 2 * pad)) / (series.length - 1),
-    // A flat window sits mid-chart rather than dividing by zero.
-    span === 0 ? height / 2 : height - pad - ((value - low) / span) * (height - 2 * pad),
+    height - pad - ((value - low) / span) * (height - 2 * pad),
   ]);
   const [lastX, lastY] = points[points.length - 1];
   return (
