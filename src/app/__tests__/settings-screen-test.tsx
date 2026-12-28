@@ -1,9 +1,16 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert, AppState, type AppStateStatus } from 'react-native';
 
-import SettingsScreen from '@/app/(tabs)/settings';
-import { ALL_EQUIPMENT } from '@/constants/exercises';
+import BackupScreen from '@/app/(tabs)/settings/backup';
+import BodyScreen from '@/app/(tabs)/settings/body';
+import MenuScreen from '@/app/(tabs)/settings/index';
+import ProgramScreen from '@/app/(tabs)/settings/program';
+import RemindersScreen from '@/app/(tabs)/settings/reminders';
+import ScheduleScreen from '@/app/(tabs)/settings/schedule';
+import { bumpDataGeneration } from '@/db/data-generation';
 import * as queries from '@/db/queries';
+import { calculateTargets } from '@/lib/calculations';
+import * as cloudAuth from '@/lib/cloud-auth';
 import * as exportFile from '@/lib/export-file';
 import * as healthSource from '@/lib/health-source';
 import * as reminderSchedule from '@/lib/reminder-schedule';
@@ -13,9 +20,9 @@ import * as reminderSource from '@/lib/reminder-source';
  * The Settings screen, rendered.
  *
  * Two things here are dangerous in a way nothing else in the app is. The reset wipes
- * everything and cannot be undone. And Save writes the whole settings row at once, from text
- * fields that start empty -- so a Save that lands before the load does would quietly replace
- * every real setting with a null, which is the same wipe by a quieter route.
+ * everything and cannot be undone. And the settings are one row that five screens now share: a
+ * Save that writes more than its own screen shows, or from a form read before a restore or a
+ * Reset, quietly replaces real settings.
  *
  * The reminders are the third: they live in two places at once, the database column and the
  * schedule iOS holds, and any path that changes one without the other leaves the app looking
@@ -26,7 +33,9 @@ const mockDb = {};
 
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush }),
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
     // Re-runs when the callback changes, as the real one does.
@@ -62,7 +71,7 @@ jest.mock('@/db/queries', () => ({
   resetAllData: jest.fn(),
   setReminderTimes: jest.fn(),
   setHealthSyncEnabled: jest.fn(),
-  serializeWrite: (task: () => Promise<unknown>) => task(),
+  serializeWrite: jest.fn((task: () => Promise<unknown>) => task()),
 }));
 
 jest.mock('@/lib/reminder-source', () => ({
@@ -73,6 +82,8 @@ jest.mock('@/lib/reminder-source', () => ({
 jest.mock('@/lib/reminder-schedule', () => ({
   rescheduleReminders: jest.fn(),
 }));
+
+jest.mock('@/lib/cloud-auth', () => ({ lastBackupAt: jest.fn() }));
 
 // HealthKit does not exist under jest. Unavailable by default, which is also how the screen
 // behaves in Expo Go and on Android, so existing cases are unaffected.
@@ -97,6 +108,7 @@ const reminders = reminderSource as jest.Mocked<typeof reminderSource>;
 const schedule = reminderSchedule as jest.Mocked<typeof reminderSchedule>;
 const exporting = exportFile as jest.Mocked<typeof exportFile>;
 const health = healthSource as jest.Mocked<typeof healthSource>;
+const auth = cloudAuth as jest.Mocked<typeof cloudAuth>;
 
 const SETTINGS = {
   id: 1 as const,
@@ -116,20 +128,11 @@ const SETTINGS = {
   healthSyncEnabled: false,
 };
 
-/** What a wiped database holds: every personal value cleared, the rest at its default. */
-const WIPED = {
-  ...SETTINGS,
-  startWeight: null,
-  goalWeight: null,
-  heightInches: null,
-  age: null,
-  equipment: [...ALL_EQUIPMENT],
-};
-
 beforeEach(() => {
   // The fault menu is its own concern, and its text would crowd the queries below.
   (globalThis as { __DEV__?: boolean }).__DEV__ = false;
   jest.clearAllMocks();
+  auth.lastBackupAt.mockResolvedValue(null);
   mocked.getSettings.mockResolvedValue(SETTINGS);
   mocked.getFirstEntryDate.mockResolvedValue(null);
   mocked.listDailyEntries.mockResolvedValue([]);
@@ -149,21 +152,40 @@ beforeEach(() => {
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 
-async function renderSettings() {
-  const view = await render(<SettingsScreen />);
-  await waitFor(() => expect(screen.getByLabelText('Starting weight (lb)').props.value).toBe('230'));
+const idle = (label: string) =>
+  waitFor(() => expect(screen.getByLabelText(label).props.accessibilityState?.disabled ?? screen.getByLabelText(label).props.disabled).toBeFalsy());
+
+async function renderBody() {
+  const view = await render(<BodyScreen />);
+  await idle('Save');
   return view;
 }
+async function renderSchedule() {
+  const view = await render(<ScheduleScreen />);
+  await idle('Save');
+  return view;
+}
+async function renderProgram() {
+  const view = await render(<ProgramScreen />);
+  await idle('Save');
+  return view;
+}
+async function renderReminders() {
+  const view = await render(<RemindersScreen />);
+  await idle('Log today');
+  return view;
+}
+const renderBackup = () => render(<BackupScreen />);
 
 /** What the last Save actually wrote. */
 const written = () => mocked.updateSettings.mock.calls[0][1];
 
 describe('the Settings screen', () => {
   it('shows what is stored, not an empty form', async () => {
-    await renderSettings();
+    await renderBody();
 
-    expect(screen.getByLabelText('Goal weight (lb)').props.value).toBe('195');
-    expect(screen.getByLabelText('Daily calorie deficit').props.value).toBe('500');
+    expect(screen.getByLabelText('Goal weight in lb').props.value).toBe('195');
+    expect(screen.getByLabelText('Daily deficit in cal').props.value).toBe('500');
   });
 
   it('will not save before it has read what it is about to overwrite', async () => {
@@ -171,7 +193,7 @@ describe('the Settings screen', () => {
     // still in flight it would put a null on every setting you have.
     let release: (value: typeof SETTINGS) => void = () => {};
     mocked.getSettings.mockReturnValue(new Promise((resolve) => (release = resolve)));
-    await render(<SettingsScreen />);
+    await render(<BodyScreen />);
 
     expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(screen.getByLabelText('Save'));
@@ -184,9 +206,9 @@ describe('the Settings screen', () => {
   it('saves the one knob the plan actually turns', async () => {
     // The deficit is the single lever, and it is also what tells the app which phase you are
     // in -- a flat fortnight is a stall while cutting and the plan working while maintaining.
-    await renderSettings();
+    await renderBody();
 
-    await fireEvent.changeText(screen.getByLabelText('Daily calorie deficit'), '250');
+    await fireEvent.changeText(screen.getByLabelText('Daily deficit in cal'), '250');
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(mocked.updateSettings).toHaveBeenCalled());
@@ -196,13 +218,13 @@ describe('the Settings screen', () => {
   it('offers a minus key for the deficit, so the gaining phase can be reached', async () => {
     // iOS's decimal-pad has no minus key, so "negative to gain" could not be typed (item 40).
     // inputMode would override keyboardType, so it must stay unset here.
-    await renderSettings();
+    await renderBody();
 
-    const field = screen.getByLabelText('Daily calorie deficit');
+    const field = screen.getByLabelText('Daily deficit in cal');
     expect(field.props.keyboardType).toBe('numbers-and-punctuation');
     expect(field.props.inputMode).toBeUndefined();
     // The other fields never go negative, so they keep the plain number pad.
-    expect(screen.getByLabelText('Age').props.keyboardType).toBe('decimal-pad');
+    expect(screen.getByLabelText('Age in yr').props.keyboardType).toBe('decimal-pad');
 
     await fireEvent.changeText(field, '-300');
     await fireEvent.press(screen.getByLabelText('Save'));
@@ -214,9 +236,9 @@ describe('the Settings screen', () => {
   it('takes zero as a real answer, not as an empty field', async () => {
     // Zero deficit is maintenance, which is phase two and the whole second half of the plan.
     // Treated as blank it would fall back to the default and keep the app cutting forever.
-    await renderSettings();
+    await renderBody();
 
-    await fireEvent.changeText(screen.getByLabelText('Daily calorie deficit'), '0');
+    await fireEvent.changeText(screen.getByLabelText('Daily deficit in cal'), '0');
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(mocked.updateSettings).toHaveBeenCalled());
@@ -224,9 +246,9 @@ describe('the Settings screen', () => {
   });
 
   it('accepts a readable deficit with stray spaces around it', async () => {
-    await renderSettings();
+    await renderBody();
 
-    await fireEvent.changeText(screen.getByLabelText('Daily calorie deficit'), ' -300 ');
+    await fireEvent.changeText(screen.getByLabelText('Daily deficit in cal'), ' -300 ');
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(mocked.updateSettings).toHaveBeenCalled());
@@ -237,9 +259,9 @@ describe('the Settings screen', () => {
     'refuses to save a deficit it cannot read (%j) rather than guessing one (item 49)',
     async (text) => {
       // parseInt took what it could: "--300" was null (cut at 500 while you meant to gain), "3,000" was 3.
-      await renderSettings();
+      await renderBody();
 
-      await fireEvent.changeText(screen.getByLabelText('Daily calorie deficit'), text);
+      await fireEvent.changeText(screen.getByLabelText('Daily deficit in cal'), text);
       await fireEvent.press(screen.getByLabelText('Save'));
 
       expect(Alert.alert).toHaveBeenCalledWith(
@@ -247,7 +269,7 @@ describe('the Settings screen', () => {
         'Type the deficit as a whole number, like 500, 0 or -300. 500 is the default.'
       );
       expect(mocked.updateSettings).not.toHaveBeenCalled();
-      expect(screen.getByLabelText('Daily calorie deficit').props.value).toBe(text);
+      expect(screen.getByLabelText('Daily deficit in cal').props.value).toBe(text);
     }
   );
 
@@ -258,13 +280,13 @@ describe('the Settings screen', () => {
   ])('describes a deficit of %d on the targets card as %j', async (deficitTarget, phrase) => {
     // A gain read "minus your -300 cal deficit" (item 49).
     mocked.getSettings.mockResolvedValue({ ...SETTINGS, deficitTarget });
-    await render(<SettingsScreen />);
+    await render(<BodyScreen />);
 
     expect(await screen.findByText(new RegExp(phrase))).toBeTruthy();
   });
 
   it('stores when and where you train, in your own words', async () => {
-    await renderSettings();
+    await renderSchedule();
 
     await fireEvent.changeText(screen.getByLabelText('When'), '6pm');
     await fireEvent.changeText(screen.getByLabelText('Where'), 'the garage');
@@ -278,7 +300,7 @@ describe('the Settings screen', () => {
     // Null rather than a blank string, so the dashboard has one thing to check rather than
     // two, and never renders "Training: on ".
     mocked.getSettings.mockResolvedValue({ ...SETTINGS, trainingTime: '6pm', trainingPlace: 'the garage' });
-    await renderSettings();
+    await renderSchedule();
 
     await fireEvent.changeText(screen.getByLabelText('When'), '   ');
     await fireEvent.changeText(screen.getByLabelText('Where'), '');
@@ -289,25 +311,10 @@ describe('the Settings screen', () => {
   });
 
   it('shows which program lands on which day before you commit to it', async () => {
-    await renderSettings();
+    await renderSchedule();
     expect(screen.getByText(/Mon Full Body/)).toBeTruthy();
     // A plan and not a rule: the schedule recommends, it never restricts.
     expect(screen.getByText(/it still counts toward the week/)).toBeTruthy();
-  });
-
-  describe('while a Save is in flight', () => {
-    it('tells the cloud card to stand still, so a Restore cannot replace the settings mid-write', async () => {
-      let finish!: () => void;
-      mocked.updateSettings.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
-      await renderSettings();
-      expect(mockCloudDisabled).toBeFalsy();
-
-      await fireEvent.press(screen.getByLabelText('Save'));
-      await waitFor(() => expect(mockCloudDisabled).toBe(true));
-
-      await act(async () => finish());
-      await waitFor(() => expect(mockCloudDisabled).toBeFalsy());
-    });
   });
 
   describe('the reminders and the database', () => {
@@ -316,7 +323,7 @@ describe('the Settings screen', () => {
       // and the next Save then wrote the unsaved time over it.
       jest.spyOn(console, 'error').mockImplementation(() => {});
       mocked.setReminderTimes.mockRejectedValue(new Error('database is locked'));
-      await renderSettings();
+      await renderReminders();
 
       await fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
 
@@ -325,53 +332,19 @@ describe('the Settings screen', () => {
       expect(schedule.rescheduleReminders).not.toHaveBeenCalled();
     });
 
-    it('holds Save and the other switch while a reminder is being written, so neither can overwrite it', async () => {
-      // Save captures the times it was drawn with, and a second flip builds its pair from the same state:
-      // either, landing inside the write, would put the old value back over the new one.
-      let finish!: () => void;
-      mocked.setReminderTimes.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
-      await renderSettings();
-
-      // Not awaited: the handler's promise is the write, which stays pending until the test lets it go.
-      void fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
-      await waitFor(() => expect(mocked.setReminderTimes).toHaveBeenCalled());
-
-      expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
-      expect(screen.getByLabelText('Weekly review').props.disabled).toBe(true);
-      expect(mockCloudDisabled).toBe(true);
-
-      await act(async () => finish());
-
-      await waitFor(() => expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false));
-      expect(screen.getByLabelText('Weekly review').props.disabled).toBeFalsy();
-    });
-
     it('lets go again after iOS refuses the permission, which leaves the function by its early return', async () => {
       reminders.ensureReminderPermission.mockResolvedValue(false);
-      await renderSettings();
+      await renderReminders();
 
       await fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
 
       expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
-      expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
       expect(screen.getByLabelText('Weekly review').props.disabled).toBeFalsy();
-      expect(mockCloudDisabled).toBeFalsy();
       expect(mocked.setReminderTimes).not.toHaveBeenCalled();
     });
 
-    it('lets go again after a failed write too', async () => {
-      jest.spyOn(console, 'error').mockImplementation(() => {});
-      mocked.setReminderTimes.mockRejectedValueOnce(new Error('database is locked'));
-      await renderSettings();
-
-      await fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
-
-      await screen.findByText(/could not be saved/);
-      expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
-    });
-
     it('shows the new time only once it is written', async () => {
-      await renderSettings();
+      await renderReminders();
 
       await fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
 
@@ -379,20 +352,10 @@ describe('the Settings screen', () => {
       expect(mocked.setReminderTimes).toHaveBeenCalledTimes(1);
     });
 
-    it('tells the phone about the reminders on every Save, so the schedule cannot drift from the settings', async () => {
-      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60, weeklyReminderMin: null });
-      await renderSettings();
-      schedule.rescheduleReminders.mockClear();
-
-      await fireEvent.press(screen.getByLabelText('Save'));
-
-      await waitFor(() => expect(schedule.rescheduleReminders).toHaveBeenCalledWith(mockDb, { dailyMin: 20 * 60, weeklyMin: null }));
-    });
-
     it('does not tell the phone anything when the Save itself fails', async () => {
       jest.spyOn(console, 'error').mockImplementation(() => {});
       mocked.updateSettings.mockRejectedValue(new Error('disk full'));
-      await renderSettings();
+      await renderBody();
       schedule.rescheduleReminders.mockClear();
 
       await fireEvent.press(screen.getByLabelText('Save'));
@@ -408,7 +371,7 @@ describe('the Settings screen', () => {
     it('says so when reminders are on and iOS will not deliver them', async () => {
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
       reminders.getReminderPermission.mockResolvedValue(false);
-      await renderSettings();
+      await renderReminders();
 
       expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
     });
@@ -422,7 +385,7 @@ describe('the Settings screen', () => {
       }) as unknown as typeof AppState.addEventListener);
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
       reminders.getReminderPermission.mockResolvedValue(false);
-      await renderSettings();
+      await renderReminders();
       expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
 
       reminders.getReminderPermission.mockResolvedValue(true);
@@ -435,7 +398,7 @@ describe('the Settings screen', () => {
       const remove = jest.fn();
       const add = jest.spyOn(AppState, 'addEventListener').mockImplementation((() => ({ remove })) as unknown as typeof AppState.addEventListener);
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
-      const view = await renderSettings();
+      const view = await renderReminders();
       // `useToday` keeps its own subscription for the life of the screen, made once at mount; this test
       // is about the reminder note's listener, which is the one that must not stack.
       const TODAY_HOOK = 1;
@@ -458,7 +421,7 @@ describe('the Settings screen', () => {
       }) as unknown as typeof AppState.addEventListener);
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
       reminders.getReminderPermission.mockResolvedValue(true);
-      await renderSettings();
+      await renderReminders();
       await waitFor(() => expect(reminders.getReminderPermission).toHaveBeenCalledTimes(1));
 
       await act(async () => onChange!('background'));
@@ -478,7 +441,7 @@ describe('the Settings screen', () => {
       }) as unknown as typeof AppState.addEventListener);
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
       mocked.setReminderTimes.mockRejectedValueOnce(new Error('database is locked'));
-      await renderSettings();
+      await renderReminders();
       await fireEvent(screen.getByLabelText('Weekly review'), 'valueChange', true);
       expect(await screen.findByText(/could not be saved/)).toBeTruthy();
 
@@ -494,7 +457,7 @@ describe('the Settings screen', () => {
         return { remove: jest.fn() };
       }) as unknown as typeof AppState.addEventListener);
       reminders.getReminderPermission.mockResolvedValue(false);
-      await renderSettings();
+      await renderReminders();
 
       await act(async () => onChange?.('active'));
 
@@ -505,7 +468,7 @@ describe('the Settings screen', () => {
     it('says nothing when they are on and delivered', async () => {
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
       reminders.getReminderPermission.mockResolvedValue(true);
-      await renderSettings();
+      await renderReminders();
 
       await waitFor(() => expect(reminders.getReminderPermission).toHaveBeenCalled());
       expect(screen.queryByText(/blocking notifications/)).toBeNull();
@@ -513,7 +476,7 @@ describe('the Settings screen', () => {
 
     it('does not ask the OS, or say anything, when no reminder is on', async () => {
       reminders.getReminderPermission.mockResolvedValue(false);
-      await renderSettings();
+      await renderReminders();
 
       expect(reminders.getReminderPermission).not.toHaveBeenCalled();
       expect(screen.queryByText(/blocking notifications/)).toBeNull();
@@ -522,7 +485,7 @@ describe('the Settings screen', () => {
 
   it('applies a reminder the moment you set it, without a Save', async () => {
     // A switch that needs a separate Save is a switch you will believe is on when it is not.
-    await renderSettings();
+    await renderReminders();
 
     await fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
 
@@ -532,35 +495,12 @@ describe('the Settings screen', () => {
     expect(schedule.rescheduleReminders).toHaveBeenCalled();
   });
 
-  describe('while a restore is writing', () => {
-    // A Save or a reminder switch tapped now queues behind the restore and writes the old form over it (item 43).
-    it('locks Save and everything that writes, and lets go when the restore ends', async () => {
-      // Sync on, so the Health switch is shown even where Health is missing.
-      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
-      await renderSettings();
-      const locked = () => [
-        screen.getByLabelText('Save').props.accessibilityState.disabled,
-        screen.getByLabelText('Log today').props.disabled,
-        !!screen.getByLabelText('Weekly review').props.disabled,
-        screen.getByLabelText('Sync from Apple Health').props.disabled,
-        screen.getByLabelText('Reset all data').props.accessibilityState.disabled,
-      ];
-      expect(locked()).toEqual([false, false, false, false, false]);
-
-      await act(async () => mockOnRestoring!(true));
-      expect(locked()).toEqual([true, true, true, true, true]);
-
-      await act(async () => mockOnRestoring!(false));
-      expect(locked()).toEqual([false, false, false, false, false]);
-    });
-  });
-
   describe('after a restore', () => {
     // A restore replaces the settings column, but the OS holds its own copy of the schedule. Without
     // telling it, a new phone shows the reminders switched on and fires nothing, and a phone that
     // already had its own schedule keeps firing it against settings that say something else.
     const restoreWith = async (times: { dailyReminderMin: number | null; weeklyReminderMin: number | null }) => {
-      await renderSettings();
+      await renderBackup();
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, ...times });
       schedule.rescheduleReminders.mockClear();
       reminders.ensureReminderPermission.mockClear();
@@ -575,12 +515,6 @@ describe('the Settings screen', () => {
       expect(schedule.rescheduleReminders).toHaveBeenCalledWith(mockDb, { dailyMin: 20 * 60, weeklyMin: 9 * 60 });
     });
 
-    it('shows the restored times', async () => {
-      await restoreWith({ dailyReminderMin: 20 * 60, weeklyReminderMin: null });
-
-      await waitFor(() => expect(screen.getByLabelText('Log today').props.value).toBe(true));
-    });
-
     it('asks iOS for permission first, since the settings now say reminders are on', async () => {
       await restoreWith({ dailyReminderMin: 20 * 60, weeklyReminderMin: null });
 
@@ -588,32 +522,6 @@ describe('the Settings screen', () => {
       expect(reminders.ensureReminderPermission.mock.invocationCallOrder[0]).toBeLessThan(
         schedule.rescheduleReminders.mock.invocationCallOrder[0]
       );
-    });
-
-    it('shows what came back before it asks iOS anything, so Save cannot write the old phone\'s values over it', async () => {
-      // The form is read back first. Reading it after the permission sheet and the scheduling left a
-      // window in which the screen still showed the old values with Save enabled.
-      let answer!: (granted: boolean) => void;
-      reminders.ensureReminderPermission.mockImplementation(() => new Promise<boolean>((resolve) => (answer = resolve)));
-      await renderSettings();
-      expect(screen.getByLabelText('Log today').props.value).toBe(false);
-      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
-
-      let finished!: Promise<void>;
-      await act(async () => {
-        finished = Promise.resolve(mockOnRestored!());
-      });
-
-      // The permission question is still unanswered, and the screen already has the restored times.
-      await waitFor(() => expect(reminders.ensureReminderPermission).toHaveBeenCalled());
-      expect(screen.getByLabelText('Log today').props.value).toBe(true);
-      expect(schedule.rescheduleReminders).not.toHaveBeenCalled();
-
-      await act(async () => {
-        answer(true);
-        await finished;
-      });
-      expect(schedule.rescheduleReminders).toHaveBeenCalledWith(mockDb, { dailyMin: 20 * 60, weeklyMin: null });
     });
 
     it('says when iOS is blocking them, and still leaves the schedule matching the settings', async () => {
@@ -640,7 +548,7 @@ describe('the Settings screen', () => {
 
     it('says so, and does not fall over, when the restored settings cannot be read back', async () => {
       jest.spyOn(console, 'error').mockImplementation(() => {});
-      await renderSettings();
+      await renderBackup();
       mocked.getSettings.mockRejectedValue(new Error('database is locked'));
 
       await act(async () => {
@@ -653,7 +561,7 @@ describe('the Settings screen', () => {
 
   it('says so rather than silently failing when the phone refuses', async () => {
     reminders.ensureReminderPermission.mockResolvedValue(false);
-    await renderSettings();
+    await renderReminders();
 
     await fireEvent(screen.getByLabelText('Log today'), 'valueChange', true);
 
@@ -663,7 +571,7 @@ describe('the Settings screen', () => {
 
   it('does not ask for permission to turn a reminder off', async () => {
     mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
-    await renderSettings();
+    await renderReminders();
 
     await fireEvent(screen.getByLabelText('Log today'), 'valueChange', false);
 
@@ -673,7 +581,7 @@ describe('the Settings screen', () => {
 
   it('steps a reminder by half an hour, and wraps rather than sticking', async () => {
     mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 0 });
-    await renderSettings();
+    await renderReminders();
 
     await fireEvent.press(screen.getByLabelText('Log today half an hour earlier'));
 
@@ -686,13 +594,13 @@ describe('the Settings screen', () => {
   it('promises nothing a reminder does not do', async () => {
     // Not a guilt mechanic, and the distinction is the whole design: a prompt says what is
     // waiting, never what you missed.
-    await renderSettings();
+    await renderReminders();
     expect(screen.getByText(/never a note about what you\s+missed/)).toBeTruthy();
     expect(screen.getByText(/No badge, no sound/)).toBeTruthy();
   });
 
   it('asks twice before wiping everything', async () => {
-    await renderSettings();
+    await renderBackup();
 
     await fireEvent.press(screen.getByLabelText('Reset all data'));
 
@@ -706,7 +614,7 @@ describe('the Settings screen', () => {
 
   describe('offering a backup before the wipe', () => {
     const pressReset = async () => {
-      await renderSettings();
+      await renderBackup();
       await fireEvent.press(screen.getByLabelText('Reset all data'));
       return (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
     };
@@ -730,7 +638,7 @@ describe('the Settings screen', () => {
     it('cannot be started while a backup is still being written', async () => {
       let finish!: () => void;
       exporting.exportDatabaseFile.mockReturnValue(new Promise((resolve) => (finish = () => resolve({ status: 'shared' }))));
-      await renderSettings();
+      await renderBackup();
 
       await fireEvent.press(screen.getByLabelText('Back up database'));
       await waitFor(() => expect(screen.getByLabelText('Reset all data').props.accessibilityState.disabled).toBe(true));
@@ -761,7 +669,7 @@ describe('the Settings screen', () => {
   it('takes the notifications down with the data', async () => {
     // The OS holds the schedule. A wipe that skipped this would leave the phone asking in the
     // evening for numbers that no longer exist.
-    await renderSettings();
+    await renderBackup();
 
     await fireEvent.press(screen.getByLabelText('Reset all data'));
     const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
@@ -773,51 +681,8 @@ describe('the Settings screen', () => {
     expect(reminders.clearReminders).toHaveBeenCalled();
   });
 
-  it('reads the form back after a reset, so the next Save cannot write the old settings back (item 39)', async () => {
-    // Reset clears the columns, and Save writes the whole form. Any setting the form still held
-    // after a reset -- run days, equipment, program cuts, when and where -- would go straight back
-    // into the database the reset had just emptied. The mock follows the database: once the wipe
-    // has run, `getSettings` returns what a wiped database holds.
-    const STORED = {
-      ...SETTINGS,
-      trainingDays: [2, 4, 6],
-      runDays: [2, 4],
-      dailyReminderMin: 20 * 60,
-      weeklyReminderMin: 9 * 60,
-      equipment: ['dumbbells' as const],
-      variations: { 'Full Body': 'B' as const },
-      trainingTime: '6pm',
-      trainingPlace: 'the garage',
-    };
-    mocked.getSettings.mockResolvedValue(STORED);
-    mocked.resetAllData.mockImplementation(async () => {
-      mocked.getSettings.mockResolvedValue(WIPED);
-    });
-    await renderSettings();
-
-    await fireEvent.press(screen.getByLabelText('Reset all data'));
-    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
-    await act(async () => buttons.find((b) => b.text === 'Reset')!.onPress!());
-    await waitFor(() => expect(reminders.clearReminders).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false));
-
-    await fireEvent.press(screen.getByLabelText('Save'));
-    await waitFor(() => expect(mocked.updateSettings).toHaveBeenCalled());
-    expect(written()).toMatchObject({
-      runDays: [],
-      equipment: ALL_EQUIPMENT,
-      variations: {},
-      trainingTime: null,
-      trainingPlace: null,
-      trainingDays: [1, 3, 5],
-      dailyReminderMin: null,
-      weeklyReminderMin: null,
-      startWeight: null,
-    });
-  });
-
   it('offers the backup that can actually restore you, and says which one it is', async () => {
-    await renderSettings();
+    await renderBackup();
 
     expect(screen.getByLabelText('Back up database')).toBeTruthy();
     expect(screen.getByLabelText('Export daily log')).toBeTruthy();
@@ -827,7 +692,7 @@ describe('the Settings screen', () => {
 
   it('says the backup was handed over, without claiming it was saved anywhere', async () => {
     // The share sheet never reports which target you picked, or whether you cancelled at all.
-    await renderSettings();
+    await renderBackup();
 
     await fireEvent.press(screen.getByLabelText('Back up database'));
 
@@ -844,7 +709,7 @@ describe('when settings cannot be loaded', () => {
 
   it('says so, instead of showing blank fields as though they were the real settings', async () => {
     mocked.getSettings.mockRejectedValue(new Error('database is locked'));
-    await render(<SettingsScreen />);
+    await render(<BodyScreen />);
 
     expect(await screen.findByText(FAILED)).toBeTruthy();
   });
@@ -853,7 +718,7 @@ describe('when settings cannot be loaded', () => {
     // The gate that exists to prevent exactly this was released by the failure itself: the
     // load ended, so the screen decided it was no longer loading.
     mocked.getSettings.mockRejectedValue(new Error('database is locked'));
-    await render(<SettingsScreen />);
+    await render(<BodyScreen />);
     await screen.findByText(FAILED);
 
     expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
@@ -863,26 +728,26 @@ describe('when settings cannot be loaded', () => {
 
   it('locks the fields too', async () => {
     mocked.getSettings.mockRejectedValue(new Error('database is locked'));
-    await render(<SettingsScreen />);
+    await render(<BodyScreen />);
     await screen.findByText(FAILED);
 
-    expect(screen.getByLabelText('Starting weight (lb)').props.editable).toBe(false);
+    expect(screen.getByLabelText('Starting weight in lb').props.editable).toBe(false);
   });
 
   it('loads the settings after Try again, and then lets you save', async () => {
     mocked.getSettings.mockRejectedValueOnce(new Error('database is locked'));
-    await render(<SettingsScreen />);
+    await render(<BodyScreen />);
 
     await fireEvent.press(await screen.findByLabelText('Try again'));
 
-    await waitFor(() => expect(screen.getByLabelText('Starting weight (lb)').props.value).toBe('230'));
+    await waitFor(() => expect(screen.getByLabelText('Starting weight in lb').props.value).toBe('230'));
     expect(screen.queryByText(FAILED)).toBeNull();
     expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(false);
   });
 
   it('stays locked when Try again fails too', async () => {
     mocked.getSettings.mockRejectedValue(new Error('database is locked'));
-    await render(<SettingsScreen />);
+    await render(<BodyScreen />);
 
     await fireEvent.press(await screen.findByLabelText('Try again'));
 
@@ -894,7 +759,7 @@ describe('when settings cannot be loaded', () => {
   it('treats a failure of the entries list as a failed load too', async () => {
     // The three reads share one load, and a form that is half populated is no safer to save.
     mocked.listDailyEntries.mockRejectedValue(new Error('database is locked'));
-    await render(<SettingsScreen />);
+    await render(<BodyScreen />);
 
     expect(await screen.findByText(FAILED)).toBeTruthy();
     expect(screen.getByLabelText('Save').props.accessibilityState.disabled).toBe(true);
@@ -904,11 +769,11 @@ describe('when settings cannot be loaded', () => {
 describe('Apple Health', () => {
   const availableAndLoaded = async () => {
     health.isHealthAvailable.mockReturnValue(true);
-    await renderSettings();
+    await renderReminders();
   };
 
   it('is not offered where Health does not exist', async () => {
-    await renderSettings();
+    await renderReminders();
 
     expect(screen.queryByLabelText('Check Health now')).toBeNull();
     expect(screen.queryByText('Apple Health')).toBeNull();
@@ -918,7 +783,7 @@ describe('Apple Health', () => {
     // A backup from an iPhone restored where Health does not exist brings the switch back on; the Log screen then
     // says it cannot read Health every day, and without the switch there would be no way to stop it.
     mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
-    await renderSettings();
+    await renderReminders();
 
     await fireEvent(await screen.findByLabelText('Sync from Apple Health'), 'valueChange', false);
 
@@ -1083,7 +948,7 @@ describe('Apple Health', () => {
 describe('exporting', () => {
   it('exports the daily log as a dated CSV and says so', async () => {
     mocked.listDailyEntries.mockResolvedValue([]);
-    await renderSettings();
+    await renderBackup();
 
     await fireEvent.press(screen.getByLabelText('Export daily log'));
 
@@ -1099,7 +964,7 @@ describe('exporting', () => {
 
   it('exports the lifts as their own file', async () => {
     mocked.listAllLiftEntries.mockResolvedValue([]);
-    await renderSettings();
+    await renderBackup();
 
     await fireEvent.press(screen.getByLabelText('Export lifts'));
 
@@ -1113,7 +978,7 @@ describe('exporting', () => {
 
   it('says where the file is when there is no share sheet, instead of claiming it was shared', async () => {
     exporting.exportCsv.mockResolvedValue({ status: 'unavailable', uri: 'file:///cache/x.csv' });
-    await renderSettings();
+    await renderBackup();
 
     await fireEvent.press(screen.getByLabelText('Export daily log'));
 
@@ -1124,7 +989,7 @@ describe('exporting', () => {
   it('alerts, and claims no export, when the export fails', async () => {
     exporting.exportCsv.mockRejectedValue(new Error('disk full'));
     jest.spyOn(console, 'error').mockImplementation(() => {});
-    await renderSettings();
+    await renderBackup();
 
     await fireEvent.press(screen.getByLabelText('Export daily log'));
 
@@ -1133,7 +998,7 @@ describe('exporting', () => {
   });
 
   it('backs up the database as a file named for the day', async () => {
-    await renderSettings();
+    await renderBackup();
 
     await fireEvent.press(screen.getByLabelText('Back up database'));
 
@@ -1145,7 +1010,7 @@ describe('exporting', () => {
 
   it('says where the database backup is when there is no share sheet', async () => {
     exporting.exportDatabaseFile.mockResolvedValue({ status: 'unavailable', uri: 'file:///cache/regymin.db' });
-    await renderSettings();
+    await renderBackup();
 
     await fireEvent.press(screen.getByLabelText('Back up database'));
 
@@ -1156,7 +1021,7 @@ describe('exporting', () => {
   it('alerts when the database backup fails', async () => {
     exporting.exportDatabaseFile.mockRejectedValue(new Error('disk full'));
     jest.spyOn(console, 'error').mockImplementation(() => {});
-    await renderSettings();
+    await renderBackup();
 
     await fireEvent.press(screen.getByLabelText('Back up database'));
 
@@ -1166,9 +1031,9 @@ describe('exporting', () => {
   it('points at the cloud backup for restoring in the app, and does not claim there is no restore', async () => {
     // This used to say there was no in-app restore and that one was coming with the cloud
     // backup. The cloud backup exists, so the sentence was a promise already kept.
-    await renderSettings();
+    await renderBackup();
 
-    expect(screen.getByText(/restore in the app, use the cloud backup below/)).toBeTruthy();
+    expect(screen.getByText(/restore in the app, use the cloud backup above/)).toBeTruthy();
     expect(screen.queryByText(/no in-app restore yet/)).toBeNull();
   });
 });
@@ -1185,7 +1050,7 @@ describe('resetting everything', () => {
   };
 
   it('asks first, and says it cannot be undone', async () => {
-    await renderSettings();
+    await renderBackup();
 
     const { title, buttons } = await pressReset();
 
@@ -1196,7 +1061,7 @@ describe('resetting everything', () => {
   });
 
   it('wipes nothing when it is cancelled', async () => {
-    await renderSettings();
+    await renderBackup();
 
     const { buttons } = await pressReset();
     await act(async () => buttons.find((b) => b.text === 'Cancel')!.onPress?.());
@@ -1208,7 +1073,7 @@ describe('resetting everything', () => {
   it('wipes the data and the scheduled notifications, which the OS holds separately', async () => {
     // Clearing the columns is only half of it. A wipe that skipped the schedule would leave
     // the phone asking in the evening for numbers that no longer exist.
-    await renderSettings();
+    await renderBackup();
 
     const { buttons } = await pressReset();
     await act(async () => buttons.find((b) => b.text === 'Reset')!.onPress!());
@@ -1217,24 +1082,10 @@ describe('resetting everything', () => {
     expect(reminders.clearReminders).toHaveBeenCalledTimes(1);
   });
 
-  it('empties the form, so the screen does not show what was just deleted', async () => {
-    // The form is read back from the database after a reset, so the mock has to hold what a
-    // wiped database holds; it used to pass only because the screen blanked the fields by hand.
-    mocked.resetAllData.mockImplementation(async () => {
-      mocked.getSettings.mockResolvedValue(WIPED);
-    });
-    await renderSettings();
-
-    const { buttons } = await pressReset();
-    await act(async () => buttons.find((b) => b.text === 'Reset')!.onPress!());
-
-    await waitFor(() => expect(screen.getByLabelText('Starting weight (lb)').props.value).toBe(''));
-  });
-
   it('leaves the notifications alone when the wipe itself fails', async () => {
     mocked.resetAllData.mockRejectedValue(new Error('database is locked'));
     jest.spyOn(console, 'error').mockImplementation(() => {});
-    await renderSettings();
+    await renderBackup();
 
     const { buttons } = await pressReset();
     await act(async () => buttons.find((b) => b.text === 'Reset')!.onPress!());
@@ -1248,9 +1099,9 @@ describe('when a save fails', () => {
   it('says so, rather than showing Saved', async () => {
     mocked.updateSettings.mockRejectedValue(new Error('database is locked'));
     jest.spyOn(console, 'error').mockImplementation(() => {});
-    await renderSettings();
+    await renderBody();
 
-    await fireEvent.changeText(screen.getByLabelText('Daily calorie deficit'), '250');
+    await fireEvent.changeText(screen.getByLabelText('Daily deficit in cal'), '250');
     await fireEvent.press(screen.getByLabelText('Save'));
 
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
@@ -1264,7 +1115,7 @@ describe('the developer fault menu', () => {
   const MENU = 'Developer · fault injection';
 
   it('is not on the screen in a build made without it', async () => {
-    await renderSettings();
+    await render(<MenuScreen />);
 
     expect(screen.queryByText(MENU)).toBeNull();
     expect(screen.queryByLabelText('Clear all faults')).toBeNull();
@@ -1272,7 +1123,7 @@ describe('the developer fault menu', () => {
 
   it('is at the bottom of the screen in a build made with it', async () => {
     (globalThis as { __DEV__?: boolean }).__DEV__ = true;
-    await renderSettings();
+    await render(<MenuScreen />);
 
     expect(screen.getByText(MENU)).toBeTruthy();
     expect(screen.getByLabelText('Reads fail: On')).toBeTruthy();
@@ -1282,11 +1133,170 @@ describe('the developer fault menu', () => {
     const original = process.env.EXPO_PUBLIC_FAULT_MENU;
     process.env.EXPO_PUBLIC_FAULT_MENU = '1';
     try {
-      await renderSettings();
+      await render(<MenuScreen />);
       expect(screen.getByText(MENU)).toBeTruthy();
     } finally {
       if (original === undefined) delete process.env.EXPO_PUBLIC_FAULT_MENU;
       else process.env.EXPO_PUBLIC_FAULT_MENU = original;
     }
+  });
+});
+
+describe('the menu', () => {
+  const STORED = { ...SETTINGS, trainingTime: '6pm', variations: { Posterior: 'B' as const } };
+
+  it('says what each screen holds, and opens it', async () => {
+    mocked.getSettings.mockResolvedValue(STORED);
+    auth.lastBackupAt.mockResolvedValue('2026-12-17T12:00:00Z');
+    await render(<MenuScreen />);
+
+    for (const [row, path] of [
+      ['Body and targets, Goal 195 lb, deficit 500', '/settings/body'],
+      ['Schedule, Mon, Wed, Fri, 6pm', '/settings/schedule'],
+      ['Program variation, Full Body A, Posterior B, Push/Pull A', '/settings/program'],
+      ['Equipment, 2 of 6', '/settings/program'],
+      ['Reminders, Off', '/settings/reminders'],
+      ['Backup and export, Last cloud backup Dec 17', '/settings/backup'],
+    ]) {
+      await fireEvent.press(await screen.findByLabelText(row));
+      expect(mockPush).toHaveBeenLastCalledWith(path);
+    }
+    expect(screen.queryByLabelText(/^Apple Health/)).toBeNull();
+  });
+
+  it('offers Apple Health where it exists', async () => {
+    health.isHealthAvailable.mockReturnValue(true);
+    await render(<MenuScreen />);
+
+    await fireEvent.press(await screen.findByLabelText('Apple Health, Off'));
+    expect(mockPush).toHaveBeenLastCalledWith('/settings/reminders');
+  });
+
+  it('shows no summaries it could not read, rather than defaults', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mocked.getSettings.mockRejectedValue(new Error('database is locked'));
+    await render(<MenuScreen />);
+
+    expect(await screen.findByText(/Couldn.t load your settings/)).toBeTruthy();
+    expect(screen.getByLabelText('Body and targets')).toBeTruthy();
+    expect(screen.getByLabelText('Reminders')).toBeTruthy();
+  });
+});
+
+describe('each screen saves only its own settings', () => {
+  // Save used to write the whole row from one form. Split up, a screen must keep what it does not show.
+  const STORED = {
+    ...SETTINGS,
+    runDays: [2],
+    trainingTime: '6pm',
+    trainingPlace: 'the garage',
+    variations: { 'Full Body': 'B' as const },
+    dailyReminderMin: 20 * 60,
+    healthSyncEnabled: true,
+  };
+
+  it.each([
+    ['body', renderBody, async () => fireEvent.changeText(screen.getByLabelText('Age in yr'), '38'), { age: 38 }],
+    ['schedule', renderSchedule, async () => fireEvent.changeText(screen.getByLabelText('When'), '7am'), { trainingTime: '7am' }],
+    ['program', renderProgram, async () => fireEvent.press(screen.getByLabelText('barbell')), { equipment: ['dumbbells', 'bench', 'barbell'] }],
+  ])('%s', async (_name, open, edit, changed) => {
+    mocked.getSettings.mockResolvedValue(STORED);
+    await open();
+    await edit();
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.updateSettings).toHaveBeenCalled());
+    expect(written()).toEqual({ ...STORED, ...changed });
+    // The OS holds its own copy of the reminder schedule, so every Save tells it again.
+    await waitFor(() => expect(schedule.rescheduleReminders).toHaveBeenCalled());
+  });
+});
+
+describe('when the data is replaced under a screen (restore or Reset)', () => {
+  // The guard that replaced item 43's one-screen lock: a restore now runs on a different screen.
+  it('reads the form again', async () => {
+    await renderBody();
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, age: 50 });
+
+    await act(async () => bumpDataGeneration());
+
+    await waitFor(() => expect(screen.getByLabelText('Age in yr').props.value).toBe('50'));
+  });
+
+  it('writes nothing from a Save that was tapped before the replacement', async () => {
+    await renderBody();
+    // The restore is ahead of this Save in the write queue: it lands before the Save's turn.
+    mocked.serializeWrite.mockImplementationOnce((task) => {
+      bumpDataGeneration();
+      return task();
+    });
+
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Not saved', expect.any(String)));
+    expect(mocked.updateSettings).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Saved')).toBeNull();
+  });
+
+  it.each([
+    ['a reminder switch', 'Log today', () => mocked.setReminderTimes],
+    ['the Health switch', 'Sync from Apple Health', () => mocked.setHealthSyncEnabled],
+  ])('writes nothing from %s flipped before the replacement', async (_name, label, write) => {
+    health.isHealthAvailable.mockReturnValue(true);
+    await renderReminders();
+    mocked.serializeWrite.mockImplementationOnce((task) => {
+      bumpDataGeneration();
+      return task();
+    });
+
+    await act(async () => void fireEvent(screen.getByLabelText(label), 'valueChange', true));
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Not saved', expect.any(String)));
+    expect(write()).not.toHaveBeenCalled();
+    expect(schedule.rescheduleReminders).not.toHaveBeenCalled();
+    expect(health.requestHealthAccess).not.toHaveBeenCalled();
+  });
+
+  it('holds the cloud card while a Reset is writing, so a restore cannot interleave with it', async () => {
+    let finish!: () => void;
+    mocked.resetAllData.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    await renderBackup();
+    expect(mockCloudDisabled).toBeFalsy();
+
+    await fireEvent.press(screen.getByLabelText('Reset all data'));
+    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    // Not returned: the handler's promise is the wipe, which stays pending until the test lets it go.
+    await act(async () => void buttons.find((b) => b.text === 'Reset')!.onPress!());
+    await waitFor(() => expect(mockCloudDisabled).toBe(true));
+
+    await act(async () => finish());
+    await waitFor(() => expect(mockCloudDisabled).toBeFalsy());
+  });
+
+  it('holds Reset while a restore is writing', async () => {
+    await renderBackup();
+    const locked = () => screen.getByLabelText('Reset all data').props.accessibilityState.disabled;
+
+    await act(async () => mockOnRestoring!(true));
+    expect(locked()).toBe(true);
+    await act(async () => mockOnRestoring!(false));
+    expect(locked()).toBe(false);
+  });
+});
+
+describe('the deficit that clears the calorie floor', () => {
+  it('is named when the target is under it, rounded down to a ten', async () => {
+    // 200 lb, 74 in, 37 yr: maintenance 2,9xx. A 900 deficit is under 2200.
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, deficitTarget: 900 });
+    await renderBody();
+    const tdee = calculateTargets({ weightLb: 230, heightInches: 74, age: 37, deficitCalories: 900 })!.tdee;
+
+    expect(screen.getByText(new RegExp(`A deficit of ${Math.floor((tdee - 2200) / 10) * 10} or less clears it`))).toBeTruthy();
+  });
+
+  it('is not mentioned above the floor', async () => {
+    await renderBody();
+
+    expect(screen.queryByText(/clears it/)).toBeNull();
   });
 });

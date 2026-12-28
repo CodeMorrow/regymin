@@ -1,0 +1,295 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useSQLiteContext } from 'expo-sqlite';
+import { AppState, Pressable, StyleSheet, Switch } from 'react-native';
+
+import { Button } from '@/components/button';
+import { Card } from '@/components/card';
+import { LoadFailure } from '@/components/load-failure';
+import { Screen } from '@/components/screen';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { setHealthSyncEnabled as persistHealthSyncEnabled, setReminderTimes } from '@/db/queries';
+import type { Settings } from '@/db/schema';
+import { useSettings } from '@/hooks/use-settings';
+import { useTheme } from '@/hooks/use-theme';
+import { useToday } from '@/hooks/use-today';
+import { describeHealthCheck } from '@/lib/health';
+import { isHealthAvailable, readHealthDay, requestHealthAccess } from '@/lib/health-source';
+import { rescheduleReminders } from '@/lib/reminder-schedule';
+import { ensureReminderPermission, getReminderPermission } from '@/lib/reminder-source';
+import {
+  DEFAULT_DAILY_REMINDER_MIN,
+  DEFAULT_WEEKLY_REMINDER_MIN,
+  REMINDERS_BLOCKED_NOTE,
+  formatTimeOfDay,
+} from '@/lib/reminders';
+
+export default function RemindersScreen() {
+  const db = useSQLiteContext();
+  const today = useToday();
+  const theme = useTheme();
+  const healthAvailable = isHealthAvailable();
+  const [healthSyncEnabled, setHealthSyncEnabled] = useState(false);
+  /** Null means off. One value per reminder rather than a switch beside a time, so the two
+   *  cannot disagree about whether it is on. */
+  const [dailyReminder, setDailyReminder] = useState<number | null>(null);
+  const [weeklyReminder, setWeeklyReminder] = useState<number | null>(null);
+  const [reminderNote, setReminderNote] = useState<string | null>(null);
+  /** Result of the last manual 'Check now', so blank fields are diagnosable on device. */
+  const [healthCheck, setHealthCheck] = useState<string | null>(null);
+  // A reminder is being written. A second switch builds its pair from the same state, so landing inside the
+  // write it would put the old value back over the new one.
+  const [isApplying, setIsApplying] = useState(false);
+  const apply = useCallback((s: Settings) => {
+    setHealthSyncEnabled(s.healthSyncEnabled);
+    setDailyReminder(s.dailyReminderMin);
+    setWeeklyReminder(s.weeklyReminderMin);
+        // The note follows what iOS will actually do, every time the screen loads. Never prompting.
+    if (s.dailyReminderMin != null || s.weeklyReminderMin != null) {
+      getReminderPermission().then((permitted) => setReminderNote(permitted ? null : REMINDERS_BLOCKED_NOTE));
+    }
+  }, []);
+  const form = useSettings(apply);
+  const { isLoading, write } = form;
+
+  /**
+   * Sets a reminder time and tells the phone, immediately.
+   *
+   * A switch that needs a separate Save is a switch you will believe is on when it is not,
+   * and the Health opt-in two cards up already persists on flip. Both times go together
+   * because syncReminders replaces the whole schedule rather than diffing it.
+   */
+  const applyReminder = async (times: { dailyMin: number | null; weeklyMin: number | null }) => {
+    setIsApplying(true);
+    try {
+      const turningOn = times.dailyMin != null || times.weeklyMin != null;
+      if (turningOn && !(await ensureReminderPermission())) {
+        setReminderNote(REMINDERS_BLOCKED_NOTE);
+        return;
+      }
+      setReminderNote(null);
+      if (!(await write(() => setReminderTimes(db, times)))) return;
+      // Shown only once written: showing it first left a switch that said on over a database that
+      // said off, and the next Save then wrote the unsaved time over it.
+      setDailyReminder(times.dailyMin);
+      setWeeklyReminder(times.weeklyMin);
+      // The OS holds its own copy of the schedule, so it has to be told every time the
+      // times change. Without this the setting and the notification quietly diverge and
+      // the app looks like it is ignoring you.
+      await rescheduleReminders(db, times);
+    } catch (error) {
+      console.error('Failed to update reminders:', error);
+      setReminderNote('That reminder could not be saved. Please try again.');
+    } finally {
+      setIsApplying(false);
+    }
+  };
+
+  // Coming back from iOS Settings, where notifications may just have been turned on or off, does not refocus
+  // this tab, so the "blocked" note is checked again whenever the app comes forward. Only that note is touched.
+  useEffect(() => {
+    if (dailyReminder == null && weeklyReminder == null) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      getReminderPermission().then((permitted) =>
+        setReminderNote((prev) => (permitted ? (prev === REMINDERS_BLOCKED_NOTE ? null : prev) : REMINDERS_BLOCKED_NOTE))
+      );
+    });
+    return () => subscription.remove();
+  }, [dailyReminder, weeklyReminder]);
+
+  return (
+    <Screen topInset={false}>
+      {form.loadFailed ? <LoadFailure what="your settings" onRetry={form.retry} /> : null}
+
+      <Card style={styles.splitCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
+          Reminders
+        </ThemedText>
+        <ThemedText type="small" themeColor="textMuted">
+          Off until you turn them on. A prompt to open the app, never a note about what you
+          missed — there is nothing here that counts a streak or asks where you were.
+        </ThemedText>
+
+        <ReminderRow
+          label="Log today"
+          hint="Evening, once the day's numbers are final"
+          minutes={dailyReminder}
+          fallback={DEFAULT_DAILY_REMINDER_MIN}
+          disabled={isLoading || isApplying}
+          onChange={(next) => applyReminder({ dailyMin: next, weeklyMin: weeklyReminder })}
+        />
+        <ReminderRow
+          label="Weekly review"
+          hint="Monday morning, when last week's review first exists"
+          minutes={weeklyReminder}
+          fallback={DEFAULT_WEEKLY_REMINDER_MIN}
+          disabled={isLoading || isApplying}
+          onChange={(next) => applyReminder({ dailyMin: dailyReminder, weeklyMin: next })}
+        />
+        {reminderNote ? (
+          <ThemedText type="small" themeColor="danger">
+            {reminderNote}
+          </ThemedText>
+        ) : null}
+        <ThemedText type="small" themeColor="textMuted">
+          Applied as soon as you set them. No badge, no sound — a banner you see when you next
+          look at the phone.
+        </ThemedText>
+      </Card>
+
+      {(healthAvailable || healthSyncEnabled) && (
+        <Card style={styles.healthCard}>
+          <ThemedView style={styles.healthRow}>
+            <ThemedText type="defaultBold">Apple Health</ThemedText>
+            <Switch
+              accessibilityLabel="Sync from Apple Health"
+              value={healthSyncEnabled}
+              onValueChange={async (next) => {
+                // Reflects your intent immediately and persists itself. It used to wait for
+                // the Save button, but this screen reloads its settings on focus, so the
+                // switch silently reverted the moment you navigated away.
+                setHealthSyncEnabled(next);
+                setHealthCheck(null);
+                if (!(await write(() => persistHealthSyncEnabled(db, next)))) return;
+                // Asked at the moment you turn it on, not on first launch -- a permission
+                // prompt before you have any reason to trust the app gets denied. The
+                // result does not gate the switch: iOS never reveals whether you granted
+                // anything, so a failure here says nothing about your intent.
+                if (next) await requestHealthAccess();
+              }}
+              disabled={isLoading}
+              trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+            />
+          </ThemedView>
+          <ThemedText type="small" themeColor="textSecondary">
+            Fills blank fields on the Log screen from Health — weight, steps, sleep, runs, and
+            nutrition if MyFitnessPal writes it there. Anything you type yourself always wins.
+          </ThemedText>
+          <ThemedText type="small" themeColor="textMuted">
+            iOS never tells an app whether health access was granted, so if values stay blank,
+            check Settings › Privacy › Health › Regymin.
+          </ThemedText>
+
+          {/* Reads today straight from Health and shows what came back. Without this, an
+              empty Log screen is ambiguous between "denied", "no data" and "broken". */}
+          <Button
+            label="Check Health now"
+            variant="secondary"
+            onPress={async () => {
+              setHealthCheck('Reading…');
+              setHealthCheck(describeHealthCheck(await readHealthDay(today)));
+            }}
+          />
+          {healthCheck ? (
+            <ThemedText type="small" themeColor="accent">
+              {healthCheck}
+            </ThemedText>
+          ) : null}
+        </Card>
+      )}
+    </Screen>
+  );
+}
+
+/**
+ * One reminder: a switch, and a time you nudge in half-hour steps when it is on.
+ *
+ * Steppers rather than a native time picker because half past is as fine as this needs to
+ * be -- the difference between 8:00 and 8:07 does not exist for a prompt to open an app,
+ * and a wheel picker would be three taps to do what one does.
+ */
+function ReminderRow({
+  label,
+  hint,
+  minutes,
+  fallback,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  minutes: number | null;
+  fallback: number;
+  disabled?: boolean;
+  onChange: (next: number | null) => void;
+}) {
+  const theme = useTheme();
+  const STEP = 30;
+  const shift = (by: number) => {
+    if (minutes == null) return;
+    // Wraps within the day rather than clamping, so stepping back from midnight lands on
+    // 11:30pm instead of sticking.
+    onChange((minutes + by + 24 * 60) % (24 * 60));
+  };
+
+  return (
+    <ThemedView style={styles.reminderRow}>
+      <ThemedView style={styles.reminderLabel}>
+        <ThemedText type="defaultBold">{label}</ThemedText>
+        <ThemedText type="small" themeColor="textMuted">
+          {hint}
+        </ThemedText>
+      </ThemedView>
+      <ThemedView style={styles.reminderTime}>
+        {minutes != null ? (
+          <>
+            <Pressable
+              onPress={() => shift(-STEP)}
+              disabled={disabled}
+              accessibilityRole="button"
+              accessibilityLabel={`${label} half an hour earlier`}
+              style={({ pressed }) => [styles.stepper, pressed && styles.pressedChip]}>
+              <ThemedText themeColor="accent">−</ThemedText>
+            </Pressable>
+            <ThemedText type="defaultBold">{formatTimeOfDay(minutes)}</ThemedText>
+            <Pressable
+              onPress={() => shift(STEP)}
+              disabled={disabled}
+              accessibilityRole="button"
+              accessibilityLabel={`${label} half an hour later`}
+              style={({ pressed }) => [styles.stepper, pressed && styles.pressedChip]}>
+              <ThemedText themeColor="accent">+</ThemedText>
+            </Pressable>
+          </>
+        ) : null}
+        <Switch
+          value={minutes != null}
+          onValueChange={(on) => onChange(on ? fallback : null)}
+          disabled={disabled}
+          accessibilityLabel={label}
+          trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+        />
+      </ThemedView>
+    </ThemedView>
+  );
+}
+
+const styles = StyleSheet.create({
+  splitCard: { gap: Spacing.two },
+  healthCard: { gap: Spacing.two },
+  pressedChip: { opacity: 0.7 },
+  reminderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  reminderLabel: { flexShrink: 1, backgroundColor: 'transparent' },
+  reminderTime: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+  stepper: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.one },
+  healthRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    backgroundColor: 'transparent',
+  },
+});
