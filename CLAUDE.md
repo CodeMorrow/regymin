@@ -6,7 +6,7 @@
 - Lint: `npm run lint` (this is `expo lint`)
 - All tests: `npx jest --ci`; one timezone: `TZ=Asia/Tokyo npx jest --ci`
 - CI runs jest in the default zone, Asia/Tokyo and America/Los_Angeles, plus Pacific/Apia and Pacific/Kiritimati for the date-stepper, linked-day and dates tests. Run date-sensitive changes under more than one.
-- Default branch is `master`. Open PRs with `--base master`.
+- Default branch is `main`. Open PRs with `--base main`.
 
 # Scope
 
@@ -16,9 +16,9 @@ iOS only for now. Web and Android leftover files are kept on purpose; do not del
 
 - Branch per task. Failing test first, and show it failing. Mutation-test anything that computes a number or writes to the database: back up the file, break one line, run jest, restore, and confirm `git diff` for that file shows only your intended change.
 - Every PR gets an independent review before merge: use the `independent-reviewer` agent with a clean brief (see `.claude/agents/independent-reviewer.md`), and tell the user which PRs have one.
-- Never merge without the user's explicit "merge PR N into master". Never merge code you wrote on your own review alone. After a merge, check master's CI (`/post-merge`).
+- Never merge without the user's explicit "merge PR N into main". Never merge code you wrote on your own review alone. After a merge, check main's CI (`/post-merge`).
 - The user decides product trade-offs. Ask with a recommendation; do not assume.
-- Add files by name, never `git add -A`. No force-push: resolve conflicts by merging master into the branch.
+- Add files by name, never `git add -A`. No force-push: resolve conflicts by merging main into the branch.
 - No EAS builds unless asked.
 - `docs/handoff.md` and `docs/refactor-plan.md` stay untracked on purpose.
 
