@@ -48,10 +48,14 @@ jest.mock('expo-router', () => ({
 // Reanimated's native side does not exist under jest, and nothing here is about the wheel
 // itself -- only about what the screen does with the name it lands on.
 let mockOnLand: ((circuit: { name: string }) => void) | null = null;
+let mockOnCancel: (() => void) | null = null;
 jest.mock('@/components/finisher-wheel', () => ({
-  FinisherWheel: (props: { onLand: (circuit: { name: string }) => void }) => {
+  FinisherWheel: (props: { onLand: (circuit: { name: string }) => void; onCancel: () => void }) => {
+    const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
     mockOnLand = props.onLand;
-    return null;
+    mockOnCancel = props.onCancel;
+    // Stands for the sheet being up: it covers the whole screen, so it must come down.
+    return <Text>wheel sheet</Text>;
   },
 }));
 
@@ -1577,13 +1581,14 @@ describe('when a finisher cannot be recorded', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
   });
 
-  async function landOn(name: string) {
+  /** Opens the wheel, and lands it on `name` unless that is null. */
+  async function landOn(name: string | null) {
     await renderLog();
     await pickWorkout('Run');
     await fireEvent.changeText(screen.getByLabelText('Distance in mi'), '3');
     await fireEvent.changeText(screen.getByLabelText('Time in mm:ss'), '27:00');
     await fireEvent.press(await screen.findByLabelText('Spin for a finisher'));
-    await act(async () => mockOnLand!({ name }));
+    if (name) await act(async () => mockOnLand!({ name }));
   }
 
   it('says so, rather than leaving a result you watched land unrecorded without a word', async () => {
@@ -1593,6 +1598,23 @@ describe('when a finisher cannot be recorded', () => {
     await waitFor(() =>
       expect(Alert.alert).toHaveBeenCalledWith('Finisher not saved', expect.stringContaining('Core Ladder'))
     );
+  });
+
+  it('takes the sheet down once it lands, so the circuit is not hidden behind it', async () => {
+    mocked.setFinisher.mockResolvedValue(undefined);
+    await landOn('Core Ladder');
+
+    expect(screen.queryByText('wheel sheet')).toBeNull();
+  });
+
+  it('takes the sheet down on Not today, and records nothing', async () => {
+    await landOn(null);
+    expect(screen.getByText('wheel sheet')).toBeTruthy();
+
+    await act(async () => mockOnCancel!());
+
+    expect(screen.queryByText('wheel sheet')).toBeNull();
+    expect(mocked.setFinisher).not.toHaveBeenCalled();
   });
 
   it('stays quiet when it was recorded', async () => {
