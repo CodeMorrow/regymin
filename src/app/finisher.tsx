@@ -1,10 +1,11 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 
+import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { RowList } from '@/components/log-rows';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { finisherByName, finisherDurationSec, type FinisherStep } from '@/constants/finishers';
 import { formatDuration } from '@/lib/calculations';
@@ -24,6 +25,7 @@ export default function FinisherScreen() {
   const { name } = useLocalSearchParams<{ name?: string }>();
   const circuitName = name ?? '';
   const circuit = finisherByName(circuitName);
+  const router = useRouter();
 
   if (!circuit) {
     // Reachable from history, which can hold a circuit name from a build that has since
@@ -44,37 +46,34 @@ export default function FinisherScreen() {
     <Screen topInset={false}>
       <Stack.Screen options={{ title: circuit.name }} />
 
-      <ThemedText type="subtitle">{circuit.blurb}</ThemedText>
+      <ThemedText>{circuit.blurb}</ThemedText>
 
-      <Card style={styles.card}>
-        <ThemedView style={styles.statRow}>
-          <Stat label="Time" value={formatDuration(finisherDurationSec(circuit))} />
-          <Stat label="Rounds" value={String(circuit.rounds)} />
-          <Stat label="Moves" value={String(circuit.steps.length)} />
-        </ThemedView>
-        <ThemedText type="small" themeColor="textMuted">
-          No equipment. No rest between moves — rest between rounds if you need it.
-        </ThemedText>
-      </Card>
+      <View style={styles.statRow}>
+        <Stat label="Time" value={formatDuration(finisherDurationSec(circuit))} />
+        <Stat label="Rounds" value={String(circuit.rounds)} />
+        <Stat label="Moves" value={String(circuit.steps.length)} />
+      </View>
 
-      <Card style={styles.card}>
-        <ThemedText type="sectionTitle" themeColor="textSecondary">
-          {circuit.rounds > 1 ? `The circuit · ${circuit.rounds}×` : 'The circuit'}
-        </ThemedText>
+      <RowList>
         {circuit.steps.map((step, index) => (
-          <ThemedView key={step.movement} style={styles.stepRow}>
+          <View key={step.movement} style={styles.stepRow}>
             {/* Numbered because the order is the circuit -- these are meant to be done in
                 sequence, not picked from. */}
-            <ThemedText type="small" themeColor="textMuted" style={styles.stepIndex}>
-              {index + 1}
+            <ThemedText type="defaultBold" style={styles.stepName}>
+              {index + 1}. {step.movement}
             </ThemedText>
-            <ThemedText style={styles.stepName}>{step.movement}</ThemedText>
             <ThemedText type="defaultBold" themeColor="accent">
               {describeStep(step)}
             </ThemedText>
-          </ThemedView>
+          </View>
         ))}
-      </Card>
+      </RowList>
+
+      <ThemedText type="small" themeColor="textMuted">
+        No equipment. No rest between moves — rest between rounds if you need it.
+      </ThemedText>
+
+      <Button label="Done" onPress={() => router.back()} />
     </Screen>
   );
 }
@@ -87,31 +86,20 @@ function describeStep(step: FinisherStep): string {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <ThemedView style={styles.stat}>
+    <Card style={styles.stat}>
       <ThemedText type="defaultBold">{value}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         {label}
       </ThemedText>
-    </ThemedView>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
   card: { gap: Spacing.two },
-  statRow: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
-  // Transparent so the Card surface shows through, and minWidth 0 so three across still
-  // fit on a narrow phone.
-  stat: { flex: 1, minWidth: 0, backgroundColor: 'transparent' },
-  stepRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
-  stepIndex: { width: 16 },
+  statRow: { flexDirection: 'row', gap: Spacing.two },
+  // minWidth 0 so three across still fit on a narrow phone.
+  stat: { flex: 1, minWidth: 0, alignItems: 'center' },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 56 },
   stepName: { flex: 1 },
 });
