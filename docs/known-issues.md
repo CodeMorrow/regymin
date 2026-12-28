@@ -88,6 +88,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 50 | Changing your cut in Settings discarded sets typed on Lifting and not yet saved: the settings load on focus applied the new cut, which changed the exercises and reloaded the day. The load now holds a new cut, like a new schedule, while the screen has unsaved input; it shows on the next visit once saved | #99 |
 | — | The cloud restore confirmation described the backup and then said everything on the phone would be replaced, without saying what that was, so an older backup over a phone with newer days read the same as one over an empty phone; it now also says what the phone holds (days, lifts, span), or that it holds nothing yet. Found by the 2026-12-16 audit | #103 |
 | — | Settings: the equipment chips stayed tappable during a load or a save, and the C variation ran off the screen | #10 |
+| 51 | A Lifting reload kept an exercise swap but called the screen saved, so a later step dropped it without asking; *Try again* now leaves an unsaved swap unsaved, and a restore or Reset drops it as it drops typed sets | #11 |
 
 ## Open: defects and risks
 
@@ -133,9 +134,9 @@ None open.
 
 **46c. A real 401 tells you to sign in again, but the card offers only Sign out.** Any 401 on a backup request (a revoked token, a skewed clock) shows *Your sign-in has expired. Sign in again to back up.* (`firebase-rest.ts`, `errorForStatus`) while the card stays signed in. #95 removed the NaN-expiry path to it; the wording and the missing sign-in remain. Found reviewing #95. *Review, read.*
 
-**51. A reload on Lifting keeps a swap but forgets it is unsaved.** The day's sets reload calls `setDirty(false)` but leaves `swapped` alone, so when it runs on the same session a swap stays while the screen counts as saved, and the next step, link, program or cut chip, or midnight move drops it without asking. Triggers: a restore or Reset via the data generation (only if the date keeps its program), and *Try again* after a later load fails. A swap is never stored, so only the swap is lost, not sets; after a Save the swap is in the same state by design. The gap left by #96; a cut change from Settings no longer triggers it (#99). Found reviewing #96. *Review, not reproduced.*
-
 **52. `npm audit --omit=dev` reports 35 advisories (1 critical, 6 high, 28 moderate), and only one high reaches the app.** That one is `decode-uri-component` under `query-string` 7, which `expo-router` uses to parse incoming links: a crafted, malformed percent-encoding in a `regymin://` link could stall the parse. Only this phone's own app would stall; no data is exposed or changed. The fix needs `expo-router` 58, which means the SDK 58 upgrade, so it waits for that. The critical (`cross-spawn`) and the other highs (`image-size` under the React Native CLI plugin, `ws` under `@expo/cli`, `minimatch` under `@expo/fingerprint` in the Expo CLI) are in build and dev tooling on the Mac, not in the bundle. Check at the next SDK upgrade, and whether `npm audit fix` without `--force` clears the tooling ones. Found by an audit on 2026-12-12. *Read (dependency tree); the link stall is not reproduced.*
+
+**53. *Try again* on Lifting replaces typed, unsaved sets.** When the settings load fails on coming back to the tab, *Try again* also re-reads the day's sets and puts the stored ones over what was typed, without asking; the screen can then still count as unsaved. Found while fixing 51. *Read, not reproduced.*
 
 ### Test gaps
 

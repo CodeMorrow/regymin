@@ -47,6 +47,10 @@ jest.mock('expo-sqlite', () => ({
   useSQLiteContext: () => mockDb,
 }));
 
+/** The focus effects on screen, so a test can come back to the tab with `refocus`. */
+const mockFocusEffects = new Set<() => void>();
+const refocus = () => act(async () => mockFocusEffects.forEach((effect) => effect()));
+
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockParams,
@@ -55,6 +59,10 @@ jest.mock('expo-router', () => ({
   useFocusEffect: (callback: () => void | (() => void)) => {
     const { useEffect } = jest.requireActual<typeof import('react')>('react');
     useEffect(callback, [callback]);
+    useEffect(() => {
+      mockFocusEffects.add(callback);
+      return () => void mockFocusEffects.delete(callback);
+    }, [callback]);
   },
 }));
 
@@ -501,6 +509,58 @@ describe('the Lifting screen', () => {
     await act(async () => discardAnswer().onPress!());
 
     await waitFor(() => expect(screen.getByText(scheduled)).toBeTruthy());
+  });
+
+  describe('a swap across a reload (item 51)', () => {
+    async function swapFirst() {
+      await renderLifting();
+      await pick('Full Body'); // pinned, so a step keeps the exercise
+      await fireEvent.press(screen.getByLabelText(`Swap ${firstOf('A')} for something else`));
+      await fireEvent.press(await screen.findByText('Glute Bridge'));
+    }
+
+    /** A settings load that fails on coming back, then Try again, which re-reads the day too. */
+    async function failAndRetry() {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      mocked.getSettings.mockRejectedValueOnce(new Error('database is locked'));
+      await refocus();
+      const reads = mocked.listLiftEntriesForDate.mock.calls.length;
+      await fireEvent.press(await screen.findByLabelText('Try again'));
+      await waitFor(() => expect(mocked.listLiftEntriesForDate.mock.calls.length).toBeGreaterThan(reads));
+      await waitFor(() => expect(screen.queryByLabelText('Try again')).toBeNull());
+    }
+
+    it('keeps an unsaved swap unsaved after Try again, so a step asks', async () => {
+      await swapFirst();
+      await failAndRetry();
+
+      await pick('Previous day');
+
+      expect(Alert.alert).toHaveBeenCalled();
+      expect(screen.getByText('Glute Bridge')).toBeTruthy();
+    });
+
+    it('leaves a saved swap saved after Try again', async () => {
+      await swapFirst();
+      await fireEvent.press(screen.getByLabelText('Save'));
+      await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy());
+      await failAndRetry();
+
+      await pick('Previous day');
+
+      expect(Alert.alert).not.toHaveBeenCalled();
+    });
+
+    it('drops a swap on a restore or Reset, as it does typed sets', async () => {
+      await swapFirst();
+
+      await act(() => bumpDataGeneration());
+
+      await waitFor(() => expect(screen.getByText(firstOf('A'))).toBeTruthy());
+      expect(screen.queryByText('Glute Bridge')).toBeNull();
+      await pick('Previous day');
+      expect(Alert.alert).not.toHaveBeenCalled();
+    });
   });
 
   it('locks Swap and an open swap list while a save is writing', async () => {
