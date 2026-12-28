@@ -653,25 +653,16 @@ export default function LiftingScreen() {
             </Card>
           ) : null}
           <Card style={styles.finishCard}>
+            <ThemedText type="defaultBold">Feel like a finisher?</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              Five to ten minutes of bodyweight work, chosen for you. Entirely optional.
+            </ThemedText>
+            {/* Ending the workout is a first-class path. That is what makes the finisher optional. */}
+            <Button label="Spin for a finisher" onPress={openWheel} disabled={isSaving} />
+            <Button label="End workout" variant="secondary" onPress={() => router.push('/')} />
             {wheel ? (
-              <>
-                <ThemedText type="sectionTitle" themeColor="textSecondary">
-                  Finisher
-                </ThemedText>
-                <FinisherWheel wedges={wheel} onLand={handleLanded} disabled={isSaving} />
-                <Button label="Not today" variant="secondary" onPress={() => setWheel(null)} />
-              </>
-            ) : (
-              <>
-                <ThemedText type="defaultBold">Feel like a finisher?</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Five to ten minutes of bodyweight work, chosen for you. Entirely optional.
-                </ThemedText>
-                {/* Ending the workout is a first-class path. That is what makes the finisher optional. */}
-                <Button label="Spin for a finisher" onPress={openWheel} disabled={isSaving} />
-                <Button label="End workout" variant="secondary" onPress={() => router.push('/')} />
-              </>
-            )}
+              <FinisherWheel wedges={wheel} onLand={handleLanded} onCancel={() => setWheel(null)} disabled={isSaving} />
+            ) : null}
           </Card>
           <Button label="Back to exercises" variant="secondary" onPress={() => setView('list')} />
         </>

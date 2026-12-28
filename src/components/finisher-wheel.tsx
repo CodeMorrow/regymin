@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   runOnJS,
@@ -7,7 +7,10 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { G, Path, Text as SvgText } from 'react-native-svg';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
+
+import { Button } from '@/components/button';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -16,7 +19,8 @@ import type { Finisher } from '@/constants/finishers';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
- * The finisher wheel.
+ * The finisher wheel, over the whole screen. A sheet rather than a route, so the screen
+ * that opened it keeps its unsaved input and records the result itself.
  *
  * Every wedge is a real circuit and the pointer lands where it lands: the winner is chosen
  * by the same uniform draw that decides anything else, and the wheel then rotates to show
@@ -25,23 +29,33 @@ import { useTheme } from '@/hooks/use-theme';
  *
  * There is no "skip" wedge. A wedge that randomly excuses you makes skipping *assigned*
  * rather than optional; what makes the finisher optional is that spinning is optional, and
- * the screen that owns this offers ending the session as the other path.
+ * *Not today* is always there as the other path.
  */
 
-const SIZE = 280;
+const SIZE = 320;
 const CENTER = SIZE / 2;
 const RADIUS = CENTER - 6;
 /** Full turns before it settles. Enough to read as a spin, few enough not to be a wait. */
 const TURNS = 5;
 const SPIN_MS = 3200;
+/** Wedge fill and the label colour that reads on it, fixed so both hold in either theme. */
+const WEDGE_COLORS = [
+  ['#0FD1D0', '#00201F'],
+  ['#1E272E', '#FFFFFF'],
+  ['#0F3335', '#FFFFFF'],
+  ['#FFB454', '#00201F'],
+  ['#25313A', '#FFFFFF'],
+  ['#155457', '#FFFFFF'],
+] as const;
 
 interface FinisherWheelProps {
   wedges: readonly Finisher[];
   onLand: (circuit: Finisher) => void;
+  onCancel: () => void;
   disabled?: boolean;
 }
 
-export function FinisherWheel({ wedges, onLand, disabled }: FinisherWheelProps) {
+export function FinisherWheel({ wedges, onLand, onCancel, disabled }: FinisherWheelProps) {
   const theme = useTheme();
   const rotation = useSharedValue(0);
   const [spinning, setSpinning] = useState(false);
@@ -99,78 +113,104 @@ export function FinisherWheel({ wedges, onLand, disabled }: FinisherWheelProps) 
   if (wedges.length === 0) return null;
 
   return (
-    <ThemedView style={styles.container}>
-      {/* The wedges are SVG text, which VoiceOver cannot reach, so the options are named
-          here instead. Without it the one control whose whole point is the choice on offer
-          is the only one in the app that does not say what it holds. */}
-      <ThemedView
-        style={styles.wheelArea}
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={`Finisher wheel, ${wedges.length} circuits: ${wedges.map((w) => w.name).join(', ')}`}>
-        {/* The pointer is fixed and the wheel turns under it, which is both how a real
-            wheel works and why the landing maths above is about the wheel's angle only. */}
-        <ThemedView style={[styles.pointer, { borderTopColor: theme.accent }]} />
-        <Animated.View style={animatedStyle}>
-          <Svg width={SIZE} height={SIZE}>
-            {/* Rotated -90 so wedge 0 begins at the top rather than at three o'clock. */}
-            <G rotation={-90} origin={`${CENTER}, ${CENTER}`}>
-              {wedges.map((circuit, index) => (
-                <Path
-                  key={circuit.name}
-                  d={wedgePath(index, wedgeAngle)}
-                  fill={index % 2 === 0 ? theme.backgroundElement : theme.backgroundSelected}
-                  stroke={theme.border}
-                  strokeWidth={1}
-                />
-              ))}
-              {wedges.map((circuit, index) => {
-                const mid = index * wedgeAngle + wedgeAngle / 2;
-                // Labels on the left half would otherwise render upside down. Rotating
-                // them a further 180 and anchoring from the other end puts the text at the
-                // same place on the wheel, reading left to right. The x flips with it, so
-                // that the extra half turn lands the anchor back where it started.
-                const flipped = mid > 90 && mid < 270;
-                return (
-                  <SvgText
-                    key={circuit.name}
-                    // Placed along the radius rather than across the wedge, so a long name
-                    // has the whole spoke to use instead of the narrow arc.
-                    x={CENTER + RADIUS * 0.94 * (flipped ? -1 : 1)}
-                    y={CENTER}
-                    fill={theme.text}
-                    fontSize={12}
-                    fontWeight="600"
-                    textAnchor={flipped ? 'start' : 'end'}
-                    alignmentBaseline="middle"
-                    rotation={flipped ? mid + 180 : mid}
-                    origin={`${CENTER}, ${CENTER}`}>
-                    {circuit.name}
-                  </SvgText>
-                );
-              })}
-            </G>
-          </Svg>
-        </Animated.View>
-      </ThemedView>
+    <Modal animationType="slide" onRequestClose={onCancel}>
+      <ThemedView style={styles.fill}>
+        <SafeAreaView style={styles.fill}>
+          <View style={styles.header}>
+            <Pressable
+              onPress={onCancel}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              style={[styles.back, { backgroundColor: theme.backgroundElement }]}>
+              <ThemedText style={styles.chevron}>‹</ThemedText>
+            </Pressable>
+            <ThemedText type="subtitle" accessibilityRole="header">
+              Finisher
+            </ThemedText>
+          </View>
+          <ScrollView contentContainerStyle={styles.container}>
+            {/* The wedges are SVG text, which VoiceOver cannot reach, so the options are named
+                here instead. Without it the one control whose whole point is the choice on offer
+                is the only one in the app that does not say what it holds. */}
+            <View
+              style={styles.wheelArea}
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={`Finisher wheel, ${wedges.length} circuits: ${wedges.map((w) => w.name).join(', ')}`}>
+              {/* The pointer is fixed and the wheel turns under it, which is both how a real
+                  wheel works and why the landing maths above is about the wheel's angle only. */}
+              <View style={[styles.pointer, { borderTopColor: theme.text }]} />
+              <Animated.View style={animatedStyle}>
+                <Svg width={SIZE} height={SIZE}>
+                  {/* Rotated -90 so wedge 0 begins at the top rather than at three o'clock. */}
+                  <G rotation={-90} origin={`${CENTER}, ${CENTER}`}>
+                    {wedges.map((circuit, index) => (
+                      <Path
+                        key={circuit.name}
+                        d={wedgePath(index, wedgeAngle)}
+                        fill={WEDGE_COLORS[index % WEDGE_COLORS.length][0]}
+                        stroke={theme.background}
+                        strokeWidth={3}
+                      />
+                    ))}
+                    {wedges.map((circuit, index) => {
+                      const mid = index * wedgeAngle + wedgeAngle / 2;
+                      // Labels on the left half would otherwise render upside down. Rotating
+                      // them a further 180 and anchoring from the other end puts the text at the
+                      // same place on the wheel, reading left to right. The x flips with it, so
+                      // that the extra half turn lands the anchor back where it started.
+                      const flipped = mid > 90 && mid < 270;
+                      return (
+                        <SvgText
+                          key={circuit.name}
+                          // Placed along the radius rather than across the wedge, so a long name
+                          // has the whole spoke to use instead of the narrow arc.
+                          x={CENTER + RADIUS * 0.94 * (flipped ? -1 : 1)}
+                          y={CENTER}
+                          fill={WEDGE_COLORS[index % WEDGE_COLORS.length][1]}
+                          fontSize={15}
+                          fontWeight="700"
+                          textAnchor={flipped ? 'start' : 'end'}
+                          alignmentBaseline="middle"
+                          rotation={flipped ? mid + 180 : mid}
+                          origin={`${CENTER}, ${CENTER}`}>
+                          {circuit.name}
+                        </SvgText>
+                      );
+                    })}
+                  </G>
+                  <Circle cx={CENTER} cy={CENTER} r={30} fill={theme.background} stroke={theme.text} strokeWidth={3} />
+                </Svg>
+              </Animated.View>
+            </View>
 
-      <Pressable
-        onPress={spin}
-        disabled={disabled || spinning}
-        accessibilityRole="button"
-        accessibilityLabel="Spin for a finisher"
-        accessibilityState={{ disabled: disabled || spinning }}
-        style={({ pressed }) => [
-          styles.spin,
-          { backgroundColor: theme.accent },
-          (disabled || spinning) && styles.disabled,
-          pressed && styles.pressed,
-        ]}>
-        <ThemedText type="defaultBold" themeColor="accentText">
-          {spinning ? 'Spinning…' : 'Spin'}
-        </ThemedText>
-      </Pressable>
-    </ThemedView>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.caption}>
+              Optional. Skipping it is not recorded.
+            </ThemedText>
+
+            <View style={styles.actions}>
+              <Pressable
+                onPress={spin}
+                disabled={disabled || spinning}
+                accessibilityRole="button"
+                accessibilityLabel="Spin for a finisher"
+                accessibilityState={{ disabled: disabled || spinning }}
+                style={({ pressed }) => [
+                  styles.spin,
+                  { backgroundColor: theme.accent },
+                  (disabled || spinning) && styles.disabled,
+                  pressed && styles.pressed,
+                ]}>
+                <ThemedText type="defaultBold" themeColor="accentText">
+                  {spinning ? 'Spinning…' : 'Spin'}
+                </ThemedText>
+              </Pressable>
+              <Button label="Not today" variant="secondary" onPress={onCancel} />
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </ThemedView>
+    </Modal>
   );
 }
 
@@ -192,27 +232,27 @@ function pointOnCircle(degrees: number): [number, number] {
 }
 
 const styles = StyleSheet.create({
-  container: { alignItems: 'center', gap: Spacing.three, backgroundColor: 'transparent' },
-  wheelArea: { alignItems: 'center', backgroundColor: 'transparent' },
-  // A downward triangle made from borders -- no extra asset, and it tracks the theme.
+  fill: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three },
+  back: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  chevron: { fontSize: 28, lineHeight: 34 },
+  container: { gap: Spacing.three, padding: Spacing.three, paddingTop: Spacing.five },
+  wheelArea: { alignItems: 'center' },
+  // A downward triangle made from borders -- no extra asset.
   pointer: {
     width: 0,
     height: 0,
-    borderLeftWidth: 10,
-    borderRightWidth: 10,
-    borderTopWidth: 16,
+    borderLeftWidth: 14,
+    borderRightWidth: 14,
+    borderTopWidth: 24,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
     zIndex: 1,
-    marginBottom: -6,
+    marginBottom: -10,
   },
-  spin: {
-    minHeight: 52,
-    paddingHorizontal: Spacing.four * 2,
-    borderRadius: Spacing.three,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  caption: { textAlign: 'center' },
+  actions: { gap: Spacing.two },
+  spin: { minHeight: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.4 },
   pressed: { opacity: 0.75 },
 });

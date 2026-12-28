@@ -565,11 +565,6 @@ export default function LogScreen() {
                 Spun for this day. Tap to see the circuit.
               </ThemedText>
             </>
-          ) : wheel ? (
-            <>
-              <FinisherWheel wedges={wheel} onLand={handleLanded} disabled={isSaving} />
-              <Button label="Not today" variant="secondary" onPress={() => setWheel(null)} />
-            </>
           ) : (
             <>
               <ThemedText type="small" themeColor="textSecondary">
@@ -578,6 +573,9 @@ export default function LogScreen() {
               {/* Drawn once when the wheel opens rather than per spin, so pressing Spin
                   again does not quietly reshuffle the board you were looking at. */}
               <Button label="Spin for a finisher" variant="secondary" onPress={() => setWheel(drawWheel(finishersFor(RUN_LABEL)))} />
+              {wheel ? (
+                <FinisherWheel wedges={wheel} onLand={handleLanded} onCancel={() => setWheel(null)} disabled={isSaving} />
+              ) : null}
             </>
           )}
         </Card>
