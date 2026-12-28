@@ -18,8 +18,9 @@ appId: com.jmorrow3906.regymin
 - tapOn: 'Lifting'
 - assertVisible: 'Choose session, .*' # the session title button, src/app/(tabs)/lifting.tsx
 - tapOn: 'Settings'
-- assertVisible: 'Your targets' # src/app/(tabs)/settings.tsx (the tab is also labelled Settings, so not that)
+- assertVisible: 'Daily targets' # src/app/(tabs)/settings/index.tsx (the tab is also labelled Settings, so not that)
 # expo-sharing: the native share sheet opens for a database backup.
+- tapOn: 'Backup and export.*'
 # scrollUntilVisible never saw this button even with it on screen, so loop on a plain scroll.
 - repeat:
     times: 10 # a cap, so a renamed button fails the flow instead of scrolling forever

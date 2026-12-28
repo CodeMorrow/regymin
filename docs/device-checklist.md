@@ -24,7 +24,7 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 
 ## Before the first launch
 
-- [ ] **Back up the database file** with *Back up database* in Settings, from the build you have now, and send it
+- [ ] **Back up the database file** with *Back up database* in Settings (in *Backup and export* on the new build), from the build you have now, and send it
       somewhere off the phone. There is no pre-upgrade copy (decided: not now), so this is the only way back if the
       upgrade misbehaves.
 - [ ] Note your day and lift counts (History, Lifting) so you can tell if anything went missing.
@@ -38,12 +38,12 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 
 ## Health
 
-- [ ] Settings > turn on *Sync from Apple Health*. The permission sheet appears. Grant everything.
+- [ ] Settings > Apple Health > turn on *Sync from Apple Health*. The permission sheet appears. Grant everything.
 - [ ] Log screen, a day with data: weight, steps, calories, protein, water, sleep and a run fill in, each marked
       *From Health*. Compare two or three against the Health app.
 - [ ] Steps are not doubled when a Watch and the phone both recorded them.
 - [ ] A run from the Watch shows a distance and a time.
-- [ ] *Check Health now* in Settings lists what came back.
+- [ ] *Check Health now* in Settings > Apple Health lists what came back.
 - [ ] Turn Health off for one type in iOS Settings > Privacy > Health > Regymin. That field stays blank. (iOS does
       not say it was denied; this is why the note exists.)
 - [ ] Fault menu: *Health returns nothing*. The day reads empty, with no note (that fault is on purpose).
@@ -61,7 +61,7 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] Finisher sheet, from both Lifting and Log: spin, and once it lands the sheet closes onto the circuit. *Not today* and *Back* close it. With VoiceOver on, the wheel names its circuits.
 - [ ] Weekly review reminder arrives on the chosen day.
 - [ ] Switch both off: nothing arrives.
-- [ ] Deny notifications in iOS Settings, then reopen the app: Settings shows the blocked note, and the switches do
+- [ ] Deny notifications in iOS Settings, then reopen the app: Settings > Reminders shows the blocked note, and the switches do
       not pretend it worked.
 - [ ] Change the phone's timezone (Settings > General > Date & Time, turn off *Set Automatically*), reopen the app,
       and check the next reminder arrives at your chosen wall-clock time in the new zone.
