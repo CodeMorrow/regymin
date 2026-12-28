@@ -519,14 +519,12 @@ describe('the Lifting screen', () => {
       await fireEvent.press(await screen.findByText('Glute Bridge'));
     }
 
-    /** A settings load that fails on coming back, then Try again, which re-reads the day too. */
+    /** A settings load that fails on coming back, then Try again. */
     async function failAndRetry() {
       jest.spyOn(console, 'error').mockImplementation(() => {});
       mocked.getSettings.mockRejectedValueOnce(new Error('database is locked'));
       await refocus();
-      const reads = mocked.listLiftEntriesForDate.mock.calls.length;
       await fireEvent.press(await screen.findByLabelText('Try again'));
-      await waitFor(() => expect(mocked.listLiftEntriesForDate.mock.calls.length).toBeGreaterThan(reads));
       await waitFor(() => expect(screen.queryByLabelText('Try again')).toBeNull());
     }
 
@@ -538,6 +536,21 @@ describe('the Lifting screen', () => {
 
       expect(Alert.alert).toHaveBeenCalled();
       expect(screen.getByText('Glute Bridge')).toBeTruthy();
+    });
+
+    it('keeps typed, unsaved sets over the stored ones after Try again', async () => {
+      // Item 53: Try again re-read the day too, and put the stored sets over what was typed.
+      mocked.listLiftEntriesForDate.mockResolvedValue([
+        { id: 1, date: mockToday, dayType: 'Full Body', exerciseName: firstOf('A'), variation: 'A', weight: 100, loadLabel: null, reps: null, assisted: false, rir: null },
+      ]);
+      await renderLifting();
+      const weight = () => screen.getByLabelText(`${firstOf('A')}, weight in pounds`);
+      await fireEvent.changeText(weight(), '135');
+      await failAndRetry();
+
+      expect(weight().props.value).toBe('135');
+      await pick('Previous day');
+      expect(Alert.alert).toHaveBeenCalled();
     });
 
     it('leaves a saved swap saved after Try again', async () => {
