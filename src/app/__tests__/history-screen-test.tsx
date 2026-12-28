@@ -1,8 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+
+import { StyleSheet } from 'react-native';
 
 import HistoryScreen from '@/app/(tabs)/history';
+import { Colors } from '@/constants/theme';
 import * as queries from '@/db/queries';
-import type { DailyEntry } from '@/db/schema';
+import type { DailyEntry, Settings } from '@/db/schema';
 
 /**
  * The History screen, rendered.
@@ -11,6 +14,9 @@ import type { DailyEntry } from '@/db/schema';
  * quietly dropping things: the run and the finisher were both recorded for months and then
  * appeared nowhere afterwards, which made them feel optional in a way that was never decided.
  */
+
+// A row's visible text is hidden from VoiceOver (the row's button speaks it), but it is still on screen.
+configure({ defaultIncludeHiddenElements: true });
 
 const mockPush = jest.fn();
 const mockDb = {};
@@ -29,7 +35,12 @@ jest.mock('expo-router', () => ({
 jest.mock('@/db/queries', () => ({
   listDailyEntries: jest.fn(),
   listLiftDays: jest.fn(),
+  listAllLiftDates: jest.fn(),
+  getSettings: jest.fn(),
 }));
+
+const settings = (over: Partial<Settings> = {}) =>
+  ({ goalWeight: 180, trainingDays: [1, 3, 5], runDays: [], ...over }) as Settings;
 
 const mocked = queries as jest.Mocked<typeof queries>;
 
@@ -87,6 +98,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mocked.listDailyEntries.mockResolvedValue([]);
   mocked.listLiftDays.mockResolvedValue([]);
+  mocked.listAllLiftDates.mockResolvedValue([]);
+  mocked.getSettings.mockResolvedValue(settings());
 });
 
 async function renderHistory() {
@@ -125,7 +138,7 @@ describe('the History screen', () => {
     ]);
     await renderHistory();
 
-    expect(await screen.findByText(/3 mi · 27:00 · 9:00 \/mi/)).toBeTruthy();
+    expect(await screen.findByText(/Run, 3 mi at 9:00 \/mi/)).toBeTruthy();
     expect(screen.getByText(/Core Ladder/)).toBeTruthy();
   });
 
@@ -140,18 +153,48 @@ describe('the History screen', () => {
     expect(screen.queryByText(/Rest\/Walk/)).toBeNull();
   });
 
-  it('says plainly when a day held no workout', async () => {
+  it('leaves a day with no workout blank under its date', async () => {
     mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', weight: 228 })]);
     await renderHistory();
 
-    expect(await screen.findByText('No workout logged')).toBeTruthy();
+    expect(await screen.findByText('Wed, Aug 12')).toBeTruthy();
+    expect(screen.queryByText(/No workout/)).toBeNull();
+  });
+
+  it('describes a run by what was recorded of it', async () => {
+    mocked.listDailyEntries.mockResolvedValue([
+      entry({ date: '2026-08-12', runDistanceMi: 5 }),
+      entry({ date: '2026-08-11', runDurationSec: 1620, workoutType: 'Run' }),
+    ]);
+    await renderHistory();
+
+    expect(await screen.findByText('Run, 5 mi')).toBeTruthy();
+    expect(screen.getByText('Run, 27:00')).toBeTruthy();
+  });
+
+  it('keeps the time of a run with no distance to pace it', async () => {
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', runDistanceMi: 0, runDurationSec: 1620 })]);
+    await renderHistory();
+
+    expect(await screen.findByText('Run, 0 mi, 27:00')).toBeTruthy();
+  });
+
+  it('speaks the whole row from its one button', async () => {
+    mocked.listDailyEntries.mockResolvedValue([
+      entry({ date: '2026-08-12', weight: 228.4, finisher: 'Core Ladder' }),
+      entry({ date: '2026-08-11' }),
+    ]);
+    await renderHistory();
+
+    expect(await screen.findByLabelText('Edit Wed, Aug 12, 228.4 lb, Core Ladder')).toBeTruthy();
+    expect(screen.getByLabelText('Edit Tue, Aug 11')).toBeTruthy();
   });
 
   it('opens a day for editing', async () => {
     mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', weight: 228 })]);
     await renderHistory();
 
-    await fireEvent.press(await screen.findByLabelText('Edit 2026-08-12'));
+    await fireEvent.press(await screen.findByLabelText('Edit Wed, Aug 12, 228.0 lb'));
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/log', params: { date: '2026-08-12' } });
   });
 
@@ -160,8 +203,7 @@ describe('the History screen', () => {
     mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Posterior', programs: ['Posterior'] }]);
     await renderHistory();
 
-    expect(await screen.findByText('See the session')).toBeTruthy();
-    await fireEvent.press(await screen.findByLabelText('See the Posterior session on 2026-08-12'));
+    await fireEvent.press(await screen.findByLabelText('See the Posterior session on Wed, Aug 12'));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/lifting',
       params: { date: '2026-08-12', program: 'Posterior' },
@@ -176,12 +218,12 @@ describe('the History screen', () => {
 
     expect(await screen.findByText('Tue, Aug 11')).toBeTruthy();
     expect(screen.getByText('Posterior')).toBeTruthy();
-    expect(screen.getByLabelText('See the Posterior session on 2026-08-11')).toBeTruthy();
+    expect(screen.getByLabelText('See the Posterior session on Tue, Aug 11')).toBeTruthy();
     // Newest first, with the lift-only day between the two logged ones.
     expect(screen.getAllByLabelText(/^Edit /).map((row) => row.props.accessibilityLabel)).toEqual([
-      'Edit 2026-08-13',
-      'Edit 2026-08-11',
-      'Edit 2026-08-10',
+      'Edit Thu, Aug 13, 228.0 lb',
+      'Edit Tue, Aug 11',
+      'Edit Mon, Aug 10',
     ]);
   });
 
@@ -209,14 +251,14 @@ describe('the History screen', () => {
     ]);
     await renderHistory();
 
-    expect(await screen.findByText('See Mobility')).toBeTruthy();
-    expect(screen.getByText('See Posterior')).toBeTruthy();
-    await fireEvent.press(await screen.findByLabelText('See the Mobility session on 2026-08-12'));
+    expect(await screen.findByText('Mobility')).toBeTruthy();
+    expect(screen.getByText('Posterior')).toBeTruthy();
+    await fireEvent.press(await screen.findByLabelText('See the Mobility session on Wed, Aug 12'));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/lifting',
       params: { date: '2026-08-12', program: 'Mobility' },
     });
-    await fireEvent.press(screen.getByLabelText('See the Posterior session on 2026-08-12'));
+    await fireEvent.press(screen.getByLabelText('See the Posterior session on Wed, Aug 12'));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: '/lifting',
       params: { date: '2026-08-12', program: 'Posterior' },
@@ -230,8 +272,11 @@ describe('the History screen', () => {
     ]);
     await renderHistory();
 
-    expect(await screen.findByLabelText('See the Core session on 2026-08-12')).toBeTruthy();
-    expect(screen.queryByLabelText('See the Upper A session on 2026-08-12')).toBeNull();
+    expect(await screen.findByLabelText('See the Core session on Wed, Aug 12')).toBeTruthy();
+    expect(screen.queryByLabelText('See the Upper A session on Wed, Aug 12')).toBeNull();
+    // The retired name is spoken by the row's button, and the link stays reachable by VoiceOver.
+    expect(screen.getByLabelText('Edit Wed, Aug 12, Upper A')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'See the Core session on Wed, Aug 12', includeHiddenElements: false })).toBeTruthy();
   });
 
   it('does not offer to open a session under a program that no longer exists', async () => {
@@ -241,8 +286,8 @@ describe('the History screen', () => {
     mocked.listLiftDays.mockResolvedValue([{ date: '2026-08-12', dayType: 'Upper A', programs: ['Upper A'] }]);
     await renderHistory();
 
-    await waitFor(() => expect(screen.getByText(/Upper A/)).toBeTruthy());
-    expect(screen.queryByText('See the session')).toBeNull();
+    await waitFor(() => expect(screen.getByText('Upper A')).toBeTruthy());
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('switches to the week, which is the resolution the numbers mean anything at', async () => {
@@ -255,9 +300,42 @@ describe('the History screen', () => {
 
     await fireEvent.press(screen.getByLabelText('Weekly'));
 
-    expect(await screen.findByText('Week of Mon, Aug 10')).toBeTruthy();
+    expect(await screen.findByText('Week of Aug 10')).toBeTruthy();
     expect(screen.getByText('228.0')).toBeTruthy();
-    expect(screen.getByText('2100')).toBeTruthy();
+    expect(screen.getByText('2,100')).toBeTruthy();
+  });
+
+  it('counts the week’s sessions against the schedule, lifts and runs included', async () => {
+    mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', runDistanceMi: 3 })]);
+    mocked.listAllLiftDates.mockResolvedValue(['2026-08-10', '2026-08-03']);
+    mocked.getSettings.mockResolvedValue(settings({ trainingDays: [1, 3, 5], runDays: [2] }));
+    await renderHistory();
+    await fireEvent.press(screen.getByLabelText('Weekly'));
+
+    expect(await screen.findByText('2/4')).toBeTruthy();
+  });
+
+  const twoWeeks = (first: number, second: number) => [
+    entry({ date: '2026-08-03', weight: first }),
+    entry({ date: '2026-08-10', weight: second }),
+  ];
+  const colorOf = (text: string) => StyleSheet.flatten(screen.getByText(text).props.style).color;
+
+  it.each([
+    ['a loss toward the goal', 229, 228, 180, '↓ 1.0 lb', Colors.light.accent],
+    ['a gain away from it', 228, 229, 180, '↑ 1.0 lb', Colors.light.goal],
+    ['a gain toward it', 228, 229, 250, '↑ 1.0 lb', Colors.light.accent],
+    ['a change too small to show', 228, 228.04, 180, '0.0 lb', Colors.light.textSecondary],
+    ['no goal set', 229, 228, null, '↓ 1.0 lb', Colors.light.textSecondary],
+  ])('colours %s by the goal', async (_, first, second, goalWeight, text, color) => {
+    mocked.listDailyEntries.mockResolvedValue(twoWeeks(first, second));
+    mocked.getSettings.mockResolvedValue(settings({ goalWeight }));
+    await renderHistory();
+    await fireEvent.press(screen.getByLabelText('Weekly'));
+
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(colorOf(text)).toBe(color);
+    expect(screen.queryByText(/Color follows your goal/) != null).toBe(goalWeight != null);
   });
 
   it('does not invent a change for the first week', async () => {
@@ -268,9 +346,9 @@ describe('the History screen', () => {
 
     await fireEvent.press(screen.getByLabelText('Weekly'));
 
-    expect(await screen.findByText('Week of Mon, Aug 10')).toBeTruthy();
+    expect(await screen.findByText('Week of Aug 10')).toBeTruthy();
     expect(screen.getByText('229.0')).toBeTruthy();
-    // A dash where the change would go, and no change of any size anywhere on the card.
+    // No change of any size anywhere on the card, and a dash for what was never logged.
     expect(screen.queryByText(/lb$/)).toBeNull();
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   });
