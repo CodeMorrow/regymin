@@ -1067,6 +1067,16 @@ describe('when the session cannot be loaded', () => {
     expect(mocked.getSettings).toHaveBeenCalledTimes(2);
   });
 
+  it('recovers both reads with one Try again when both failed', async () => {
+    mocked.getSettings.mockRejectedValueOnce(new Error('database is locked'));
+    mocked.listLiftEntriesForDate.mockRejectedValueOnce(new Error('database is locked'));
+    await render(<LiftingScreen />);
+
+    await fireEvent.press(await screen.findByLabelText('Try again'));
+
+    await waitFor(() => expect(screen.queryByText(FAILED)).toBeNull());
+  });
+
   it('stays paused when Try again fails too', async () => {
     mocked.listLiftEntriesForDate.mockRejectedValue(new Error('database is locked'));
     await render(<LiftingScreen />);
