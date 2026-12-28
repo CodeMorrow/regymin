@@ -142,6 +142,11 @@ export default function LiftingScreen() {
    *  change to your program. */
   const [swapped, setSwapped] = useState<Record<string, string>>({});
   const [swapFor, setSwapFor] = useState<string | null>(null);
+  /** For the sets reload, which keeps a swap and so must not call the screen saved. */
+  const swappedRef = useRef(swapped);
+  useLayoutEffect(() => {
+    swappedRef.current = swapped;
+  }, [swapped]);
   // A cut or a swap belongs to the session you were on: this date and this program. Carrying "B"
   // onto another day or program would silently pick a cut you never chose for it. Reset during
   // render, as state that follows a value.
@@ -150,6 +155,14 @@ export default function LiftingScreen() {
   if (cutFor !== sessionKey) {
     setCutFor(sessionKey);
     setVariationOverride(null);
+    setSwapped({});
+  }
+  // A restore or Reset replaced every row behind this screen; reload, discarding unsaved input you chose to overwrite.
+  const dataGeneration = useSyncExternalStore(subscribeDataGeneration, getDataGeneration);
+  // A swap is unsaved input too.
+  const [swapsFrom, setSwapsFrom] = useState(dataGeneration);
+  if (swapsFrom !== dataGeneration) {
+    setSwapsFrom(dataGeneration);
     setSwapped({});
   }
   /** Every date with a lift on it, for reading the deload cycle. Whole history rather than
@@ -209,9 +222,6 @@ export default function LiftingScreen() {
     }, [db, loadKey])
   );
 
-  // A restore or Reset replaced every row behind this screen; reload, discarding unsaved input you chose to overwrite.
-  const dataGeneration = useSyncExternalStore(subscribeDataGeneration, getDataGeneration);
-
   // The day's sets, deliberately on useEffect and NOT useFocusEffect: reloading these every
   // time the screen regains focus would discard weights typed but not yet saved when you
   // tab away mid-workout. Lift entries are only edited here, so apart from a restore or
@@ -246,7 +256,8 @@ export default function LiftingScreen() {
         setCurrent(Math.max(0, exercisesFor(dayType, variation).findIndex((ex) => !base[ex.name].reps)));
         setView('one');
         setWheel(null);
-        setDirty(false);
+        // A swap outlives this reload; if it was unsaved it still is.
+        setDirty((was) => was && Object.keys(swappedRef.current).length > 0);
         setSaved(false);
       } catch (error) {
         console.error('Failed to load lifting entries:', error);
