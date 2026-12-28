@@ -7,7 +7,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 
 import { Button } from '@/components/button';
@@ -57,6 +57,8 @@ interface FinisherWheelProps {
 
 export function FinisherWheel({ wedges, onLand, onCancel, disabled }: FinisherWheelProps) {
   const theme = useTheme();
+  // Read out here: a SafeAreaView inside a Modal reports no inset on iOS.
+  const insets = useSafeAreaInsets();
   const rotation = useSharedValue(0);
   const [spinning, setSpinning] = useState(false);
   /** The spin outlives the screen: it takes three seconds, and a tab switch in the middle
@@ -115,7 +117,7 @@ export function FinisherWheel({ wedges, onLand, onCancel, disabled }: FinisherWh
   return (
     <Modal animationType="slide" onRequestClose={onCancel}>
       <ThemedView style={styles.fill}>
-        <SafeAreaView style={styles.fill}>
+        <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
           <View style={styles.header}>
             <Pressable
               onPress={onCancel}
@@ -159,7 +161,8 @@ export function FinisherWheel({ wedges, onLand, onCancel, disabled }: FinisherWh
                       // them a further 180 and anchoring from the other end puts the text at the
                       // same place on the wheel, reading left to right. The x flips with it, so
                       // that the extra half turn lands the anchor back where it started.
-                      const flipped = mid > 90 && mid < 270;
+                      // `mid` is measured from the top, so the left half is everything past 180.
+                      const flipped = mid > 180;
                       return (
                         <SvgText
                           key={circuit.name}
@@ -208,7 +211,7 @@ export function FinisherWheel({ wedges, onLand, onCancel, disabled }: FinisherWh
               <Button label="Not today" variant="secondary" onPress={onCancel} />
             </View>
           </ScrollView>
-        </SafeAreaView>
+        </View>
       </ThemedView>
     </Modal>
   );
