@@ -44,6 +44,8 @@ export function CloudBackupCard({
   const [busy, setBusy] = useState<null | 'signin' | 'backup' | 'restore'>(null);
   const [note, setNote] = useState<string | null>(null);
   const [appleAvailable, setAppleAvailable] = useState<boolean | null>(null);
+  // The service rejected the sign-in: offer a new one in place of buttons that would fail again.
+  const [rejected, setRejected] = useState(false);
   const configured = isCloudConfigured();
 
   useFocusEffect(
@@ -76,6 +78,7 @@ export function CloudBackupCard({
       await task();
     } catch (error) {
       if (error instanceof CloudError) {
+        if (error.code === 'unauthenticated') setRejected(true);
         setNote(error.message);
       } else if (isCancelledSignIn(error)) {
         // Dismissing the Apple sheet is a decision, not a failure. Saying nothing is right.
@@ -88,10 +91,14 @@ export function CloudBackupCard({
     }
   };
 
-  const handleSignIn = () =>
+  const handleSignIn = (done: string) =>
     runCloud('signin', async () => {
-      setUid(await signInToCloud());
-      setNote('Signed in. Back up whenever you like.');
+      const id = await signInToCloud();
+      // May be another account than before, whose backup time would be wrong here.
+      setLastBackup(await lastBackupAt());
+      setUid(id);
+      setRejected(false);
+      setNote(done);
     });
 
   const doBackup = async (replace: boolean) => {
@@ -194,7 +201,7 @@ export function CloudBackupCard({
         <>
           <Button
             label={busy === 'signin' ? 'Signing in…' : 'Sign in with Apple'}
-            onPress={handleSignIn}
+            onPress={() => handleSignIn('Signed in. Back up whenever you like.')}
             disabled={isBusy || appleAvailable == null}
           />
           <ThemedText type="small" themeColor="textMuted">
@@ -207,21 +214,31 @@ export function CloudBackupCard({
           <ThemedText type="small" themeColor="textSecondary">
             {lastBackup ? `Last backed up ${formatWhen(lastBackup)}.` : 'Signed in. Nothing backed up yet.'}
           </ThemedText>
-          <Button
-            label={busy === 'backup' ? 'Backing up…' : 'Back up now'}
-            onPress={handleBackup}
-            disabled={isBusy}
-          />
-          <Button
-            label={busy === 'restore' ? 'Restoring…' : 'Restore from cloud'}
-            variant="secondary"
-            onPress={handleRestore}
-            disabled={isBusy}
-          />
-          <ThemedText type="small" themeColor="textMuted">
-            Restoring replaces everything on this phone with the backup. It is not a merge, and
-            it cannot be undone.
-          </ThemedText>
+          {rejected ? (
+            <Button
+              label={busy === 'signin' ? 'Signing in…' : 'Sign in again'}
+              onPress={() => handleSignIn('Signed in. Try again.')}
+              disabled={isBusy}
+            />
+          ) : (
+            <>
+              <Button
+                label={busy === 'backup' ? 'Backing up…' : 'Back up now'}
+                onPress={handleBackup}
+                disabled={isBusy}
+              />
+              <Button
+                label={busy === 'restore' ? 'Restoring…' : 'Restore from cloud'}
+                variant="secondary"
+                onPress={handleRestore}
+                disabled={isBusy}
+              />
+              <ThemedText type="small" themeColor="textMuted">
+                Restoring replaces everything on this phone with the backup. It is not a merge, and
+                it cannot be undone.
+              </ThemedText>
+            </>
+          )}
           <Button label="Sign out" variant="secondary" onPress={handleSignOut} disabled={isBusy} />
         </>
       )}

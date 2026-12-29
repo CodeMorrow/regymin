@@ -325,7 +325,7 @@ async function readMessage(response: Response): Promise<string> {
 
 function errorForStatus(status: number, message: string): CloudError {
   if (status === 401) {
-    return new CloudError('unauthenticated', 'Your sign-in has expired. Sign in again to back up.');
+    return new CloudError('unauthenticated', "The backup service didn't accept your sign-in. Sign in again, then retry.");
   }
   if (status === 403) {
     return new CloudError(

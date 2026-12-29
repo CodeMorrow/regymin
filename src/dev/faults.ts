@@ -64,7 +64,7 @@ export const FAULTS: readonly FaultInfo[] = [
     kind: 'cloud-unauthenticated',
     group: 'Cloud backup',
     label: 'Sign-in expired',
-    expect: 'Back up or Restore says your sign-in has expired.',
+    expect: "Back up or Restore says your sign-in wasn't accepted, and offers Sign in again (back up once first).",
   },
   {
     kind: 'cloud-unavailable',
