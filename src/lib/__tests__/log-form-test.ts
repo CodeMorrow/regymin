@@ -358,6 +358,15 @@ describe('logFormProblem (item 45)', () => {
     expect(logFormProblem(blank)).toBeNull();
   });
 
+  it.each([
+    ['waistInches', '228', 'Waist has to be between'],
+    ['water', '1,500', 'comma'],
+    ['protein', '1,5', 'comma'],
+    ['steps', '1,5', 'comma'],
+  ] as const)('checks %s as well as weight', (key, text, message) => {
+    expect(logFormProblem({ ...blank, values: { ...blank.values, [key]: text } })).toMatch(message);
+  });
+
   it.each(['runDistance', 'runDuration'] as const)('checks %s, which sits outside the values', (key) => {
     expect(logFormProblem({ ...blank, [key]: '1,500' })).toMatch('comma');
   });
