@@ -112,7 +112,13 @@ export async function signIn(config: FirebaseConfig): Promise<CloudSession> {
     rawNonce,
   });
   cached = session;
-  await writeCredential({ uid: session.uid, refreshToken: session.refreshToken });
+  // Signing in again to the same account keeps the last-backup time; another account's means nothing.
+  const previous = await readCredential();
+  await writeCredential({
+    uid: session.uid,
+    refreshToken: session.refreshToken,
+    lastBackupAt: previous?.uid === session.uid ? previous.lastBackupAt : undefined,
+  });
   return session;
 }
 

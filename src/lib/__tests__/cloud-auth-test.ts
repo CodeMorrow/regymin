@@ -145,6 +145,25 @@ describe('signIn', () => {
     expect(stored(h)).toEqual({ uid: 'uid-1', refreshToken: 'refresh-1' });
   });
 
+  it('keeps the last-backup time when the same account signs in again', async () => {
+    // Lost, the next backup would warn that this phone may not have written the cloud copy.
+    const h = load();
+    seed(h, { uid: 'uid-1', refreshToken: 'old', lastBackupAt: '2026-08-10T00:00:00.000Z' });
+
+    await h.auth.signIn(CONFIG);
+
+    expect(stored(h)).toEqual({ uid: 'uid-1', refreshToken: 'refresh-1', lastBackupAt: '2026-08-10T00:00:00.000Z' });
+  });
+
+  it('drops the last-backup time when a different account signs in', async () => {
+    const h = load();
+    seed(h, { uid: 'someone-else', refreshToken: 'old', lastBackupAt: '2026-08-10T00:00:00.000Z' });
+
+    await h.auth.signIn(CONFIG);
+
+    expect(stored(h)).toEqual({ uid: 'uid-1', refreshToken: 'refresh-1' });
+  });
+
   it('returns the session and remembers it for the next request', async () => {
     const h = load();
     const result = await h.auth.signIn(CONFIG);
