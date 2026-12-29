@@ -278,6 +278,21 @@ describe('the Settings screen', () => {
   );
 
   it.each([
+    ['Goal weight in lb', '1800', 'Goal weight has to be between 70 and 600 lb.'],
+    ['Starting weight in lb', '22', 'Starting weight has to be between 70 and 600 lb.'],
+    ['Height in in', '6', 'Height has to be between 36 and 96 in.'],
+    ['Age in yr', '1984', 'Age has to be between 13 and 120 years.'],
+  ])('refuses to save %s of %s (item 45)', async (label, text, message) => {
+    await renderBody();
+
+    await fireEvent.changeText(screen.getByLabelText(label), text);
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    expect(Alert.alert).toHaveBeenCalledWith('Settings not saved', message);
+    expect(mocked.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it.each([
     [500, 'minus your 500 cal deficit'],
     [0, 'with no deficit'],
     [-300, 'plus a 300 cal surplus'],

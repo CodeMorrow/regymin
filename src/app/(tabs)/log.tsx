@@ -39,7 +39,7 @@ import {
   entryToForm,
   formToPatch,
   healthFilledKeys,
-  healthTotalsStillCounting,
+  healthTotalsStillCounting, logFormProblem,
   type HealthKey,
   type LogFieldKey,
   type LogForm,
@@ -380,6 +380,11 @@ export default function LogScreen() {
   };
 
   const handleSave = () => {
+    const problem = logFormProblem(form);
+    if (problem) {
+      Alert.alert('Entry not saved', problem);
+      return;
+    }
     const entry = formToPatch(date, form, stillCounting);
     run(
       async () => {

@@ -1976,3 +1976,24 @@ describe('the redesigned controls while locked or on another day', () => {
     expect(await screen.findByLabelText('Start from 199')).toBeTruthy();
   });
 });
+
+describe('numbers Save will not take (item 45)', () => {
+  it('refuses a weight out of range, naming it, and keeps what was typed', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '2285');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    expect(Alert.alert).toHaveBeenCalledWith('Entry not saved', 'Weight has to be between 70 and 600 lb.');
+    expect(mocked.upsertDailyEntry).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Weight in lb').props.value).toBe('2285');
+  });
+
+  it('saves a comma decimal with its tenth', async () => {
+    await renderLog();
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228,5');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+    expect(written()).toMatchObject({ weight: 228.5 });
+  });
+});

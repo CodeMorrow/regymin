@@ -1,6 +1,6 @@
 import type { DailyEntryPatch } from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
-import { formatDuration, parseDurationInput, parseIntInput, parseNumberInput } from '@/lib/calculations';
+import { formatDuration, numberProblem, parseDurationInput, parseIntInput, parseNumberInput } from '@/lib/calculations';
 
 /** The seven value fields on the Log screen. Each is the name of the `DailyEntry` property it shows. */
 export const LOG_FIELD_KEYS = ['weight', 'waistInches', 'calories', 'protein', 'water', 'sleepHours', 'steps'] as const;
@@ -87,6 +87,15 @@ const COLUMN_OF: Record<HealthKey, Exclude<keyof DailyEntryPatch, 'date'>> = {
   runDistance: 'runDistanceMi',
   runDuration: 'runDurationSec',
 };
+
+/** The first typed number Save must refuse (item 45), or null. */
+export function logFormProblem(form: LogForm): string | null {
+  for (const key of LOG_FIELD_KEYS) {
+    const problem = numberProblem(key, form.values[key]);
+    if (problem) return problem;
+  }
+  return numberProblem('runDistance', form.runDistance) ?? numberProblem('runDuration', form.runDuration);
+}
 
 /**
  * What Save writes. Anything in `leaveOut` is left out of the patch entirely, which is not the same as
