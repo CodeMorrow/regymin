@@ -241,6 +241,101 @@ describe('when signed in', () => {
   });
 });
 
+describe('when the backup service rejects the sign-in', () => {
+  const rejected = () => new CloudError('unauthenticated', 'Rejected.');
+
+  async function rejectedBackup() {
+    mockedSync.backupNow.mockRejectedValueOnce(rejected());
+    await renderSignedIn();
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+    await screen.findByLabelText('Sign in again');
+  }
+
+  it('offers to sign in again in place of Back up and Restore, keeping Sign out', async () => {
+    await rejectedBackup();
+
+    expect(screen.getByText('Rejected.')).toBeTruthy();
+    expect(screen.queryByLabelText('Back up now')).toBeNull();
+    expect(screen.queryByLabelText('Restore from cloud')).toBeNull();
+    expect(screen.getByLabelText('Sign out')).toBeTruthy();
+    expect(mockedSync.signInToCloud).not.toHaveBeenCalled();
+  });
+
+  it('offers the same after a rejected restore', async () => {
+    mockedSync.loadRemoteBackup.mockRejectedValue(rejected());
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Restore from cloud'));
+
+    expect(await screen.findByLabelText('Sign in again')).toBeTruthy();
+  });
+
+  it('brings the buttons back after signing in, and retries nothing', async () => {
+    await rejectedBackup();
+
+    await fireEvent.press(screen.getByLabelText('Sign in again'));
+
+    expect(await screen.findByText('Signed in. Try again.')).toBeTruthy();
+    expect(screen.getByLabelText('Back up now')).toBeTruthy();
+    expect(screen.queryByLabelText('Sign in again')).toBeNull();
+    expect(mockedSync.backupNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the last-backup time of whichever account signed in', async () => {
+    mockedAuth.lastBackupAt.mockResolvedValueOnce('2026-08-11T18:00:00.000Z');
+    await rejectedBackup();
+    expect(screen.getByText(/Last backed up/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Sign in again'));
+
+    expect(await screen.findByText('Signed in. Nothing backed up yet.')).toBeTruthy();
+  });
+
+  it('stays as it was when the Apple sheet is dismissed', async () => {
+    mockedSync.signInToCloud.mockRejectedValue(Object.assign(new Error('cancelled'), { code: 'ERR_REQUEST_CANCELED' }));
+    await rejectedBackup();
+
+    await fireEvent.press(screen.getByLabelText('Sign in again'));
+
+    await waitFor(() => expect(mockedSync.signInToCloud).toHaveBeenCalled());
+    expect(screen.getByLabelText('Sign in again')).toBeTruthy();
+    expect(screen.queryByLabelText('Back up now')).toBeNull();
+  });
+
+  it('says it is signing in, and takes no second press', async () => {
+    let finish: (uid: string) => void = () => {};
+    mockedSync.signInToCloud.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await rejectedBackup();
+
+    const press = fireEvent.press(screen.getByLabelText('Sign in again'));
+
+    expect((await screen.findByLabelText('Signing in…')).props.accessibilityState.disabled).toBe(true);
+    await act(async () => finish('uid-1'));
+    await press;
+  });
+
+  it('forgets the rejection on Sign out', async () => {
+    await rejectedBackup();
+
+    await fireEvent.press(screen.getByLabelText('Sign out'));
+    await fireEvent.press(await screen.findByLabelText('Sign in with Apple'));
+
+    expect(await screen.findByLabelText('Back up now')).toBeTruthy();
+    expect(screen.queryByLabelText('Sign in again')).toBeNull();
+  });
+
+  it('keeps the usual buttons after any other failure', async () => {
+    mockedSync.backupNow.mockRejectedValue(new CloudError('network', 'Offline.'));
+    await renderSignedIn();
+
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+
+    expect(await screen.findByText('Offline.')).toBeTruthy();
+    expect(screen.getByLabelText('Back up now')).toBeTruthy();
+    expect(screen.queryByLabelText('Sign in again')).toBeNull();
+  });
+});
+
 describe('backing up over a backup it would shrink', () => {
   // The cloud holds one document, and it is the only copy that survives a lost phone. Replacing it
   // with less is a decision, made looking at both numbers -- not something a tap on Back up does.

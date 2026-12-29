@@ -480,13 +480,13 @@ describe('injected faults', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('fails as an expired sign-in, with the message a real 401 gives', async () => {
+  it('fails as a rejected sign-in, with the message a real 401 gives', async () => {
     stubFetch();
     setFault('cloud-unauthenticated', 'on');
 
     await expect(fetchBackupDocument(CONFIG, SESSION)).rejects.toMatchObject({
       code: 'unauthenticated',
-      message: 'Your sign-in has expired. Sign in again to back up.',
+      message: "The backup service didn't accept your sign-in. Sign in again, then retry.",
     });
   });
 
