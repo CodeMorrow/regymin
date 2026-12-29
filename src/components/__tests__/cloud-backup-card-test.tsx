@@ -314,6 +314,17 @@ describe('when the backup service rejects the sign-in', () => {
     await press;
   });
 
+  it('holds Sign in again while the screen asks it to stand still', async () => {
+    mockedSync.backupNow.mockRejectedValueOnce(rejected());
+    const view = await renderSignedIn();
+    await fireEvent.press(screen.getByLabelText('Back up now'));
+    await screen.findByLabelText('Sign in again');
+
+    await view.rerender(<CloudBackupCard onRestored={() => {}} disabled />);
+
+    expect(screen.getByLabelText('Sign in again').props.accessibilityState.disabled).toBe(true);
+  });
+
   it('forgets the rejection on Sign out', async () => {
     await rejectedBackup();
 
