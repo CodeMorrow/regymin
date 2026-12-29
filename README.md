@@ -199,6 +199,8 @@ Three tables: `daily_entries` (one row per date), `lift_entries` (one row per da
 
 Every measurement is nullable, and no average, chart or export may turn an absence into a number. Calorie and protein targets are **not** stored: `calculateTargets` computes them from current weight, and the daily deficit is the single calorie lever, which also determines whether you are cutting, maintaining or gaining.
 
+Save on Log and on the body settings refuses a weight, waist, height or age far outside the plausible range, and a comma it cannot read as a decimal mark, so a typo is not stored (`numberProblem` in `src/lib/measure.ts`). A comma decimal ("228,5") is read as 228.5.
+
 The 7-day rolling average uses the trailing seven calendar days, averaging what was logged (missing days are skipped, not interpolated), and appears only once seven days have passed since your first entry.
 
 Two renames are worth knowing about. The old 4-day upper/lower split's `day_type` values survive on rows logged under it, because rewriting them would claim you ran a program that did not exist then, and `isTrainingProgram` still recognises them. `DB Romanian Deadlift` became `RDL (DB)` in the v8 migration, because `exercise_name` is the join key behind "last time" and a movement that continues must bring its sets with it. `DB Overhead Press` was *not* merged into anything: it never recorded whether sets were seated or standing, which are different lifts, so it retires.

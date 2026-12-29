@@ -6,6 +6,8 @@ import {
   lbsLost,
   lbsToGoal,
   parseIntInput,
+  numberProblem,
+  parseDurationInput,
   parseNumberInput,
   rolling7DayAvg,
   roundMeasurement,
@@ -354,4 +356,60 @@ describe('allWeeklySummaries', () => {
       expect(allWeeklySummaries(spanningTwoWeeks, '2026-07-01')).toEqual([]);
     });
   });
+});
+
+describe('a comma as the decimal mark (item 45)', () => {
+  it.each([['228,5', 228.5], [' 228,45 ', 228.5], [',5', 0.5]])('reads %j as %d', (text, value) => {
+    expect(parseNumberInput(text)).toBe(value);
+  });
+
+  it('reads a run time of "28,5" minutes', () => {
+    expect(parseDurationInput('28,5')).toBe(1710);
+  });
+});
+
+describe('numberProblem (item 45)', () => {
+  it.each([
+    ['weight', 70, 600],
+    ['startWeight', 70, 600],
+    ['goalWeight', 70, 600],
+    ['waistInches', 15, 80],
+    ['heightInches', 36, 96],
+    ['age', 13, 120],
+  ] as const)('holds %s to %d..%d, ends included', (field, min, max) => {
+    expect(numberProblem(field, String(min))).toBeNull();
+    expect(numberProblem(field, String(max))).toBeNull();
+    expect(numberProblem(field, String(min - 1))).toMatch(`between ${min} and ${max}`);
+    expect(numberProblem(field, String(max + 1))).toMatch(`between ${min} and ${max}`);
+  });
+
+  it('lets a blank through, since blank is how a value is cleared', () => {
+    expect(numberProblem('weight', '  ')).toBeNull();
+  });
+
+  it.each(['.', '22..8', '228.5.1', '-228', '228lb', '0x64'])('refuses %j as a weight rather than half-reading it', (text) => {
+    expect(numberProblem('weight', text)).not.toBeNull();
+  });
+
+  it.each(['228.', '228,5'])('accepts %j as a weight', (text) => {
+    expect(numberProblem('weight', text)).toBeNull();
+  });
+
+  it.each([
+    ['weight', '1,500'],
+    ['water', '1,500'],
+    ['calories', '2,450'],
+    ['calories', '1,5'],
+    ['steps', '10,000'],
+    ['runDuration', '1,500'],
+  ] as const)('refuses the comma in %s %j', (field, text) => {
+    expect(numberProblem(field, text)).toMatch('comma');
+  });
+
+  it.each([['water', '64,5'], ['sleepHours', '7,5'], ['runDistance', '3,1']] as const)(
+    'accepts a decimal comma in %s %j',
+    (field, text) => {
+      expect(numberProblem(field, text)).toBeNull();
+    }
+  );
 });

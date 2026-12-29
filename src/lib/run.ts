@@ -1,3 +1,5 @@
+import { withDecimalPoint } from '@/lib/measure';
+
 /**
  * Reads a run duration typed as "29:42", "1:05:30", or a bare number of minutes.
  *
@@ -6,7 +8,7 @@
  * mile -- wrong in a way that looks like a number rather than an error.
  */
 export function parseDurationInput(raw: string): number | null {
-  const text = raw.trim();
+  const text = withDecimalPoint(raw);
   if (text === '') return null;
 
   if (!text.includes(':')) {

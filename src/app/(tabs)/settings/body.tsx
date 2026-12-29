@@ -11,7 +11,7 @@ import { Spacing } from '@/constants/theme';
 import type { Settings } from '@/db/schema';
 import { useSaveSettings, useSettings } from '@/hooks/use-settings';
 import { useTargets } from '@/hooks/use-targets';
-import { CALORIE_FLOOR, DEFAULT_DEFICIT_CALORIES, parseIntInput, parseNumberInput } from '@/lib/calculations';
+import { CALORIE_FLOOR, DEFAULT_DEFICIT_CALORIES, numberProblem, parseIntInput, parseNumberInput } from '@/lib/calculations';
 import { deficitClearingFloor } from '@/lib/settings-summary';
 
 type FieldKey = 'deficitTarget' | 'goalWeight' | 'startWeight' | 'heightInches' | 'age';
@@ -56,6 +56,13 @@ export default function BodyScreen() {
     if (!/^-?\d+$/.test(values.deficitTarget.trim())) {
       Alert.alert('Settings not saved', 'Type the deficit as a whole number, like 500, 0 or -300. 500 is the default.');
       return;
+    }
+    for (const key of ['goalWeight', 'startWeight', 'heightInches', 'age'] as const) {
+      const problem = numberProblem(key, values[key]);
+      if (problem) {
+        Alert.alert('Settings not saved', problem);
+        return;
+      }
     }
     save({
       startWeight: parseNumberInput(values.startWeight),

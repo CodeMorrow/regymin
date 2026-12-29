@@ -5,6 +5,7 @@ import {
   describeStillCounting,
   entryToForm,
   formToPatch,
+  logFormProblem,
   healthFilledKeys,
   healthTotalsStillCounting,
   type HealthKey,
@@ -347,5 +348,17 @@ describe('the workout label: a suggestion until you choose it', () => {
   it('does not disturb anything else in the write', () => {
     const patch = formToPatch(DATE, blankForm({ workoutChosen: false, lifeHappened: true, notes: 'x' }));
     expect(patch).toMatchObject({ date: DATE, lifeHappened: true, notes: 'x' });
+  });
+});
+
+describe('logFormProblem (item 45)', () => {
+  const blank = entryToForm(blankDailyEntry('2026-12-01'), 'Rest/Walk');
+
+  it('passes a blank form', () => {
+    expect(logFormProblem(blank)).toBeNull();
+  });
+
+  it.each(['runDistance', 'runDuration'] as const)('checks %s, which sits outside the values', (key) => {
+    expect(logFormProblem({ ...blank, [key]: '1,500' })).toMatch('comma');
   });
 });

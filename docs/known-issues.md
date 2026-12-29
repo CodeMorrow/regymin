@@ -92,6 +92,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 53 | After a failed settings load on Lifting, *Try again* also re-read the day's sets and put the stored ones over typed, unsaved ones without asking. It now re-reads the sets only when the sets read is what failed | #12 |
 | 46c | A 401 on a backup request asked you to sign in again while the card offered only Sign out. The card now offers *Sign in again* in place of *Back up now* and *Restore from cloud*, and retries nothing. Signing in again to the same account also keeps the last-backup time, which it used to drop | #13 |
 | 54 | A refused token refresh deleted the stored sign-in and the last-backup time, so the next *Back up now* or *Restore* opened the Apple sheet unasked. It now keeps both and shows *Sign in again* | #14 |
+| 45 | Nothing checked a typed number: "2285" for 228.5 was stored and fed the weekly average, targets and suggestion, and a comma decimal ("228,5") stored 228. A comma decimal now reads as typed, and Save refuses, naming the field and writing nothing, a weight (70 to 600 lb), waist (15 to 80 in), starting or goal weight (70 to 600 lb), height (36 to 96 in) or age (13 to 120) out of range, and any other comma on Log or those Settings fields (owner's choice, 2026-12-29). Left open: a typo inside the range (258 for 228) is saved; calories, protein, water, sleep, steps and runs have no range; Lifting weights are not checked; a value already stored is flagged only when its screen is next saved | #15 |
 
 ## Open: defects and risks
 
@@ -126,8 +127,6 @@ None open.
 **30a. One exercise has one row per day, whichever program it is under.** The table is unique on `(date, exercise_name)`, so typing into an exercise that two programs share (ten do, and swap options can reach another program's exercises) under a second program moves that day's row to it, and the first program's numbers for it are overwritten (`upsertLiftEntry`'s `ON CONFLICT ... day_type = excluded.day_type`). Item 30 stopped the silent *delete*; this is the overwrite that remains, and it needs a schema change (unique on date, program and exercise) plus a migration and a look at every reader that assumes one row per exercise per day. *Review (2026-11-10), read.*
 
 **44. The database-file export cannot be put back on a phone**, and item 12 understates what that means. There is no import path (searched) and `app.json` sets no file-sharing keys; the device checklist calls the file "the only way back if the upgrade misbehaves". Past the 900 KB ceiling the only current backup is one the app cannot restore. *Read; not tried on a device.* Needs a decision: build an import, or stop pointing at the export as a recovery.
-
-**45. No sanity bounds on typed measurements.** "2285" for 228.5 is stored and moves the weekly average by about 290 lb, which feeds the targets and the suggestion; with a comma-decimal region, `parseFloat("228,5")` stores 228 and drops the tenth the 0.5 lb band depends on (`log-form.ts:99`, `measure.ts:24-29`). *Read.*
 
 ### P3
 
