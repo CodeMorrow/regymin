@@ -77,9 +77,9 @@ If a step fails after a UI rename, the string it looks for is named in a comment
       backup and the reminders still work.
 - [ ] Fault menu: *No connection* then *Back up now*: a clear message, nothing changed. Also try *Sign-in expired*,
       *Service down* and *Unreadable backup*.
-- [ ] *Sign-in expired*: back up once first (straight after a launch the fault hits the token refresh and signs you out,
-      known-issues 54), then arm it and *Back up now*. Tap *Sign in again*: the Apple sheet opens, the buttons come back,
-      and the next backup does not ask about another device.
+- [ ] *Sign-in expired*: back up once, then arm it and *Back up now*. No Apple sheet opens by itself. Tap
+      *Sign in again*: the sheet opens, the buttons come back, and the next backup does not ask about another device.
+      Repeat straight after a launch (the fault then hits the token refresh): the same.
 - [ ] Airplane mode mid-backup: it gives up (30 s per request, 60 s for the upload) rather than spinning forever.
 - [ ] Time a backup of your real data and write down its size if the app shows one. The 900 KB ceiling has only been
       measured on generated data (known-issues 12).
