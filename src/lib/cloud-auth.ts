@@ -126,7 +126,8 @@ export async function signIn(config: FirebaseConfig): Promise<CloudSession> {
  * The session to make a request with, refreshing it first if it is close to expiring.
  *
  * Returns null when there is nothing stored -- that is "signed out", not an error, and
- * the caller shows the sign-in button rather than a failure.
+ * the caller shows the sign-in button rather than a failure. A refused refresh throws
+ * `unauthenticated` instead: the card offers *Sign in again* and the credential stays.
  */
 export async function currentSession(config: FirebaseConfig): Promise<CloudSession | null> {
   if (cached && !isSessionExpired(cached, Date.now())) return cached;
@@ -144,10 +145,9 @@ export async function currentSession(config: FirebaseConfig): Promise<CloudSessi
     return session;
   } catch (error) {
     if (error instanceof CloudError && error.code !== 'network' && error.code !== 'unavailable') {
-      // The refresh token is genuinely dead (revoked, or the account was deleted). Clear
-      // it so the UI offers sign-in instead of failing the same way forever.
-      await signOut();
-      return null;
+      // Refused, so only a new sign-in can help. Ask for one rather than deleting: the
+      // last-backup time goes with the credential.
+      throw new CloudError('unauthenticated', "The backup service didn't accept your sign-in. Sign in again, then retry.");
     }
     throw error;
   }

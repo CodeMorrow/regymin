@@ -287,16 +287,21 @@ describe('currentSession', () => {
   });
 
   it.each(['unauthenticated', 'permission-denied', 'unknown'] as const)(
-    'signs out when the refresh token is dead (%s)',
+    'asks for a new sign-in when the refresh is refused (%s), and deletes nothing',
     async (code) => {
-      // Revoked or account deleted: left in place, the UI would fail the same way forever.
+      // Deleting here opened the Apple sheet unasked and lost the last-backup time.
       // Google reports a dead refresh token as a 400, which `firebase-rest` maps to 'unknown'.
       const h = load();
-      seed(h, { uid: 'uid-1', refreshToken: 'dead' });
+      const credential = { uid: 'uid-1', refreshToken: 'dead', lastBackupAt: '2026-08-10T00:00:00.000Z' };
+      seed(h, credential);
       h.rest.refreshSession.mockRejectedValue(new h.CloudError(code, 'dead'));
 
-      expect(await h.auth.currentSession(CONFIG)).toBeNull();
-      expect(h.store.has(KEY)).toBe(false);
+      await expect(h.auth.currentSession(CONFIG)).rejects.toMatchObject({
+        code: 'unauthenticated',
+        message: "The backup service didn't accept your sign-in. Sign in again, then retry.",
+      });
+      expect(stored(h)).toEqual(credential);
+      expect(h.apple.signInAsync).not.toHaveBeenCalled();
     }
   );
 
