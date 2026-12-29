@@ -90,6 +90,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | Settings: the equipment chips stayed tappable during a load or a save, and the C variation ran off the screen | #10 |
 | 51 | A Lifting reload kept an exercise swap but called the screen saved, so a later step dropped it without asking; *Try again* now leaves an unsaved swap unsaved, and a restore or Reset drops it as it drops typed sets | #11 |
 | 53 | After a failed settings load on Lifting, *Try again* also re-read the day's sets and put the stored ones over typed, unsaved ones without asking. It now re-reads the sets only when the sets read is what failed | #12 |
+| 46c | A 401 on a backup request asked you to sign in again while the card offered only Sign out. The card now offers *Sign in again* in place of *Back up now* and *Restore from cloud*, and retries nothing. Signing in again to the same account also keeps the last-backup time, which it used to drop | #13 |
 
 ## Open: defects and risks
 
@@ -132,8 +133,6 @@ None open.
 **46a. A step sample spanning midnight counts whole on both days.** Quantity queries are not `strictStartDate` (`health-source.ts:193`). Split from 46 (2026-12-01). *Read; needs a device.*
 
 **46b. Reads are not serialized**, so a focus reload or `ReminderKeeper` read during a restore can see half-restored rows until the next focus. Split from 46 (2026-12-01). *Plausible, transient.*
-
-**46c. A real 401 tells you to sign in again, but the card offers only Sign out.** Any 401 on a backup request (a revoked token, a skewed clock) shows *Your sign-in has expired. Sign in again to back up.* (`firebase-rest.ts`, `errorForStatus`) while the card stays signed in. #95 removed the NaN-expiry path to it; the wording and the missing sign-in remain. Found reviewing #95. *Review, read.*
 
 **52. `npm audit --omit=dev` reports 35 advisories (1 critical, 6 high, 28 moderate), and only one high reaches the app.** That one is `decode-uri-component` under `query-string` 7, which `expo-router` uses to parse incoming links: a crafted, malformed percent-encoding in a `regymin://` link could stall the parse. Only this phone's own app would stall; no data is exposed or changed. The fix needs `expo-router` 58, which means the SDK 58 upgrade, so it waits for that. The critical (`cross-spawn`) and the other highs (`image-size` under the React Native CLI plugin, `ws` under `@expo/cli`, `minimatch` under `@expo/fingerprint` in the Expo CLI) are in build and dev tooling on the Mac, not in the bundle. Check at the next SDK upgrade, and whether `npm audit fix` without `--force` clears the tooling ones. Found by an audit on 2026-12-12. *Read (dependency tree); the link stall is not reproduced.*
 
