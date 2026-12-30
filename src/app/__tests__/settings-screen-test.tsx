@@ -1242,7 +1242,8 @@ describe('the menu', () => {
 
   it('says what each screen holds, and opens it', async () => {
     mocked.getSettings.mockResolvedValue(STORED);
-    auth.lastBackupAt.mockResolvedValue('2026-12-17T12:00:00Z');
+    // Local noon, so it is Dec 17 in every zone.
+    auth.lastBackupAt.mockResolvedValue(new Date(2026, 11, 17, 12).toISOString());
     await render(<MenuScreen />);
 
     for (const [row, path] of [

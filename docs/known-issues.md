@@ -112,7 +112,6 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **23. The fault menu ships in `preview` builds.** It is enabled by `EXPO_PUBLIC_FAULT_MENU=1`, set only on the `preview` EAS profile and pinned by a test, so it is not reachable in production; a `preview` build does carry the database fault patcher. *Known: read.*
 
 **Smaller defects**
-- One settings-screen test (*says what each screen holds, and opens it*) fails under `TZ=Pacific/Apia` and `Pacific/Kiritimati`: it expects *Last cloud backup Dec 17* for an instant that is already the 18th there. A fixture fault, not an app one, and CI does not run that file in those zones. *probe.*
 - On the Log screen, the button reads *Saved* only until the next load: switching tabs and coming back reloads the day and it reads *Save* again though nothing is unsaved. Left as it is on purpose: the verb is not a claim, saving again rewrites the same row, and a button that stayed "Saved" across a reload would be claiming something the reload did not check. *review.*
 - When the database cannot be opened the error boundary offers only *Try Again* (it now shows what failed, #47) and no export. A failed upgrade now closes its connection, so retrying no longer accumulates them. Not run against the native SQLite on a device. *review.*
 
