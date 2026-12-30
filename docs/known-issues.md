@@ -98,6 +98,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 30a | An exercise two programs share had one row per day, so logging it under the second program overwrote the first's numbers. There is now a row per program; the strength trend counts the date once. Numbers overwritten earlier cannot be recovered. The migration is not tried on a device | #18 |
 | — | A failed write left the Apple Health switch showing a state that was not saved, and a throw from *Check Health now* would have left *Reading…* on screen. The switch now moves only once the write lands, and both show an error. Not tried on a device | #19 |
 | — | Eight surviving mutations had no test: the fewer-lifts half of the backup guard, a 404 on the upload, `deloadDates` at two lift days, and five calorie suggestion boundaries. Tests only | #20 |
+| — | The settings menu test failed in Pacific/Apia and Kiritimati: its backup instant, noon UTC, was already the next day there. It is now local noon. Tests only | #22 |
 
 ## Open: defects and risks
 
