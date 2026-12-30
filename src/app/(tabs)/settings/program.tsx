@@ -57,7 +57,10 @@ export default function ProgramScreen() {
               <SegmentedControl
                 options={[...VARIATIONS]}
                 value={variations[program] ?? 'A'}
-                onChange={(v) => setVariations((prev) => ({ ...prev, [program]: v as Variation }))}
+                onChange={(v) => {
+                  form.edited();
+                  setVariations((prev) => ({ ...prev, [program]: v as Variation }));
+                }}
                 accessibilityLabelFor={(v) => `${program} variation ${v}`}
                 disabled={isBusy || isLoading}
               />
@@ -77,9 +80,10 @@ export default function ProgramScreen() {
               <Pressable
                 key={kit}
                 disabled={isBusy || isLoading}
-                onPress={() =>
-                  setEquipment((prev) => (selected ? prev.filter((k) => k !== kit) : [...prev, kit]))
-                }
+                onPress={() => {
+                  form.edited();
+                  setEquipment((prev) => (selected ? prev.filter((k) => k !== kit) : [...prev, kit]));
+                }}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: selected }}
                 accessibilityLabel={kit}
