@@ -8,14 +8,14 @@ import type { ProgramName } from '@/constants/exercises';
 import { createTestDb } from '@/db/__tests__/test-db';
 import { getDailyEntry, setFinisher } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
-import { toDateKey } from '@/lib/calculations';
+import { formatDay, toDateKey } from '@/lib/calculations';
 
 /**
  * The Log and Lifting screens over a real, migrated database.
  *
  * The other screen tests mock `@/db/queries` and the database tests never drive a screen, so what
  * a screen leaves in the database, and reads back, was observed by neither. Only the platform is
- * faked here: the router, Health, reminders and the clock.
+ * faked here: the router, Health, reminders, the finisher wheel and which day `useToday` says it is.
  */
 
 let mockDb: ReturnType<typeof createTestDb>;
@@ -174,6 +174,32 @@ describe('Lifting', () => {
     expect(stored()).toEqual([]);
   });
 
+  it('keeps a stored weight and band through a reopen and a second save', async () => {
+    const loads = () => rows('SELECT exercise_name, weight, load_label FROM lift_entries ORDER BY exercise_name');
+    const expected = [
+      { exercise_name: shared, weight: null, load_label: 'Green' },
+      { exercise_name: 'Goblet Squat', weight: 55, load_label: null },
+    ];
+    await open('Full Body');
+    await goTo('Goblet Squat');
+    await type('Goblet Squat, weight in pounds', '55');
+    await tickOneSet();
+    await goTo(shared);
+    await type(`${shared}, which band`, 'Green');
+    await tickOneSet();
+    await save();
+    expect(loads()).toEqual(expected);
+
+    await cleanup();
+    await open('Full Body');
+    await goTo(shared);
+    expect(field(`${shared}, which band`).props.value).toBe('Green');
+    await goTo('Goblet Squat');
+    expect(field('Goblet Squat, weight in pounds').props.value).toBe('55');
+    await save();
+    expect(loads()).toEqual(expected);
+  });
+
   it("leaves another program's row for the same lift and date alone", async () => {
     await open('Full Body');
     await goTo(shared);
@@ -190,16 +216,17 @@ describe('Lifting', () => {
 
   it('shows a saved session as the last one on a later day', async () => {
     await open('Full Body');
-    await goTo(shared);
+    await goTo('Goblet Squat');
+    await type('Goblet Squat, weight in pounds', '55');
     await tickOneSet();
     await save();
 
     await cleanup();
     mockToday = toDateKey(addDays(new Date(), 1));
     await open('Full Body');
-    await goTo(shared);
+    await goTo('Goblet Squat');
 
-    expect(await screen.findByText(/^Last/)).toBeTruthy();
+    expect(await screen.findByText(`Last: 55 lb × 8 (${formatDay(TODAY)})`)).toBeTruthy();
     expect(doneSets()).toBe(0);
   });
 });

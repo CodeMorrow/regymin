@@ -140,7 +140,7 @@ None open.
 
 ### Test gaps
 
-The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sat there. The surviving mutations from the last mutation pass are pinned (#67, #20). `screen-db-test.tsx` (#21) now drives the Log and Lifting screens over a real database (saving, reloading, blanking, clearing, unticking, the finisher and program boundaries). History, the dashboard, Review and Settings are still only tested against mocked queries.
+The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sat there. The surviving mutations from the last mutation pass are pinned (#67, #20). `screen-db-test.tsx` (#21) now drives the Log and Lifting screens over a real database (saving, reloading, blanking, clearing, unticking, the finisher and program boundaries). History, the dashboard, Review, Settings and the exercise screen are still only tested against mocked queries.
 
 Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86, #87, #88, #89, #90, #91, #92, #93, #94, #95, #96, #98); next the rest by number.
 
