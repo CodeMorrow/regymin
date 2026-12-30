@@ -1,5 +1,5 @@
 import type { Settings } from '@/db/schema';
-import { bodySummary, deficitClearingFloor, reminderSummary } from '@/lib/settings-summary';
+import { backupSummary, bodySummary, deficitClearingFloor, reminderSummary } from '@/lib/settings-summary';
 
 const settings = (patch: Partial<Settings>) => ({ goalWeight: null, deficitTarget: null, ...patch }) as Settings;
 
@@ -13,6 +13,14 @@ describe('the Settings menu summaries', () => {
   it('lists the reminders that are on', () => {
     expect(reminderSummary(settings({ dailyReminderMin: null, weeklyReminderMin: null }))).toBe('Off');
     expect(reminderSummary(settings({ dailyReminderMin: 20 * 60, weeklyReminderMin: null }))).toMatch(/^Log today 8:00/);
+  });
+
+  // Just after and just before local midnight: the UTC date differs on one side of UTC or the other.
+  it('dates the last backup by the local day, and names the screen when there is none', () => {
+    for (const at of [new Date(2026, 11, 17, 0, 30), new Date(2026, 11, 17, 23, 30)]) {
+      expect(backupSummary(at.toISOString())).toBe('Last cloud backup Dec 17');
+    }
+    expect(backupSummary(null)).toBe('Cloud backup and file exports');
   });
 });
 
