@@ -15,6 +15,7 @@ import * as exportFile from '@/lib/export-file';
 import * as healthSource from '@/lib/health-source';
 import * as reminderSchedule from '@/lib/reminder-schedule';
 import * as reminderSource from '@/lib/reminder-source';
+import { serializeWrite } from '@/db/write-queue';
 
 /**
  * The Settings screen, rendered.
@@ -1588,4 +1589,47 @@ describe('restoring from a database file', () => {
     await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith('Restore failed', expect.stringMatching(/nothing was changed/i)));
     expect(screen.queryByText(/^Restored/)).toBeNull();
   });
+});
+
+it('the menu reads wait their turn behind a restore (item 46b)', async () => {
+  let release = () => {};
+  void serializeWrite(() => new Promise<void>((resolve) => (release = resolve)));
+  await render(<MenuScreen />);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(mocked.getSettings).not.toHaveBeenCalled();
+  release();
+  await waitFor(() => expect(mocked.getSettings).toHaveBeenCalled());
+});
+
+it('Export daily log waits its turn behind a restore (item 46b)', async () => {
+  let release = () => {};
+  void serializeWrite(() => new Promise<void>((resolve) => (release = resolve)));
+  await render(<BackupScreen />);
+  await fireEvent.press(screen.getByLabelText('Export daily log'));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(mocked.listDailyEntries).not.toHaveBeenCalled();
+  release();
+  await waitFor(() => expect(mocked.listDailyEntries).toHaveBeenCalled());
+});
+
+it('Export lifts waits its turn behind a restore (item 46b)', async () => {
+  let release = () => {};
+  void serializeWrite(() => new Promise<void>((resolve) => (release = resolve)));
+  await render(<BackupScreen />);
+  await fireEvent.press(screen.getByLabelText('Export lifts'));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(mocked.listAllLiftEntries).not.toHaveBeenCalled();
+  release();
+  await waitFor(() => expect(mocked.listAllLiftEntries).toHaveBeenCalled());
+});
+
+it('Back up database waits its turn behind a restore (item 46b)', async () => {
+  let release = () => {};
+  void serializeWrite(() => new Promise<void>((resolve) => (release = resolve)));
+  await render(<BackupScreen />);
+  await fireEvent.press(screen.getByLabelText('Back up database'));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(jest.requireMock<{ serializeDatabase: jest.Mock }>('@/lib/db-backup').serializeDatabase).not.toHaveBeenCalled();
+  release();
+  await waitFor(() => expect(jest.requireMock<{ serializeDatabase: jest.Mock }>('@/lib/db-backup').serializeDatabase).toHaveBeenCalled());
 });

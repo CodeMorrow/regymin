@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { getDailyEntry, getSettings } from '@/db/queries';
+import { serializeRead } from '@/db/write-queue';
 import { isDayLogged, toDateKey } from '@/lib/calculations';
 import { reconcileRemindersUnlocked, runReminderWork, syncRemindersUnlocked } from '@/lib/reminder-source';
 import type { TimeOfDay } from '@/lib/reminders';
@@ -40,8 +41,11 @@ export async function rescheduleReminders(db: SQLiteDatabase, times?: Times): Pr
   try {
     await runReminderWork(async (piece) => {
       const now = new Date();
-      const wanted = times ?? (await readTimes(db));
-      await syncRemindersUnlocked(wanted, { now, todayLogged: await isTodayLogged(db, toDateKey(now)) }, piece);
+      const { wanted, todayLogged } = await serializeRead(async () => ({
+        wanted: times ?? (await readTimes(db)),
+        todayLogged: await isTodayLogged(db, toDateKey(now)),
+      }));
+      await syncRemindersUnlocked(wanted, { now, todayLogged }, piece);
     });
   } catch (error) {
     console.error('Failed to reschedule reminders:', error);
@@ -53,8 +57,11 @@ export async function reconcileRemindersFromDatabase(db: SQLiteDatabase): Promis
   try {
     return await runReminderWork(async (piece) => {
       const now = new Date();
-      const times = await readTimes(db);
-      return reconcileRemindersUnlocked(times, { now, todayLogged: await isTodayLogged(db, toDateKey(now)) }, piece);
+      const { times, todayLogged } = await serializeRead(async () => ({
+        times: await readTimes(db),
+        todayLogged: await isTodayLogged(db, toDateKey(now)),
+      }));
+      return reconcileRemindersUnlocked(times, { now, todayLogged }, piece);
     });
   } catch (error) {
     console.error('Failed to reconcile reminders:', error);

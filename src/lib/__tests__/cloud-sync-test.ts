@@ -90,10 +90,11 @@ function load(options: Options = {}) {
 
   /* eslint-disable @typescript-eslint/no-require-imports */
   const sync = require('@/lib/cloud-sync') as typeof import('@/lib/cloud-sync');
+  const queue = require('@/db/write-queue') as typeof import('@/db/write-queue');
   const { CloudError } = require('@/lib/firebase-rest') as typeof import('@/lib/firebase-rest');
   const { BackupNeedsConfirmation } = require('@/lib/cloud-backup') as typeof import('@/lib/cloud-backup');
   /* eslint-enable @typescript-eslint/no-require-imports */
-  return { sync, CloudError, BackupNeedsConfirmation, queries, auth, rest };
+  return { sync, queue, CloudError, BackupNeedsConfirmation, queries, auth, rest };
 }
 
 /** A stored document rewritten as the earlier format, one object per row, so a test can change a row by name. */
@@ -152,6 +153,19 @@ describe('signInToCloud', () => {
 });
 
 describe('backupNow', () => {
+  it('waits its turn behind a restore before reading (item 46b)', async () => {
+    const { sync, queue, queries } = load();
+    let release = () => {};
+    void queue.serializeWrite(() => new Promise<void>((resolve) => (release = resolve)));
+
+    const done = sync.backupNow(DB);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(queries.listDailyEntries).not.toHaveBeenCalled();
+    release();
+    await done;
+    expect(queries.listDailyEntries).toHaveBeenCalled();
+  });
+
   it('refuses on a build with no project, reading and writing nothing', async () => {
     const { sync, queries, rest } = load({ extra: {} });
 

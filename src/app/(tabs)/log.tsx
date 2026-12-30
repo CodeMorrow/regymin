@@ -24,6 +24,7 @@ import {
   setFinisher as saveFinisher,
   upsertDailyEntry,
 } from '@/db/queries';
+import { serializeRead } from '@/db/write-queue';
 import { FinisherWheel } from '@/components/finisher-wheel';
 import { LoadFailure } from '@/components/load-failure';
 import { DisclosureRow, InputRow, RowList } from '@/components/log-rows';
@@ -204,11 +205,13 @@ export default function LogScreen() {
       setUnreadable([]);
       try {
         const readOn = toDateKey(new Date());
-        const [existing, settings, last] = await Promise.all([
-          getDailyEntry(db, date),
-          getSettings(db),
-          getLastWeightBefore(db, date),
-        ]);
+        const [existing, settings, last] = await serializeRead(() =>
+          Promise.all([
+            getDailyEntry(db, date),
+            getSettings(db),
+            getLastWeightBefore(db, date),
+          ])
+        );
         if (signal.cancelled) return;
         setLastWeight(last);
         setHasEntry(existing != null);

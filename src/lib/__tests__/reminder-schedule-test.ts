@@ -103,6 +103,22 @@ describe('rescheduleReminders', () => {
   });
 });
 
+describe('behind a restore (item 46b)', () => {
+  it('rescheduling waits its turn before reading', async () => {
+    const { schedule, queries } = load();
+    const { serializeWrite } = jest.requireActual<typeof import('@/db/write-queue')>('@/db/write-queue');
+    let release = () => {};
+    void serializeWrite(() => new Promise<void>((resolve) => (release = resolve)));
+
+    const done = schedule.rescheduleReminders(DB);
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(queries.getSettings).not.toHaveBeenCalled();
+    release();
+    await done;
+    expect(queries.getSettings).toHaveBeenCalled();
+  });
+});
+
 describe('reconcileRemindersFromDatabase', () => {
   it('hands the saved times and today to the reconciler, and returns what it says', async () => {
     const { schedule, source } = load();

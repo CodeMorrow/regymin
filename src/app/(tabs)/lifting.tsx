@@ -38,6 +38,7 @@ import {
   setFinisher,
   upsertLiftEntry,
 } from '@/db/queries';
+import { serializeRead } from '@/db/write-queue';
 import type { LiftEntry } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
@@ -198,7 +199,7 @@ export default function LiftingScreen() {
       let cancelled = false;
       (async () => {
         try {
-          const settings = await getSettings(db);
+          const settings = await serializeRead(() => getSettings(db));
           if (cancelled) return;
           setEquipment(settings.equipment);
           // Skipped under typed sets: a new cut or schedule would change the exercises and discard them unasked.
@@ -229,10 +230,12 @@ export default function LiftingScreen() {
       setIsFetching(true);
       setEntriesFailed(false);
       try {
-        const [existing, allLiftDates] = await Promise.all([
-          listLiftEntriesForDate(db, date, dayType),
-          listAllLiftDates(db),
-        ]);
+        const [existing, allLiftDates] = await serializeRead(() =>
+          Promise.all([
+            listLiftEntriesForDate(db, date, dayType),
+            listAllLiftDates(db),
+          ])
+        );
         if (cancelled) return;
         setLiftDates(allLiftDates);
         const base = emptyInputsFor(dayType, variation);
@@ -279,8 +282,8 @@ export default function LiftingScreen() {
       let cancelled = false;
       (async () => {
         try {
-          const pairs = await Promise.all(
-            session.map(async (ex) => [ex.name, await getPreviousLiftEntry(db, ex.name, date)] as const)
+          const pairs = await serializeRead(() =>
+            Promise.all(session.map(async (ex) => [ex.name, await getPreviousLiftEntry(db, ex.name, date)] as const))
           );
           if (!cancelled) setLastRead({ date, byName: Object.fromEntries(pairs) });
         } catch (error) {

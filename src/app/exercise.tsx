@@ -14,6 +14,7 @@ import { Spacing } from '@/constants/theme';
 import { exerciseByName } from '@/constants/exercises';
 import { useTheme } from '@/hooks/use-theme';
 import { listAllLiftDates, listLiftEntriesForExercise } from '@/db/queries';
+import { serializeRead } from '@/db/write-queue';
 import type { LiftEntry } from '@/db/schema';
 import { formatDay } from '@/lib/dates';
 import { describeEffort, describeLiftSession } from '@/lib/lift-format';
@@ -46,10 +47,12 @@ export default function ExerciseScreen() {
   const load = useCallback(
     async (signal: { cancelled: boolean }) => {
       try {
-        const [rows, dates] = await Promise.all([
-          listLiftEntriesForExercise(db, exerciseName),
-          listAllLiftDates(db),
-        ]);
+        const [rows, dates] = await serializeRead(() =>
+          Promise.all([
+            listLiftEntriesForExercise(db, exerciseName),
+            listAllLiftDates(db),
+          ])
+        );
         if (signal.cancelled) return;
         setHistory(rows);
         setLiftDates(dates);

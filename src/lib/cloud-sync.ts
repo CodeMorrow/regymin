@@ -8,6 +8,7 @@ import {
   replaceAllData,
   serializeWrite,
 } from '@/db/queries';
+import { serializeRead } from '@/db/write-queue';
 import { currentSession, lastBackupAt, recordBackupAt, signIn } from '@/lib/cloud-auth';
 import {
   BackupNeedsConfirmation,
@@ -84,11 +85,13 @@ export async function backupNow(
   const config = requireConfig();
   const session = await sessionOrSignIn(config);
 
-  const [dailyEntries, liftEntries, settings] = await Promise.all([
-    listDailyEntries(db),
-    listAllLiftEntries(db),
-    getSettings(db),
-  ]);
+  const [dailyEntries, liftEntries, settings] = await serializeRead(() =>
+    Promise.all([
+      listDailyEntries(db),
+      listAllLiftEntries(db),
+      getSettings(db),
+    ])
+  );
   const { id: _id, ...settingsFields } = settings;
 
   const createdAt = new Date().toISOString();
@@ -217,7 +220,9 @@ export async function loadRemoteBackup(): Promise<RemoteBackup | null> {
  * the database: no sign-in, no network.
  */
 export async function summarizeDevice(db: SQLiteDatabase): Promise<BackupSummary> {
-  const [dailyEntries, liftEntries] = await Promise.all([listDailyEntries(db), listAllLiftEntries(db)]);
+  const [dailyEntries, liftEntries] = await serializeRead(() =>
+    Promise.all([listDailyEntries(db), listAllLiftEntries(db)])
+  );
   return summarizeBackup({ dailyEntries, liftEntries, createdAt: '' });
 }
 
