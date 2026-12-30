@@ -1,0 +1,205 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { addDays } from 'date-fns';
+import { Alert } from 'react-native';
+
+import LiftingScreen from '@/app/(tabs)/lifting';
+import LogScreen from '@/app/(tabs)/log';
+import type { ProgramName } from '@/constants/exercises';
+import { createTestDb } from '@/db/__tests__/test-db';
+import { getDailyEntry, setFinisher } from '@/db/queries';
+import { migrateDbIfNeeded } from '@/db/schema';
+import { toDateKey } from '@/lib/calculations';
+
+/**
+ * The Log and Lifting screens over a real, migrated database.
+ *
+ * The other screen tests mock `@/db/queries` and the database tests never drive a screen, so what
+ * a screen leaves in the database, and reads back, was observed by neither. Only the platform is
+ * faked here: the router, Health, reminders and the clock.
+ */
+
+let mockDb: ReturnType<typeof createTestDb>;
+let mockToday = '';
+const mockRouter = { push: jest.fn(), setParams: jest.fn() };
+const mockParams = {};
+
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useLocalSearchParams: () => mockParams,
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual<typeof import('react')>('react');
+    useEffect(callback, [callback]);
+  },
+}));
+jest.mock('@/components/finisher-wheel', () => ({ FinisherWheel: () => null }));
+jest.mock('@/lib/health-source', () => ({
+  ...jest.requireActual<typeof import('@/lib/health-source')>('@/lib/health-source'),
+  readHealthDay: jest.fn(),
+}));
+jest.mock('@/lib/reminder-schedule', () => ({ rescheduleReminders: jest.fn(async () => {}) }));
+jest.mock('@/hooks/use-today', () => ({ useToday: () => mockToday }));
+
+const TODAY = toDateKey(new Date());
+
+beforeEach(async () => {
+  mockDb = createTestDb();
+  await migrateDbIfNeeded(mockDb);
+  mockToday = TODAY;
+  jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+});
+
+const rows = (sql: string) => mockDb.__raw.prepare(sql).all().map((row) => ({ ...row }));
+const field = (label: string) => screen.getByLabelText(label);
+const type = (label: string, text: string) => fireEvent.changeText(field(label), text);
+
+/** Save is disabled while a load runs, so waiting for it is waiting for the screen to be readable. */
+const ready = () => waitFor(() => expect(screen.getByRole('button', { name: /^Saved?$/ })).toBeEnabled());
+const save = async () => {
+  await fireEvent.press(screen.getByRole('button', { name: /^Saved?$/ }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Saved' })).toBeEnabled());
+};
+/** A new screen on the same database, which is what reopening the app shows. */
+const reopen = async (ui: React.ReactElement) => {
+  await cleanup();
+  await render(ui);
+  await ready();
+};
+
+describe('Log', () => {
+  const open = async () => {
+    await render(<LogScreen />);
+    await ready();
+  };
+  const day = () => getDailyEntry(mockDb, TODAY);
+
+  it('stores what was typed and shows it again when reopened', async () => {
+    await open();
+    await type('Weight in lb', '229.5');
+    await type('Calories in kcal', '2100');
+    await save();
+
+    expect(await day()).toMatchObject({ weight: 229.5, calories: 2100, protein: null });
+    await reopen(<LogScreen />);
+    expect(field('Weight in lb').props.value).toBe('229.5');
+    expect(field('Calories in kcal').props.value).toBe('2100');
+  });
+
+  it('stores a blanked field as null and a zero as zero', async () => {
+    await open();
+    await type('Calories in kcal', '2100');
+    await type('Protein in g', '150');
+    await save();
+
+    await type('Calories in kcal', '');
+    await type('Protein in g', '0');
+    await save();
+
+    expect(await day()).toMatchObject({ calories: null, protein: 0 });
+    await reopen(<LogScreen />);
+    expect(field('Calories in kcal').props.value).toBe('');
+    expect(field('Protein in g').props.value).toBe('0');
+  });
+
+  it('keeps a finisher written by another screen while this one stayed open', async () => {
+    await open();
+    await setFinisher(mockDb, TODAY, 'Spun elsewhere');
+    await type('Weight in lb', '229');
+    await save();
+
+    expect(await day()).toMatchObject({ weight: 229, finisher: 'Spun elsewhere' });
+  });
+
+  it('removes the row when the day is cleared', async () => {
+    await open();
+    await type('Weight in lb', '229');
+    await save();
+
+    await fireEvent.press(screen.getByLabelText(/^More/));
+    await fireEvent.press(screen.getByLabelText('Clear this day'));
+    const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)![2]!;
+    await act(async () => buttons.find((b) => b.text === 'Clear')!.onPress!());
+
+    await waitFor(async () => expect(await day()).toBeNull());
+    await reopen(<LogScreen />);
+    expect(field('Weight in lb').props.value).toBe('');
+  });
+});
+
+describe('Lifting', () => {
+  /** On both Full Body A and Push/Pull B, so each program's row for one date can be told apart. */
+  const shared = 'Band Standing Rotation';
+  const other = 'Push/Pull';
+  beforeEach(async () => {
+    await mockDb.runAsync('UPDATE settings SET variations = ?', 'Push/Pull:B');
+  });
+
+  const stored = () =>
+    rows('SELECT date, day_type, exercise_name, reps FROM lift_entries ORDER BY date, day_type, exercise_name');
+
+  const open = async (program: ProgramName) => {
+    await render(<LiftingScreen />);
+    await choose(program);
+  };
+  const choose = async (program: ProgramName) => {
+    await fireEvent.press(screen.getByLabelText(/^Choose session/));
+    await fireEvent.press(screen.getByLabelText(program));
+    await fireEvent.press(screen.getByLabelText('Done'));
+    await ready();
+  };
+  const goTo = async (name: string) => {
+    await fireEvent.press(screen.getByLabelText(/^(Warm-up|All exercises)/));
+    await fireEvent.press(screen.getByLabelText(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, \\d`)));
+  };
+  const tickOneSet = () => fireEvent.press(screen.getAllByLabelText(/, tap when done$/)[0]);
+  const doneSets = () => screen.queryAllByLabelText(/, done$/).length;
+
+  it('stores a ticked set, shows it when reopened, and deletes the row once unticked', async () => {
+    await open('Full Body');
+    await goTo(shared);
+    await tickOneSet();
+    await save();
+
+    expect(stored()).toEqual([
+      { date: TODAY, day_type: 'Full Body', exercise_name: shared, reps: expect.any(String) },
+    ]);
+
+    await cleanup();
+    await open('Full Body');
+    await goTo(shared);
+    expect(doneSets()).toBe(1);
+
+    await fireEvent.press(screen.getAllByLabelText(/, done$/)[0]);
+    await save();
+    expect(stored()).toEqual([]);
+  });
+
+  it("leaves another program's row for the same lift and date alone", async () => {
+    await open('Full Body');
+    await goTo(shared);
+    await tickOneSet();
+    await save();
+
+    await choose(other);
+    await save();
+
+    expect(stored()).toEqual([
+      { date: TODAY, day_type: 'Full Body', exercise_name: shared, reps: expect.any(String) },
+    ]);
+  });
+
+  it('shows a saved session as the last one on a later day', async () => {
+    await open('Full Body');
+    await goTo(shared);
+    await tickOneSet();
+    await save();
+
+    await cleanup();
+    mockToday = toDateKey(addDays(new Date(), 1));
+    await open('Full Body');
+    await goTo(shared);
+
+    expect(await screen.findByText(/^Last/)).toBeTruthy();
+    expect(doneSets()).toBe(0);
+  });
+});
