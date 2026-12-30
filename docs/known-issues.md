@@ -97,6 +97,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 46b | Reads were not serialized, so a focus reload, the reminder check, an export or a backup made during a restore or Reset could see half-replaced rows. Reads now run on the write queue. Not tried on a device | #17 |
 | 30a | An exercise two programs share had one row per day, so logging it under the second program overwrote the first's numbers. There is now a row per program; the strength trend counts the date once. Numbers overwritten earlier cannot be recovered. The migration is not tried on a device | #18 |
 | — | A failed write left the Apple Health switch showing a state that was not saved, and a throw from *Check Health now* would have left *Reading…* on screen. The switch now moves only once the write lands, and both show an error. Not tried on a device | #19 |
+| — | Eight surviving mutations had no test: the fewer-lifts half of the backup guard, a 404 on the upload, `deloadDates` at two lift days, and five calorie suggestion boundaries. Tests only | #20 |
 
 ## Open: defects and risks
 
@@ -138,18 +139,7 @@ None open.
 
 ### Test gaps
 
-The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sit there. Of 100 mutations 89 were killed; two survivors are equivalent. Of the nine real survivors, eight remain (the lift DELETE is pinned since #67); each wants a test that fails when it moves:
-
-| Mutation | Location | What is unpinned |
-|---|---|---|
-| `local.days < was.days \|\| local.lifts < was.lifts` to days only | `cloud-sync.ts:150` | the fewer-lifts half of the backup guard |
-| 404 treated as missing on every request | `firebase-rest.ts:280` | a 404 on the upload would read as success |
-| `dates.length < 2` to `<= 2` | `deload.ts:127` | `deloadDates` agreeing with `deloadStatus` at exactly two lift days |
-| maintain `<= -0.5` to `<` | `suggestion.ts:222` | the maintenance boundary at exactly -0.5 |
-| maintain `>= 0.5` to `>` | `suggestion.ts:230` | the maintenance boundary at exactly +0.5 |
-| surplus `>= 1` to `>` | `suggestion.ts:250` | the surplus ceiling at exactly 1 |
-| `under = target < 2200` to `<=` | `suggestion.ts:47` | "already under" at exactly 2200 |
-| `atFloor` `<` to `<=` | `suggestion.ts:427` | the wording of the adherence hold |
+The screen tests mock `@/db/queries` wholesale and the database tests never drive a screen, so behaviour that spans the two is unobserved; items 30 to 33 all sat there. The surviving mutations from the last mutation pass are pinned (#67, #20).
 
 Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86, #87, #88, #89, #90, #91, #92, #93, #94, #95, #96, #98); next the rest by number.
 
