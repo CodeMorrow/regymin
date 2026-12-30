@@ -226,5 +226,6 @@ export async function restoreBackup(db: SQLiteDatabase, payload: BackupPayload):
   await serializeWrite(() => replaceAllData(db, payload));
   // This phone now holds that backup, so the next backup is not "from elsewhere". The data is already
   // replaced, so a keychain failure must not report the restore as failed; the next backup just asks.
-  if (payload.createdAt) await recordBackupAt(payload.createdAt).catch(() => {});
+  // A file has no time, and recording '' forgets the last one: the file may be older than the stored copy.
+  await recordBackupAt(payload.createdAt).catch(() => {});
 }

@@ -1307,6 +1307,7 @@ describe('when the data is replaced under a screen (restore or Reset)', () => {
 
     await act(async () => mockOnRestoring!(true));
     expect(locked()).toBe(true);
+    expect(screen.getByLabelText('Restore from file').props.accessibilityState.disabled).toBe(true);
     await act(async () => mockOnRestoring!(false));
     expect(locked()).toBe(false);
   });

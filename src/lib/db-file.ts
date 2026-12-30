@@ -48,7 +48,8 @@ async function readDatabase(db: SQLiteDatabase): Promise<ParseResult> {
     listAllLiftEntries(db),
     getSettings(db),
   ]);
-  // Through the cloud backup's own checks. No createdAt: this is not the stored backup.
+  // Through the cloud backup's own checks. No createdAt: this is not the stored backup, so restoring it
+  // makes the next cloud backup ask before replacing that one.
   const payload = buildBackup({ dailyEntries, liftEntries, settings, appVersion: '', createdAt: '' });
   return parseBackup(JSON.parse(encodeBackup(payload)));
 }
