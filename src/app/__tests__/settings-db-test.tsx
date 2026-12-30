@@ -138,7 +138,7 @@ describe('Save', () => {
     await open(<ScheduleScreen />);
     await fireEvent.press(screen.getAllByLabelText('Tuesday')[0]);
     await fireEvent.press(screen.getAllByLabelText('Thursday')[1]);
-    await type('When', '6pm');
+    await type('When', '  6pm ');
     await type('Where', 'the garage');
     await save();
 
@@ -148,6 +148,8 @@ describe('Save', () => {
       trainingTime: '6pm',
       trainingPlace: 'the garage',
     });
+    // The screen reads back what was stored, without being reopened.
+    expect(field('When').props.value).toBe('6pm');
     await open(<ScheduleScreen />);
     expect(field('When').props.value).toBe('6pm');
 
@@ -170,7 +172,7 @@ describe('Save', () => {
 });
 
 describe('switches', () => {
-  it('are still set after reopening', async () => {
+  it('are still set after reopening, on or off', async () => {
     await openReminders();
     await flip('Log today', true);
     await waitFor(() => expect(field('Log today').props.value).toBe(true));
@@ -181,6 +183,15 @@ describe('switches', () => {
     expect(field('Log today').props.value).toBe(true);
     expect(field('Weekly review').props.value).toBe(false);
     expect(field('Sync from Apple Health').props.value).toBe(true);
+
+    await flip('Log today', false);
+    await waitFor(() => expect(field('Log today').props.value).toBe(false));
+    await flip('Sync from Apple Health', false);
+    await waitFor(() => expect(field('Sync from Apple Health').props.value).toBe(false));
+
+    await openReminders();
+    expect(field('Log today').props.value).toBe(false);
+    expect(field('Sync from Apple Health').props.value).toBe(false);
   });
 });
 
