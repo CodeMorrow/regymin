@@ -255,6 +255,13 @@ describe('deloadDates', () => {
     for (const date of week(0)) expect(deloadDates(withThisWeek).has(date)).toBe(true);
   });
 
+  it('counts a week of exactly two lift days as hard, as deloadStatus does', () => {
+    const before = trainedWeeks(DELOAD_EVERY_WEEKS - 1, 2);
+    expect(deloadStatus(before, TODAY).isDeloadWeek).toBe(true);
+    const marked = deloadDates([...before, ...week(0)]);
+    for (const date of week(0)) expect(marked.has(date)).toBe(true);
+  });
+
   it('starts the run again after a week off', () => {
     // Weeks 9..6 trained, week 5 missed, weeks 4..1 trained. The run that reaches five was
     // broken, so nothing is a deload.
