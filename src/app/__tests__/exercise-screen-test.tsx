@@ -9,6 +9,7 @@ import * as queries from '@/db/queries';
 import type { LiftEntry } from '@/db/schema';
 import { toDateKey } from '@/lib/calculations';
 import { formatDay } from '@/lib/dates';
+import { serializeWrite } from '@/db/write-queue';
 
 /**
  * The exercise detail screen, rendered.
@@ -567,4 +568,14 @@ describe('when the history cannot be loaded', () => {
     expect(await screen.findByText(/Nothing logged yet/)).toBeTruthy();
     expect(screen.queryByText(FAILED)).toBeNull();
   });
+});
+
+it('reads wait their turn behind a restore (item 46b)', async () => {
+  let release = () => {};
+  void serializeWrite(() => new Promise<void>((resolve) => (release = resolve)));
+  await render(<ExerciseScreen />);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(mocked.listLiftEntriesForExercise).not.toHaveBeenCalled();
+  release();
+  await waitFor(() => expect(mocked.listLiftEntriesForExercise).toHaveBeenCalled());
 });

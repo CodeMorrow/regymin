@@ -94,6 +94,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 54 | A refused token refresh deleted the stored sign-in and the last-backup time, so the next *Back up now* or *Restore* opened the Apple sheet unasked. It now keeps both and shows *Sign in again* | #14 |
 | 45 | Nothing checked a typed number: "2285" for 228.5 was stored and fed the weekly average, targets and suggestion, and a comma decimal ("228,5") stored 228. A comma decimal now reads as typed, and Save refuses, naming the field and writing nothing, a weight (70 to 600 lb), waist (15 to 80 in), starting or goal weight (70 to 600 lb), height (36 to 96 in) or age (13 to 120) out of range, and any other comma on Log or those Settings fields (owner's choice, 2026-12-29). Left open: a typo inside the range (258 for 228) is saved; calories, protein, water, sleep, steps and runs have no range; Lifting weights are not checked; a value already stored is flagged only when its screen is next saved | #15 |
 | 44 | The database-file export could not be put back on a phone. *Restore from file* (Backup and export) now reads one and replaces the phone's data after a confirm; a newer or foreign file is refused (owner's choice, 2026-12-29). Not tried on a device | #16 |
+| 46b | Reads were not serialized, so a focus reload, the reminder check, an export or a backup made during a restore or Reset could see half-replaced rows. Reads now run on the write queue. Not tried on a device | #17 |
 
 ## Open: defects and risks
 
@@ -130,8 +131,6 @@ None open.
 ### P3
 
 **46a. A step sample spanning midnight counts whole on both days.** Quantity queries are not `strictStartDate` (`health-source.ts:193`). Split from 46 (2026-12-01). *Read; needs a device.*
-
-**46b. Reads are not serialized**, so a focus reload or `ReminderKeeper` read during a restore can see half-restored rows until the next focus. Split from 46 (2026-12-01). *Plausible, transient.*
 
 **52. `npm audit --omit=dev` reports 35 advisories (1 critical, 6 high, 28 moderate), and only one high reaches the app.** That one is `decode-uri-component` under `query-string` 7, which `expo-router` uses to parse incoming links: a crafted, malformed percent-encoding in a `regymin://` link could stall the parse. Only this phone's own app would stall; no data is exposed or changed. The fix needs `expo-router` 58, which means the SDK 58 upgrade, so it waits for that. The critical (`cross-spawn`) and the other highs (`image-size` under the React Native CLI plugin, `ws` under `@expo/cli`, `minimatch` under `@expo/fingerprint` in the Expo CLI) are in build and dev tooling on the Mac, not in the bundle. Check at the next SDK upgrade, and whether `npm audit fix` without `--force` clears the tooling ones. Found by an audit on 2026-12-12. *Read (dependency tree); the link stall is not reproduced.*
 

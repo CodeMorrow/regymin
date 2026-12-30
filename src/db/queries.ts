@@ -9,6 +9,7 @@ import {
   serializeVariations,
 } from '@/constants/exercises';
 import { bumpDataGeneration } from '@/db/data-generation';
+import { serializeWrite } from '@/db/write-queue';
 import type { BackupPayload, DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
 import type { StrengthSet } from '@/lib/strength';
 import {
@@ -35,23 +36,7 @@ function toSqlNumber(n: number | null): number | null {
   return finite;
 }
 
-let writeQueue: Promise<unknown> = Promise.resolve();
-
-/** Serializes DB writes across all screens onto a single queue. `withTransactionAsync`
- *  (used by lifting.tsx's multi-statement save) is explicitly non-exclusive -- per its
- *  own doc comment, another write issued on the same connection while it's mid-transaction
- *  can land inside that open transaction and get rolled back with it if it later fails.
- *  Every screen's top-level write call site should go through this. Do not call it from
- *  inside a function that's already running as a queued task -- it would wait on itself
- *  and deadlock. */
-export function serializeWrite<T>(task: () => Promise<T>): Promise<T> {
-  const result = writeQueue.then(task, task);
-  writeQueue = result.then(
-    () => undefined,
-    () => undefined
-  );
-  return result;
-}
+export { serializeWrite };
 
 type DailyEntryRow = {
   date: string;

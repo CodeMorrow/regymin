@@ -8,6 +8,7 @@ import type { DailyEntry } from '@/db/schema';
 import { toDateKey, workoutTypeForDate } from '@/lib/calculations';
 import * as health from '@/lib/health-source';
 import * as reminderSchedule from '@/lib/reminder-schedule';
+import { serializeWrite } from '@/db/write-queue';
 
 /**
  * The Log screen, rendered.
@@ -1996,4 +1997,16 @@ describe('numbers Save will not take (item 45)', () => {
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
     expect(written()).toMatchObject({ weight: 228.5 });
   });
+});
+
+it('reads wait their turn behind a restore (item 46b)', async () => {
+  let release = () => {};
+  void serializeWrite(() => new Promise<void>((resolve) => (release = resolve)));
+  await render(<LogScreen />);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(mocked.getDailyEntry).not.toHaveBeenCalled();
+  expect(mocked.getSettings).not.toHaveBeenCalled();
+  expect(mocked.getLastWeightBefore).not.toHaveBeenCalled();
+  release();
+  await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenCalled());
 });

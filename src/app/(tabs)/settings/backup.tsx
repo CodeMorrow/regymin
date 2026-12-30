@@ -10,6 +10,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { getIsRestoring, setIsRestoring, subscribeDataGeneration } from '@/db/data-generation';
 import { getSettings, listAllLiftEntries, listDailyEntries, resetAllData, serializeWrite } from '@/db/queries';
+import { serializeRead } from '@/db/write-queue';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useToday } from '@/hooks/use-today';
 import { buildDailyEntriesCsv, buildLiftEntriesCsv, exportFileName } from '@/lib/csv';
@@ -42,7 +43,7 @@ export default function BackupScreen() {
    */
   const handleRestored = async () => {
     try {
-      const restored = await getSettings(db);
+      const restored = await serializeRead(() => getSettings(db));
       const times = { dailyMin: restored.dailyReminderMin, weeklyMin: restored.weeklyReminderMin };
       const turningOn = times.dailyMin != null || times.weeklyMin != null;
       const permitted = !turningOn || (await ensureReminderPermission());
@@ -60,7 +61,7 @@ export default function BackupScreen() {
     runExport(
       async () => {
         setExportNote(null);
-        const result = await exportDatabaseFile(backupFileName(today), await serializeDatabase(db));
+        const result = await exportDatabaseFile(backupFileName(today), await serializeRead(() => serializeDatabase(db)));
         setExportNote(
           result.status === 'shared'
             ? 'Backup handed to the share sheet. Check that it saved somewhere that is not this phone.'
@@ -119,8 +120,8 @@ export default function BackupScreen() {
         setExportNote(null);
         const csv =
           kind === 'daily'
-            ? buildDailyEntriesCsv(await listDailyEntries(db))
-            : buildLiftEntriesCsv(await listAllLiftEntries(db));
+            ? buildDailyEntriesCsv(await serializeRead(() => listDailyEntries(db)))
+            : buildLiftEntriesCsv(await serializeRead(() => listAllLiftEntries(db)));
 
         const result = await exportCsv(exportFileName(kind, today), csv);
         // The share sheet never reports which target you picked, or whether you cancelled,

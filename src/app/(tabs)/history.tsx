@@ -14,6 +14,7 @@ import { BottomTabInset, Fonts, MaxContentWidth, Spacing } from '@/constants/the
 import { SELECTABLE_PROGRAMS } from '@/constants/exercises';
 import { useTheme } from '@/hooks/use-theme';
 import { getSettings, listAllLiftDates, listDailyEntries, listLiftDays } from '@/db/queries';
+import { serializeRead } from '@/db/write-queue';
 import type { DailyEntry, Settings } from '@/db/schema';
 import {
   allWeeklySummaries,
@@ -52,12 +53,14 @@ export default function HistoryScreen() {
         // allWeeklySummaries needs every entry to honor its "from the first logged
         // entry" contract. At realistic personal-app scale (one row/day, single user)
         // even a decade of daily use is a few thousand small rows -- cheap to load.
-        const [all, sessions, trained, stored] = await Promise.all([
-          listDailyEntries(db),
-          listLiftDays(db),
-          listAllLiftDates(db),
-          getSettings(db),
-        ]);
+        const [all, sessions, trained, stored] = await serializeRead(() =>
+          Promise.all([
+            listDailyEntries(db),
+            listLiftDays(db),
+            listAllLiftDates(db),
+            getSettings(db),
+          ])
+        );
         if (signal.cancelled) return;
         setEntries(all);
         setLiftDays(Object.fromEntries(sessions.map((s) => [s.date, s])));

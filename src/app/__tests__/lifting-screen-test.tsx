@@ -7,6 +7,7 @@ import { bumpDataGeneration } from '@/db/data-generation';
 import * as queries from '@/db/queries';
 import { toDateKey } from '@/lib/calculations';
 import { addDays, subDays } from 'date-fns';
+import { serializeWrite } from '@/db/write-queue';
 
 /**
  * The Lifting screen, rendered.
@@ -90,6 +91,16 @@ jest.mock('@/db/queries', () => ({
   setFinisher: jest.fn(),
   serializeWrite: (task: () => Promise<unknown>) => task(),
 }));
+
+// Reads run at once, like the writes above: several tests hold one read open while another goes on.
+let mockQueueReads = false;
+jest.mock('@/db/write-queue', () => {
+  const actual = jest.requireActual<typeof import('@/db/write-queue')>('@/db/write-queue');
+  return {
+    ...actual,
+    serializeRead: <T,>(task: () => Promise<T>) => (mockQueueReads ? actual.serializeRead(task) : task()),
+  };
+});
 
 // The real hook moves on when the app comes back to the foreground after midnight; here a test moves it
 // with `rollOver`, and every caller (the screen and its date stepper) sees the same day.
@@ -1353,4 +1364,20 @@ describe('one exercise at a time', () => {
     await logSets(1);
     expect(screen.queryByLabelText('Finish session')).toBeNull();
   });
+});
+
+it('reads wait their turn behind a restore (item 46b)', async () => {
+  mockQueueReads = true;
+  let release = () => {};
+  void serializeWrite(() => new Promise<void>((resolve) => (release = resolve)));
+  await render(<LiftingScreen />);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(mocked.getSettings).not.toHaveBeenCalled();
+  expect(mocked.listLiftEntriesForDate).not.toHaveBeenCalled();
+  expect(mocked.getPreviousLiftEntry).not.toHaveBeenCalled();
+  release();
+  await waitFor(() => expect(mocked.getSettings).toHaveBeenCalled());
+  await waitFor(() => expect(mocked.listLiftEntriesForDate).toHaveBeenCalled());
+  await waitFor(() => expect(mocked.getPreviousLiftEntry).toHaveBeenCalled());
+  mockQueueReads = false;
 });

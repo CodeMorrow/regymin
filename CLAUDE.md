@@ -26,7 +26,7 @@ iOS only for now. Web and Android leftover files are kept on purpose; do not del
 
 - `docs/known-issues.md` is the source of truth for open work (ranked P1 to P3). Move an item to Fixed, with its PR number, in the same PR that fixes it.
 - `docs/device-checklist.md` lists what needs a real device.
-- Pure logic lives in `src/lib/` (`calculations.ts` is only a barrel); database code in `src/db/`; all writes go through `serializeWrite`.
+- Pure logic lives in `src/lib/` (`calculations.ts` is only a barrel); database code in `src/db/`; all writes go through `serializeWrite`, and reads through `serializeRead` (`src/db/write-queue.ts`).
 - `upsertDailyEntry` writes only fields that are `!== undefined`: absent means untouched, null means NULL.
 
 # Shell gotchas

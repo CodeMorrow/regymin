@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 
 import { getDataGeneration, subscribeDataGeneration } from '@/db/data-generation';
 import { getFirstEntryDate, getSettings, listDailyEntries, serializeWrite, updateSettings } from '@/db/queries';
+import { serializeRead } from '@/db/write-queue';
 import type { DailyEntry, Settings } from '@/db/schema';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
@@ -35,11 +36,13 @@ export function useSettings(apply?: (settings: Settings) => void) {
       setIsFetching(true);
       setLoadFailed(false);
       try {
-        const [settings, entries, firstEntryDate] = await Promise.all([
-          getSettings(db),
-          listDailyEntries(db),
-          getFirstEntryDate(db),
-        ]);
+        const [settings, entries, firstEntryDate] = await serializeRead(() =>
+          Promise.all([
+            getSettings(db),
+            listDailyEntries(db),
+            getFirstEntryDate(db),
+          ])
+        );
         if (signal.cancelled) return;
         setData({ settings, entries, firstEntryDate });
         apply?.(settings);

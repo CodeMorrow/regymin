@@ -12,6 +12,7 @@ import {
   listLiftDatesInRange,
   listLiftSets,
 } from '@/db/queries';
+import { serializeRead } from '@/db/write-queue';
 import type { DailyEntry, Settings } from '@/db/schema';
 import { useToday } from '@/hooks/use-today';
 import { buildWeeklyReview, rolling7DayAvg, ROLLING_AVG_WINDOW_DAYS, toDateKey } from '@/lib/calculations';
@@ -51,22 +52,25 @@ export function useDashboardData() {
       try {
         const today = new Date();
         const rangeStart = toDateKey(subDays(today, FETCH_WINDOW_DAYS - 1));
-        const [windowEntries, first, s, lifts, allLifts, allTrainingDates] = await Promise.all([
-          listDailyEntriesInRange(db, rangeStart, toDateKey(today)),
-          getFirstEntryDate(db),
-          getSettings(db),
-          listLiftDatesInRange(db, rangeStart, toDateKey(today)),
-          listLiftSets(db),
-          listAllLiftDates(db),
-        ]);
-        const lastDate = await getLastWeighInDate(db, toDateKey(today));
-        const lastEntries = lastDate
-          ? await listDailyEntriesInRange(
-              db,
-              toDateKey(subDays(parseISO(lastDate), CHART_WINDOW_DAYS + CHART_LOOKBACK_PADDING_DAYS - 1)),
-              lastDate
-            )
-          : [];
+        const { windowEntries, first, s, lifts, allLifts, allTrainingDates, lastDate, lastEntries } = await serializeRead(async () => {
+          const [windowEntries, first, s, lifts, allLifts, allTrainingDates] = await Promise.all([
+            listDailyEntriesInRange(db, rangeStart, toDateKey(today)),
+            getFirstEntryDate(db),
+            getSettings(db),
+            listLiftDatesInRange(db, rangeStart, toDateKey(today)),
+            listLiftSets(db),
+            listAllLiftDates(db),
+          ]);
+          const lastDate = await getLastWeighInDate(db, toDateKey(today));
+          const lastEntries = lastDate
+            ? await listDailyEntriesInRange(
+                db,
+                toDateKey(subDays(parseISO(lastDate), CHART_WINDOW_DAYS + CHART_LOOKBACK_PADDING_DAYS - 1)),
+                lastDate
+              )
+            : [];
+          return { windowEntries, first, s, lifts, allLifts, allTrainingDates, lastDate, lastEntries };
+        });
         if (signal.cancelled) return;
         setLastWeighIn(lastDate ? { date: lastDate, entries: lastEntries } : null);
         setEntries(windowEntries);

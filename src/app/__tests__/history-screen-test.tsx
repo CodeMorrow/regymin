@@ -6,6 +6,7 @@ import HistoryScreen from '@/app/(tabs)/history';
 import { Colors } from '@/constants/theme';
 import * as queries from '@/db/queries';
 import type { DailyEntry, Settings } from '@/db/schema';
+import { serializeWrite } from '@/db/write-queue';
 
 /**
  * The History screen, rendered.
@@ -404,4 +405,14 @@ describe('when history cannot be loaded', () => {
     expect(await screen.findByText(/Your first entry starts the trend/)).toBeTruthy();
     expect(screen.queryByText(FAILED)).toBeNull();
   });
+});
+
+it('reads wait their turn behind a restore (item 46b)', async () => {
+  let release = () => {};
+  void serializeWrite(() => new Promise<void>((resolve) => (release = resolve)));
+  await render(<HistoryScreen />);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(mocked.listDailyEntries).not.toHaveBeenCalled();
+  release();
+  await waitFor(() => expect(mocked.listDailyEntries).toHaveBeenCalled());
 });
