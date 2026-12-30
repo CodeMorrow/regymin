@@ -92,8 +92,8 @@ export default function LiftingScreen() {
   /** Previous session per exercise, so you can see what to beat without leaving the screen. */
   // Kept with the date it was read for: it fills the weight and reps of a ticked set, so another
   // day's answer must never stand in. A name missing from it has not been read.
-  const [lastRead, setLastRead] = useState<{ date: string; byName: Record<string, LiftEntry | null> }>({ date: '', byName: {} });
-  const previous = lastRead.date === date ? lastRead.byName : {};
+  const [lastRead, setLastRead] = useState<{ key: string; byName: Record<string, LiftEntry | null> }>({ key: '', byName: {} });
+  const previous = lastRead.key === `${date}|${dayType}` ? lastRead.byName : {};
   const [saved, setSaved] = useState(false);
   /** One exercise at a time, the whole session as a list, or the finished screen. */
   const [view, setView] = useState<'one' | 'list' | 'done'>('one');
@@ -283,9 +283,9 @@ export default function LiftingScreen() {
       (async () => {
         try {
           const pairs = await serializeRead(() =>
-            Promise.all(session.map(async (ex) => [ex.name, await getPreviousLiftEntry(db, ex.name, date)] as const))
+            Promise.all(session.map(async (ex) => [ex.name, await getPreviousLiftEntry(db, ex.name, date, dayType)] as const))
           );
-          if (!cancelled) setLastRead({ date, byName: Object.fromEntries(pairs) });
+          if (!cancelled) setLastRead({ key: `${date}|${dayType}`, byName: Object.fromEntries(pairs) });
         } catch (error) {
           console.error('Failed to load previous sessions:', error);
         }
@@ -293,7 +293,7 @@ export default function LiftingScreen() {
       return () => {
         cancelled = true;
       };
-    }, [db, date, session])
+    }, [db, date, dayType, session])
   );
 
   // Derived from what is on screen, so the action updates as you type rather than only

@@ -195,7 +195,7 @@ Logic that decides something lives in a pure module with its own tests. The file
 
 ## Data model
 
-Three tables: `daily_entries` (one row per date), `lift_entries` (one row per date and exercise), and `settings` (one row). See `src/db/schema.ts` for the columns and the migration history; the schema version is `DATABASE_VERSION`.
+Three tables: `daily_entries` (one row per date), `lift_entries` (one row per date, program and exercise), and `settings` (one row). See `src/db/schema.ts` for the columns and the migration history; the schema version is `DATABASE_VERSION`.
 
 Every measurement is nullable, and no average, chart or export may turn an absence into a number. Calorie and protein targets are **not** stored: `calculateTargets` computes them from current weight, and the daily deficit is the single calorie lever, which also determines whether you are cutting, maintaining or gaining.
 

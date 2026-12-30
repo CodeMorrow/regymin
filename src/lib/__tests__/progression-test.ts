@@ -181,3 +181,20 @@ describe('the thresholds', () => {
     expect(UNASSISTED_TARGET_REPS).toBeLessThan(ASSISTED_TARGET_REPS);
   });
 });
+
+describe('two programs on one date (item 30a)', () => {
+  it('counts a date as one session of the window', () => {
+    const row = (date: string, reps: string, assisted: boolean) => ({
+      date, exerciseName: 'Pull-ups', weight: null, loadLabel: null, reps, assisted, rir: null,
+    });
+    // Newest first, as the query returns it.
+    const history = [
+      row('2026-06-03', '5', true),
+      row('2026-06-03', '4', true),
+      row('2026-06-01', '2', false),
+      row('2026-05-30', '12', false),
+    ];
+
+    expect(assistedProgression(history, true, { window: 2 })?.headline).toBe('Start unassisted, finish assisted');
+  });
+});

@@ -619,3 +619,40 @@ describe('the thresholds', () => {
     expect(MIN_TREND_SESSIONS).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('two programs on one date (item 30a)', () => {
+  const on = (date: string, weight: number, rir: number | null = null) => lift({ date, weight, reps: '5', rir });
+  const days = ['2026-06-01', '2026-06-03', '2026-06-05'];
+
+  it('counts the date once, by its strongest row, whichever comes first', () => {
+    const strong = days.map((date) => on(date, 200));
+    const light = days.map((date) => on(date, 100));
+    const [alone] = strengthTrends(strong);
+
+    expect(strengthTrends([...strong, ...light])).toEqual([alone]);
+    expect(strengthTrends([...light, ...strong])).toEqual([alone]);
+  });
+
+  // Each case is [weight, reps in reserve] for the two rows of every date.
+  it.each([
+    ['a weaker rated row first', [100, 1], [200, null], 0],
+    ['a weaker rated row last', [200, null], [100, 1], 0],
+    ['a stronger rated row last', [100, null], [200, 1], 3],
+    ['a tie, rated last', [200, null], [200, 0], 3],
+    ['a tie, rated first', [200, 0], [200, null], 3],
+  ] as const)('counts a date as rated by its strongest row: %s', (_name, a, b, rated) => {
+    const rows = days.flatMap((date) => [on(date, a[0], a[1]), on(date, b[0], b[1])]);
+
+    expect(strengthTrends(rows)[0].rated).toBe(rated);
+  });
+
+  it('takes the sets as logged from the heaviest row, even when a lighter rated row reads higher', () => {
+    const rows = days.flatMap((date) => [on(date, 105, 3), on(date, 110)]);
+    const [trend] = strengthTrends(rows);
+
+    expect(trend.sessions).toBe(3);
+    expect(trend.current).toBeCloseTo(105 * (1 + 8 / 30));
+    expect(trend.loggedCurrent).toBeCloseTo(110 * (1 + 5 / 30));
+    expect(trend.rated).toBe(3);
+  });
+});

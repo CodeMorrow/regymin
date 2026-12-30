@@ -203,20 +203,33 @@ export function strengthTrends(
   for (const [exerciseName, entries] of byExercise) {
     // Sorted here rather than trusting the caller: the query returns newest first, the
     // tests build oldest first, and the arithmetic below depends on knowing which is which.
-    const estimable = entries
-      .slice()
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .filter((entry) => bestSetE1RM(entry) != null)
-      .slice(-window);
-    const estimates = estimable.map((entry) => bestSetE1RM(entry) as number);
+    // One session per date, however many programs logged the lift that day (item 30a): the best
+    // reading with ratings, and separately the best as logged, which may come from another row.
+    const byDate = new Map<string, { date: string; e1rm: number; logged: number; rated: boolean }>();
+    for (const entry of entries) {
+      const e1rm = bestSetE1RM(entry);
+      if (e1rm == null) continue;
+      // The same reading with the reserve ignored. Never null where the rated one is a number.
+      const logged = bestSetE1RM({ ...entry, rir: null }) as number;
+      const rated = validRir(entry.rir) != null;
+      const best = byDate.get(entry.date);
+      byDate.set(entry.date, {
+        date: entry.date,
+        e1rm: Math.max(e1rm, best?.e1rm ?? e1rm),
+        logged: Math.max(logged, best?.logged ?? logged),
+        rated: !best || e1rm > best.e1rm ? rated : best.rated || (e1rm === best.e1rm && rated),
+      });
+    }
+    const estimable = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-window);
+    const estimates = estimable.map((session) => session.e1rm);
 
     if (estimates.length < MIN_TREND_SESSIONS) continue;
 
     const first = estimates[0];
     const current = estimates[estimates.length - 1];
     const changePct = ((current - first) / first) * 100;
-    // The same window read with every reserve ignored. Never null where the rated reading is a number.
-    const logged = estimable.map((entry) => bestSetE1RM({ ...entry, rir: null }) as number);
+    // The same window read with every reserve ignored.
+    const logged = estimable.map((session) => session.logged);
     const loggedChangePct = ((logged[logged.length - 1] - logged[0]) / logged[0]) * 100;
     trends.push({
       exerciseName,
@@ -225,7 +238,7 @@ export function strengthTrends(
       changePct,
       lastDate: estimable[estimable.length - 1].date,
       sessions: estimates.length,
-      rated: estimable.filter((entry) => validRir(entry.rir) != null).length,
+      rated: estimable.filter((session) => session.rated).length,
       direction: directionOf(changePct),
       loggedDirection: directionOf(loggedChangePct),
       loggedCurrent: logged[logged.length - 1],

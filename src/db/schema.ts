@@ -143,7 +143,7 @@ export interface BackupPayload {
 /** Bump this and append a matching step to `MIGRATIONS` for every schema change.
  *  Steps run in sequence, each in its own transaction with the version it ends on, so a database
  *  created at any older version catches up by replaying only the steps it hasn't seen yet. */
-export const DATABASE_VERSION = 14;
+export const DATABASE_VERSION = 15;
 
 /**
  * Every step from one version to the next, indexed by the version it starts from.
@@ -328,6 +328,30 @@ export const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
     await db.execAsync(`
     ALTER TABLE settings ADD COLUMN training_time TEXT;
     ALTER TABLE settings ADD COLUMN training_place TEXT;
+    `);
+  },
+  // v14 -> v15
+  async (db) => {
+    // One row per date, program and exercise: keyed on date and exercise alone, a second program's
+    // sets took over the first's row (item 30a). SQLite cannot drop a constraint, so the table is rebuilt.
+    await db.execAsync(`
+    CREATE TABLE lift_entries_v15 (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      date TEXT NOT NULL,
+      day_type TEXT NOT NULL,
+      exercise_name TEXT NOT NULL,
+      weight REAL,
+      reps TEXT,
+      load_label TEXT,
+      assisted INTEGER NOT NULL DEFAULT 0,
+      variation TEXT,
+      rir INTEGER,
+      UNIQUE(date, day_type, exercise_name)
+    );
+    INSERT INTO lift_entries_v15 (id, date, day_type, exercise_name, weight, reps, load_label, assisted, variation, rir)
+      SELECT id, date, day_type, exercise_name, weight, reps, load_label, assisted, variation, rir FROM lift_entries;
+    DROP TABLE lift_entries;
+    ALTER TABLE lift_entries_v15 RENAME TO lift_entries;
     `);
   },
 ];
