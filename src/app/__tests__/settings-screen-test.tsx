@@ -1476,6 +1476,18 @@ describe('found by review', () => {
     await act(async () => finish());
   });
 
+  it('locks When and Where while a Save is in flight, since the reload after it would replace what was typed', async () => {
+    let finish!: () => void;
+    mocked.updateSettings.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    await renderSchedule();
+    // Not awaited: this handler's promise is the Save, which stays pending until the test lets it go.
+    void fireEvent.press(screen.getByLabelText('Save'));
+
+    await waitFor(() => expect(screen.getByLabelText('When').props.editable).toBe(false));
+    expect(screen.getByLabelText('Where').props.editable).toBe(false);
+    await act(async () => finish());
+  });
+
   it('writes every field each screen shows', async () => {
     const body = await renderBody();
     for (const [label, text] of [['Daily deficit in cal', '300'], ['Goal weight in lb', '190'], ['Starting weight in lb', '231'], ['Height in in', '73'], ['Age in yr', '38']]) {
