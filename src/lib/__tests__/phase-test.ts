@@ -75,6 +75,29 @@ describe('suggestCalorieAdjustment while cutting', () => {
   });
 });
 
+describe('the edges of the maintenance and surplus bands', () => {
+  const at = (phase: 'maintain' | 'surplus', change: number) =>
+    suggestCalorieAdjustment(weeks(change, change), { ...CLEAN, phase }).kind;
+
+  it('adds calories at exactly half a pound a week down at maintenance', () => {
+    expect(at('maintain', -0.5)).toBe('add');
+  });
+
+  it('trims at exactly half a pound a week up at maintenance', () => {
+    expect(at('maintain', 0.5)).toBe('cut');
+  });
+
+  it('trims at exactly a pound a week up on a surplus', () => {
+    expect(at('surplus', 1)).toBe('cut');
+  });
+
+  it('holds just inside each of those edges', () => {
+    expect(at('maintain', -0.4)).toBe('hold');
+    expect(at('maintain', 0.4)).toBe('hold');
+    expect(at('surplus', 0.9)).toBe('hold');
+  });
+});
+
 describe('the calorie floor outside the cut phase', () => {
   // The same rule as while cutting: a trim that would take the target under the floor is held, with the
   // largest trim on offer here being 200 cal. Adding calories is never held.

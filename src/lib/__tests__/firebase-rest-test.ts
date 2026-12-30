@@ -233,6 +233,13 @@ describe('writeBackupDocument', () => {
     expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer id.jwt');
   });
 
+  it('reports a 404 as a failure, since only a read may treat it as no backup yet', async () => {
+    stubFetch({ status: 404, body: { error: { message: 'Database not found' } } });
+    await expect(
+      writeBackupDocument(CONFIG, SESSION, { json: '{}', createdAt: 'x', appVersion: '1', schemaVersion: 9 })
+    ).rejects.toBeInstanceOf(CloudError);
+  });
+
   it('reports an expired sign-in in terms of what to do about it', async () => {
     stubFetch({ status: 401, body: { error: { message: 'Invalid token' } } });
     await expect(

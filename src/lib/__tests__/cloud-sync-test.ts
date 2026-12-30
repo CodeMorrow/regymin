@@ -426,7 +426,11 @@ describe('backupNow: what it will not overwrite without asking', () => {
     const { sync, rest, BackupNeedsConfirmation } = load();
     rest.fetchBackupDocument.mockResolvedValue(existing);
 
-    await expect(sync.backupNow(DB)).rejects.toBeInstanceOf(BackupNeedsConfirmation);
+    const error = await sync.backupNow(DB).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BackupNeedsConfirmation);
+    // The reason, not just a refusal: the day and authorship checks further down also throw.
+    expect(error).toMatchObject({ reason: 'smaller' });
     expect(rest.writeBackupDocument).not.toHaveBeenCalled();
   });
 
