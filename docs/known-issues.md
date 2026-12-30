@@ -95,6 +95,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 45 | Nothing checked a typed number: "2285" for 228.5 was stored and fed the weekly average, targets and suggestion, and a comma decimal ("228,5") stored 228. A comma decimal now reads as typed, and Save refuses, naming the field and writing nothing, a weight (70 to 600 lb), waist (15 to 80 in), starting or goal weight (70 to 600 lb), height (36 to 96 in) or age (13 to 120) out of range, and any other comma on Log or those Settings fields (owner's choice, 2026-12-29). Left open: a typo inside the range (258 for 228) is saved; calories, protein, water, sleep, steps and runs have no range; Lifting weights are not checked; a value already stored is flagged only when its screen is next saved | #15 |
 | 44 | The database-file export could not be put back on a phone. *Restore from file* (Backup and export) now reads one and replaces the phone's data after a confirm; a newer or foreign file is refused (owner's choice, 2026-12-29). Not tried on a device | #16 |
 | 46b | Reads were not serialized, so a focus reload, the reminder check, an export or a backup made during a restore or Reset could see half-replaced rows. Reads now run on the write queue. Not tried on a device | #17 |
+| 30a | An exercise two programs share had one row per day, so logging it under the second program overwrote the first's numbers. There is now a row per program; the strength trend counts the date once. Numbers overwritten earlier cannot be recovered. The migration is not tried on a device | #18 |
 
 ## Open: defects and risks
 
@@ -126,7 +127,7 @@ None open.
 
 ### P2
 
-**30a. One exercise has one row per day, whichever program it is under.** The table is unique on `(date, exercise_name)`, so typing into an exercise that two programs share (ten do, and swap options can reach another program's exercises) under a second program moves that day's row to it, and the first program's numbers for it are overwritten (`upsertLiftEntry`'s `ON CONFLICT ... day_type = excluded.day_type`). Item 30 stopped the silent *delete*; this is the overwrite that remains, and it needs a schema change (unique on date, program and exercise) plus a migration and a look at every reader that assumes one row per exercise per day. *Review (2026-11-10), read.*
+None open.
 
 ### P3
 
