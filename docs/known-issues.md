@@ -100,6 +100,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | Eight surviving mutations had no test: the fewer-lifts half of the backup guard, a 404 on the upload, `deloadDates` at two lift days, and five calorie suggestion boundaries. Tests only | #20 |
 | — | The settings menu test failed in Pacific/Apia and Kiritimati: its backup instant, noon UTC, was already the next day there. It is now local noon. Tests only | #22 |
 | — | On Schedule, *When* and *Where* stayed editable during a Save and the reload afterwards replaced what was typed then; they lock now. The Settings screens are also tested over a real database (Save, the switches, Reset, restore from file) | #24 |
+| — | On Body and targets, Schedule, and Program and kit, anything typed or picked and not saved was replaced by the stored values on tab return. It is kept now, until a Save, or a restore or Reset that replaces the data. Back still discards it. Not tried on a device | #25 |
 
 ## Open: defects and risks
 
