@@ -1526,6 +1526,19 @@ describe('restoring from a database file', () => {
       buttons.find((b) => b.text === 'Replace my data')!.onPress!();
     });
 
+  it('reads the restored settings for the reminders in its turn on the queue (item 46b)', async () => {
+    let release = () => {};
+    mockRestore.mockImplementation(async () => {
+      void serializeWrite(() => new Promise<void>((resolve) => (release = resolve)));
+    });
+    const [, , buttons] = await press();
+    mocked.getSettings.mockClear();
+    await confirm(buttons!);
+    expect(mocked.getSettings).not.toHaveBeenCalled();
+    release();
+    await waitFor(() => expect(mocked.getSettings).toHaveBeenCalled());
+  });
+
   it('names what is in the file and on the phone, and writes nothing until confirmed', async () => {
     const [title, message, buttons] = await press();
 

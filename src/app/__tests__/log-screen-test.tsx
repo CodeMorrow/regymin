@@ -2005,6 +2005,8 @@ it('reads wait their turn behind a restore (item 46b)', async () => {
   await render(<LogScreen />);
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(mocked.getDailyEntry).not.toHaveBeenCalled();
+  expect(mocked.getSettings).not.toHaveBeenCalled();
+  expect(mocked.getLastWeightBefore).not.toHaveBeenCalled();
   release();
   await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenCalled());
 });

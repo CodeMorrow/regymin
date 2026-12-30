@@ -9,7 +9,8 @@ import { useDashboardData } from '@/hooks/use-dashboard-data';
 import { buildBackup } from '@/lib/cloud-backup';
 import { summarizeDevice } from '@/lib/cloud-sync';
 import { toDateKey } from '@/lib/calculations';
-import { reconcileRemindersFromDatabase } from '@/lib/reminder-schedule';
+import { serializeRead } from '@/db/write-queue';
+import { reconcileRemindersFromDatabase, rescheduleReminders } from '@/lib/reminder-schedule';
 import { reconcileRemindersUnlocked } from '@/lib/reminder-source';
 
 import { makeEntry } from '../../lib/__tests__/fixtures';
@@ -119,5 +120,57 @@ describe('reads during a restore (item 46b)', () => {
     await settle();
     restore.release();
     expect((await summary).days).toBe(1);
+  });
+});
+
+/** The other half: a restore asked for while a load is running waits for every read in it. */
+describe('a restore behind a load (item 46b)', () => {
+  beforeEach(async () => {
+    mockDb = createTestDb();
+    await migrateDbIfNeeded(mockDb);
+    // A weigh-in makes the dashboard take its second round of reads.
+    await upsertDailyEntry(mockDb, makeEntry(today, { weight: 230 }));
+  });
+
+  function recordReads() {
+    const log: string[] = [];
+    for (const name of ['getFirstAsync', 'getAllAsync'] as const) {
+      const real = (mockDb[name] as (...args: unknown[]) => Promise<unknown>).bind(mockDb);
+      // Slow, as a real read is: one issued after the first answers must not slip in ahead of the restore.
+      const slow = async (...args: unknown[]) => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        log.push('read');
+        return real(...args);
+      };
+      Object.assign(mockDb, { [name]: slow });
+    }
+    return log;
+  }
+
+  const restoreAfter = (log: string[]) => serializeWrite(async () => void log.push('restore'));
+
+  it('does not start while a queued read is open', async () => {
+    let release = () => {};
+    const log: string[] = [];
+    const read = serializeRead(() => new Promise<void>((resolve) => (release = resolve)));
+    const restore = restoreAfter(log);
+    await settle();
+    expect(log).toEqual([]);
+    release();
+    await Promise.all([read, restore]);
+    expect(log).toEqual(['restore']);
+  });
+
+  it.each([
+    ['the dashboard load', async () => void (await renderHook(() => useDashboardData()))],
+    ['the reminder check', async () => void reconcileRemindersFromDatabase(mockDb)],
+    ['a reschedule', async () => void rescheduleReminders(mockDb)],
+  ])('lands after every read of %s', async (_name, start) => {
+    const log = recordReads();
+    await start();
+    await restoreAfter(log);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(log.length).toBeGreaterThan(1);
+    expect(log.at(-1)).toBe('restore');
   });
 });

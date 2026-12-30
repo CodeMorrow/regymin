@@ -43,7 +43,7 @@ export default function BackupScreen() {
    */
   const handleRestored = async () => {
     try {
-      const restored = await getSettings(db);
+      const restored = await serializeRead(() => getSettings(db));
       const times = { dailyMin: restored.dailyReminderMin, weeklyMin: restored.weeklyReminderMin };
       const turningOn = times.dailyMin != null || times.weeklyMin != null;
       const permitted = !turningOn || (await ensureReminderPermission());
