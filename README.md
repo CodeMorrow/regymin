@@ -100,7 +100,7 @@ The app never registers for remote push, but `expo-notifications` adds the `aps-
 
 Three ways data leaves the phone, all explicit.
 
-**Database backup** (Settings → Backup and export) is a complete SQLite copy, produced with `serializeAsync`, **not** by copying the file at `databasePath`. The database runs in WAL mode, so recent commits sit in the `-wal` sidecar until a checkpoint. Copying `regymin.db` alone gives a file that opens, passes an integrity check, and silently lacks your latest days. Measured with 4 KB of uncheckpointed WAL: live 9 rows, naive copy 7, serialized copy 9. Restoring it in the app is not supported; use the cloud backup, or put the file back by hand.
+**Database backup** (Settings → Backup and export) is a complete SQLite copy, produced with `serializeAsync`, **not** by copying the file at `databasePath`. The database runs in WAL mode, so recent commits sit in the `-wal` sidecar until a checkpoint. Copying `regymin.db` alone gives a file that opens, passes an integrity check, and silently lacks your latest days. Measured with 4 KB of uncheckpointed WAL: live 9 rows, naive copy 7, serialized copy 9. *Restore from file*, on the same screen, puts it back: it replaces everything on the phone after showing what each holds, upgrading a file from an older version first. A file from a newer version, or one that is not a Regymin database, is refused.
 
 **CSVs** are two files, because daily entries and lifts have different columns: `regymin-daily-YYYY-MM-DD.csv` and `regymin-lifts-YYYY-MM-DD.csv`.
 
