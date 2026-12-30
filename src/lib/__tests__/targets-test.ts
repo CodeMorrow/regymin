@@ -256,6 +256,9 @@ describe('suggestCalorieAdjustment', () => {
       expect(near.rationale).not.toMatch(/100-150/);
       expect(near.rationale).not.toMatch(/already under/i);
 
+      // Exactly on the floor is not under it.
+      expect(at(CALORIE_FLOOR).headline).toMatch(/near your calorie floor/i);
+
       // 2050: already under the floor, which is what the Settings warning says too.
       const under = at(2050);
       expect(under.headline).toMatch(/under your calorie floor/i);
@@ -282,6 +285,11 @@ describe('suggestCalorieAdjustment', () => {
       expect(s.rationale).toMatch(/fewer than 5 of 7/);
       expect(s.rationale).not.toMatch(/before cutting/);
       expect(suggestCalorieAdjustment(FLAT, { ...ctx(57), calorieTarget: 2600 }).rationale).toMatch(/before cutting/);
+    });
+
+    it('still speaks of cutting when the largest cut would land exactly on the floor', () => {
+      const s = suggestCalorieAdjustment(FLAT, { ...ctx(57), calorieTarget: CALORIE_FLOOR + 150 });
+      expect(s.rationale).toMatch(/before cutting/);
     });
 
     it('holds a rising scale at the floor too, in its own words', () => {
