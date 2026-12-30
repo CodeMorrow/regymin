@@ -1390,4 +1390,23 @@ describe('the last session under this program (item 30a)', () => {
       expect(mocked.getPreviousLiftEntry).toHaveBeenCalledWith(expect.anything(), firstOf('A'), expect.any(String), 'Full Body')
     );
   });
+
+  it('does not show the other program’s row while this one’s is still being read', async () => {
+    mocked.getPreviousLiftEntry.mockImplementation((_db, name, _date, dayType) => {
+      if (dayType !== 'Full Body') return new Promise(() => {});
+      return Promise.resolve(
+        name === 'Plank'
+          ? { id: 1, date: '2026-08-01', dayType: 'Full Body', exerciseName: 'Plank', weight: null, loadLabel: null, reps: '45s', variation: 'A', assisted: false, rir: null }
+          : null
+      );
+    });
+    await renderLifting();
+    await goTo('Plank');
+    await waitFor(() => expect(screen.getByText(/^Last: /)).toBeTruthy());
+
+    await pick('Core');
+    await goTo('Plank');
+
+    expect(screen.getByText('Last session unavailable')).toBeTruthy();
+  });
 });

@@ -99,6 +99,14 @@ describe('one row per date, program and exercise', () => {
       expect((await getPreviousLiftEntry(db, 'Barbell Deadlift', '2026-08-12', 'Upper Body'))?.weight).toBe(135);
     });
 
+    it('is the newest whatever the programs are called', async () => {
+      const db = await freshDb();
+      await upsertLiftEntry(db, lift('2026-08-10', 'Lower Body', 135));
+      await upsertLiftEntry(db, lift('2026-08-10', 'Full Body', 225));
+
+      expect((await getPreviousLiftEntry(db, 'Barbell Deadlift', '2026-08-12', 'Upper Body'))?.weight).toBe(225);
+    });
+
     it('never prefers an older date for being this program', async () => {
       const db = await freshDb();
       await upsertLiftEntry(db, lift('2026-08-08', 'Full Body', 225));
