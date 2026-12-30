@@ -356,7 +356,7 @@ export async function listLiftEntriesForExercise(
   limit = 12
 ): Promise<LiftEntry[]> {
   const rows = await db.getAllAsync<LiftEntryRow>(
-    'SELECT * FROM lift_entries WHERE exercise_name = ? ORDER BY date DESC LIMIT ?',
+    'SELECT * FROM lift_entries WHERE exercise_name = ? ORDER BY date DESC, id DESC LIMIT ?',
     [exerciseName, limit]
   );
   return rows.map(rowToLiftEntry);
@@ -488,15 +488,17 @@ export async function listLiftDays(
 }
 
 /** The most recent session logged for an exercise *before* `beforeDate`, for showing
- *  "last time" alongside today's inputs. */
+ *  "last time" alongside today's inputs. Where that date has a row under more than one program,
+ *  `dayType`'s wins, else the newest. */
 export async function getPreviousLiftEntry(
   db: SQLiteDatabase,
   exerciseName: string,
-  beforeDate: string
+  beforeDate: string,
+  dayType?: DayType
 ): Promise<LiftEntry | null> {
   const row = await db.getFirstAsync<LiftEntryRow>(
-    'SELECT * FROM lift_entries WHERE exercise_name = ? AND date < ? ORDER BY date DESC LIMIT 1',
-    [exerciseName, beforeDate]
+    'SELECT * FROM lift_entries WHERE exercise_name = ? AND date < ? ORDER BY date DESC, day_type = ? DESC, id DESC LIMIT 1',
+    [exerciseName, beforeDate, dayType ?? null]
   );
   return row ? rowToLiftEntry(row) : null;
 }
@@ -508,14 +510,13 @@ export async function upsertLiftEntry(
   await db.runAsync(
     `INSERT INTO lift_entries (date, day_type, exercise_name, weight, load_label, reps, variation, assisted, rir)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(date, exercise_name) DO UPDATE SET
+     ON CONFLICT(date, day_type, exercise_name) DO UPDATE SET
        weight = excluded.weight,
        load_label = excluded.load_label,
        reps = excluded.reps,
        variation = excluded.variation,
        assisted = excluded.assisted,
-       rir = excluded.rir,
-       day_type = excluded.day_type`,
+       rir = excluded.rir`,
     [
       entry.date,
       entry.dayType,

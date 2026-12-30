@@ -1381,3 +1381,13 @@ it('reads wait their turn behind a restore (item 46b)', async () => {
   await waitFor(() => expect(mocked.getPreviousLiftEntry).toHaveBeenCalled());
   mockQueueReads = false;
 });
+
+describe('the last session under this program (item 30a)', () => {
+  it('asks for the program on screen', async () => {
+    await renderLifting();
+
+    await waitFor(() =>
+      expect(mocked.getPreviousLiftEntry).toHaveBeenCalledWith(expect.anything(), firstOf('A'), expect.any(String), 'Full Body')
+    );
+  });
+});

@@ -29,7 +29,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, seedV10Schema, seedV11Schema, seedV12Schema, seedV13Schema, userVersion } from './test-db';
 
-const CURRENT_VERSION = 14;
+const CURRENT_VERSION = 15;
 
 /**
  * The head schema as a database must have it: every column's type, whether it may be null, its
