@@ -41,6 +41,8 @@ export default function RemindersScreen() {
   // A reminder is being written. A second switch builds its pair from the same state, so landing inside the
   // write it would put the old value back over the new one.
   const [isApplying, setIsApplying] = useState(false);
+  const [isSavingHealth, setIsSavingHealth] = useState(false);
+  const [healthNote, setHealthNote] = useState<string | null>(null);
   const apply = useCallback((s: Settings) => {
     setHealthSyncEnabled(s.healthSyncEnabled);
     setDailyReminder(s.dailyReminderMin);
@@ -85,6 +87,26 @@ export default function RemindersScreen() {
     } finally {
       setIsApplying(false);
     }
+  };
+
+  const applyHealthSync = async (next: boolean) => {
+    setIsSavingHealth(true);
+    setHealthCheck(null);
+    setHealthNote(null);
+    try {
+      if (!(await write(() => persistHealthSyncEnabled(db, next)))) return;
+      setHealthSyncEnabled(next);
+    } catch (error) {
+      console.error('Failed to save the Health setting:', error);
+      setHealthNote('That setting could not be saved. Please try again.');
+      return;
+    } finally {
+      setIsSavingHealth(false);
+    }
+    // Asked at the moment you turn it on, not on first launch -- a permission prompt before you have any
+    // reason to trust the app gets denied. The result does not gate the switch: iOS never reveals whether
+    // you granted anything, so a failure here says nothing about your intent.
+    if (next) await requestHealthAccess();
   };
 
   // Coming back from iOS Settings, where notifications may just have been turned on or off, does not refocus
@@ -147,23 +169,16 @@ export default function RemindersScreen() {
             <Switch
               accessibilityLabel="Sync from Apple Health"
               value={healthSyncEnabled}
-              onValueChange={async (next) => {
-                // Reflects your intent immediately and persists itself. It used to wait for
-                // the Save button, but this screen reloads its settings on focus, so the
-                // switch silently reverted the moment you navigated away.
-                setHealthSyncEnabled(next);
-                setHealthCheck(null);
-                if (!(await write(() => persistHealthSyncEnabled(db, next)))) return;
-                // Asked at the moment you turn it on, not on first launch -- a permission
-                // prompt before you have any reason to trust the app gets denied. The
-                // result does not gate the switch: iOS never reveals whether you granted
-                // anything, so a failure here says nothing about your intent.
-                if (next) await requestHealthAccess();
-              }}
-              disabled={isLoading}
+              onValueChange={applyHealthSync}
+              disabled={isLoading || isSavingHealth}
               trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
             />
           </ThemedView>
+          {healthNote ? (
+            <ThemedText type="small" themeColor="danger">
+              {healthNote}
+            </ThemedText>
+          ) : null}
           <ThemedText type="small" themeColor="textSecondary">
             Fills blank fields on the Log screen from Health — weight, steps, sleep, runs, and
             nutrition if MyFitnessPal writes it there. Anything you type yourself always wins.
@@ -180,7 +195,12 @@ export default function RemindersScreen() {
             variant="secondary"
             onPress={async () => {
               setHealthCheck('Reading…');
-              setHealthCheck(describeHealthCheck(await readHealthDay(today)));
+              try {
+                setHealthCheck(describeHealthCheck(await readHealthDay(today)));
+              } catch (error) {
+                console.error('Health check failed:', error);
+                setHealthCheck('Health could not be read. Please try again.');
+              }
             }}
           />
           {healthCheck ? (

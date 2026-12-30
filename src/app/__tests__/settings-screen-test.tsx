@@ -852,6 +852,72 @@ describe('Apple Health', () => {
     expect(health.requestHealthAccess).not.toHaveBeenCalled();
   });
 
+  const healthSwitch = () => screen.getByLabelText('Sync from Apple Health');
+
+  it('moves the switch only once the write lands, and holds it meanwhile', async () => {
+    let finish!: () => void;
+    mocked.setHealthSyncEnabled.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    await availableAndLoaded();
+
+    await act(async () => void fireEvent(healthSwitch(), 'valueChange', true));
+    expect(healthSwitch().props.value).toBe(false);
+    expect(healthSwitch().props.disabled).toBe(true);
+
+    await act(async () => finish());
+    await waitFor(() => expect(healthSwitch().props.value).toBe(true));
+    expect(healthSwitch().props.disabled).toBeFalsy();
+  });
+
+  it('leaves the switch where it was and says so when the write fails, until a retry', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mocked.setHealthSyncEnabled.mockRejectedValueOnce(new Error('database is locked'));
+    await availableAndLoaded();
+
+    await fireEvent(healthSwitch(), 'valueChange', true);
+
+    expect(await screen.findByText('That setting could not be saved. Please try again.')).toBeTruthy();
+    expect(healthSwitch().props.value).toBe(false);
+    expect(healthSwitch().props.disabled).toBeFalsy();
+    expect(health.requestHealthAccess).not.toHaveBeenCalled();
+
+    await fireEvent(healthSwitch(), 'valueChange', true);
+    await waitFor(() => expect(healthSwitch().props.value).toBe(true));
+    expect(screen.queryByText('That setting could not be saved. Please try again.')).toBeNull();
+  });
+
+  it('frees the switch while the permission sheet is still up', async () => {
+    health.requestHealthAccess.mockReturnValue(new Promise<boolean>(() => {}));
+    await availableAndLoaded();
+
+    await act(async () => void fireEvent(healthSwitch(), 'valueChange', true));
+
+    await waitFor(() => expect(health.requestHealthAccess).toHaveBeenCalled());
+    expect(healthSwitch().props.disabled).toBeFalsy();
+  });
+
+  it('clears the last check result when the switch is flipped', async () => {
+    health.readHealthDay.mockRejectedValue(new Error('no'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await availableAndLoaded();
+    await fireEvent.press(screen.getByLabelText('Check Health now'));
+    await screen.findByText('Health could not be read. Please try again.');
+
+    await fireEvent(healthSwitch(), 'valueChange', true);
+
+    expect(screen.queryByText('Health could not be read. Please try again.')).toBeNull();
+  });
+
+  it('does not leave Check Health now reading for good when the read throws', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    health.readHealthDay.mockRejectedValue(new Error('no'));
+    await availableAndLoaded();
+
+    await fireEvent.press(screen.getByLabelText('Check Health now'));
+
+    expect(await screen.findByText('Health could not be read. Please try again.')).toBeTruthy();
+    expect(screen.queryByText('Reading…')).toBeNull();
+  });
+
   it('says what came back when you check Health now, and only what came back', async () => {
     health.readHealthDay.mockResolvedValue({
       weightLb: 227.6,
