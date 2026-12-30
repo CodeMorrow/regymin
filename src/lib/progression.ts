@@ -71,11 +71,10 @@ export function assistedProgression(
   if (!canBeAssisted) return null;
 
   const window = options.window ?? PROGRESSION_WINDOW;
-  const recent = history
-    .filter((entry) => parseRepList(entry.reps) != null)
-    .slice()
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(-window);
+  // The window counts dates, not rows: a lift logged under two programs in a day is one session.
+  const logged = history.filter((entry) => parseRepList(entry.reps) != null);
+  const dates = new Set([...new Set(logged.map((entry) => entry.date))].sort().slice(-window));
+  const recent = logged.filter((entry) => dates.has(entry.date));
 
   if (recent.length === 0) {
     return {
