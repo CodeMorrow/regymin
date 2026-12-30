@@ -34,6 +34,13 @@ export default function ScheduleScreen() {
   const form = useSettings(apply);
   const { isBusy, save, label } = useSaveSettings(form);
   const isLoading = form.isLoading;
+  /** Marks the form unsaved, so coming back to the tab does not put the stored value over it. */
+  const typed =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      form.edited();
+      set(value);
+    };
 
   return (
     <Screen avoidKeyboard topInset={false}>
@@ -43,7 +50,7 @@ export default function ScheduleScreen() {
         <ThemedText type="sectionTitle" themeColor="textSecondary">
           Training days
         </ThemedText>
-        <WeekdayPicker value={trainingDays} onChange={setTrainingDays} disabled={isBusy || isLoading} />
+        <WeekdayPicker value={trainingDays} onChange={typed(setTrainingDays)} disabled={isBusy || isLoading} />
         <ThemedText type="small" themeColor="textSecondary">
           {describeSchedule(trainingDays)}
         </ThemedText>
@@ -60,7 +67,7 @@ export default function ScheduleScreen() {
             <Field
               label="When"
               value={trainingTime}
-              onChangeText={setTrainingTime}
+              onChangeText={typed(setTrainingTime)}
               placeholder="6pm"
               hint="Whatever you would actually say"
               editable={!isBusy && !isLoading}
@@ -70,7 +77,7 @@ export default function ScheduleScreen() {
             <Field
               label="Where"
               value={trainingPlace}
-              onChangeText={setTrainingPlace}
+              onChangeText={typed(setTrainingPlace)}
               placeholder="the garage"
               editable={!isBusy && !isLoading}
             />
@@ -85,7 +92,7 @@ export default function ScheduleScreen() {
         {/* Kept apart from the training days rather than folded in. The lifting programs
             deal themselves across the training days and cycle, so a run in that rotation
             would land on a different weekday every week. Empty is allowed here. */}
-        <WeekdayPicker value={runDays} onChange={setRunDays} disabled={isBusy || isLoading} allowEmpty />
+        <WeekdayPicker value={runDays} onChange={typed(setRunDays)} disabled={isBusy || isLoading} allowEmpty />
         <ThemedText type="small" themeColor="textSecondary">
           {runDays.length === 0
             ? 'No runs scheduled.'

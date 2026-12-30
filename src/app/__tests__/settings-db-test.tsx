@@ -23,13 +23,20 @@ import { clearReminders } from '@/lib/reminder-source';
 
 let mockDb: ReturnType<typeof createTestDb>;
 let mockFile: BackupPayload;
+/** One per mounted focus effect: running them all is leaving the tab and coming back. */
+const mockVisits = new Set<(next: (visit: number) => number) => void>();
 
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn() }),
   useFocusEffect: (callback: () => void | (() => void)) => {
-    const { useEffect } = jest.requireActual<typeof import('react')>('react');
-    useEffect(callback, [callback]);
+    const { useEffect, useState } = jest.requireActual<typeof import('react')>('react');
+    const [visit, setVisit] = useState(0);
+    useEffect(() => {
+      mockVisits.add(setVisit);
+      return () => void mockVisits.delete(setVisit);
+    }, []);
+    useEffect(callback, [callback, visit]);
   },
 }));
 jest.mock('@/components/cloud-backup-card', () => ({ CloudBackupCard: () => null }));
@@ -73,6 +80,10 @@ const openReminders = async () => {
   await cleanup();
   await render(<RemindersScreen />);
   await waitFor(() => expect(field('Log today')).toBeEnabled());
+};
+const comeBack = async () => {
+  await act(async () => mockVisits.forEach((setVisit) => setVisit((visit) => visit + 1)));
+  await ready();
 };
 const save = async () => {
   await fireEvent.press(screen.getByRole('button', { name: /^Saved?$/ }));
@@ -171,6 +182,69 @@ describe('Save', () => {
   });
 });
 
+describe('leaving the tab and coming back', () => {
+  const checked = (label: string) => field(label).props.accessibilityState.checked;
+  const weekday = (label: string, row: number) => screen.getAllByLabelText(label)[row];
+
+  it.each([
+    ['a body field', <BodyScreen key="b" />, () => type('Goal weight in lb', '190'), () => field('Goal weight in lb').props.value],
+    ['a training day', <ScheduleScreen key="s" />, () => fireEvent.press(weekday('Tuesday', 0)), () => weekday('Tuesday', 0).props.accessibilityState],
+    ['a run day', <ScheduleScreen key="s" />, () => fireEvent.press(weekday('Thursday', 1)), () => weekday('Thursday', 1).props.accessibilityState],
+    ['When', <ScheduleScreen key="s" />, () => type('When', '7am'), () => field('When').props.value],
+    ['Where', <ScheduleScreen key="s" />, () => type('Where', 'the gym'), () => field('Where').props.value],
+    ['a variation', <ProgramScreen key="p" />, () => press('Posterior variation C'), () => field('Posterior variation C').props.accessibilityState],
+    ['a piece of kit', <ProgramScreen key="p" />, () => press(EQUIPMENT[0]), () => checked(EQUIPMENT[0])],
+  ])('keeps %s that is not saved', async (_what, ui, change, shown) => {
+    await open(ui);
+    const stored = shown();
+    await change();
+    const typed = shown();
+    expect(typed).not.toEqual(stored);
+
+    await comeBack();
+    expect(shown()).toEqual(typed);
+  });
+
+  it('reads the stored values again when nothing is unsaved, after a Save too', async () => {
+    await open(<BodyScreen />);
+    await mockDb.runAsync('UPDATE settings SET goal_weight = 180');
+    await comeBack();
+    expect(field('Goal weight in lb').props.value).toBe('180');
+
+    await type('Goal weight in lb', '190');
+    await save();
+    await mockDb.runAsync('UPDATE settings SET goal_weight = 185');
+    await comeBack();
+    expect(field('Goal weight in lb').props.value).toBe('185');
+  });
+
+  it('keeps what is typed when the Save failed', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await open(<BodyScreen />);
+    await type('Goal weight in lb', '190');
+    mockDb.__raw.exec("CREATE TRIGGER fail BEFORE UPDATE ON settings BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+
+    await comeBack();
+    expect(field('Goal weight in lb').props.value).toBe('190');
+  });
+
+  it('keeps what is typed through a failed read and Try again', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await open(<BodyScreen />);
+    await type('Goal weight in lb', '190');
+    const read = jest.spyOn(mockDb, 'getFirstAsync').mockRejectedValueOnce(new Error('locked'));
+    await act(async () => mockVisits.forEach((setVisit) => setVisit((visit) => visit + 1)));
+    await screen.findByText('Try again');
+    read.mockRestore();
+
+    await fireEvent.press(screen.getByText('Try again'));
+    await ready();
+    expect(field('Goal weight in lb').props.value).toBe('190');
+  });
+});
+
 describe('switches', () => {
   it('are still set after reopening, on or off', async () => {
     await openReminders();
@@ -209,6 +283,7 @@ describe('Reset', () => {
       </>
     );
     await waitFor(() => expect(field('Goal weight in lb').props.value).toBe('195'));
+    await type('Goal weight in lb', '170');
 
     await press('Reset all data');
     await answer('Reset');
@@ -254,6 +329,7 @@ describe('Restore from file', () => {
       </>
     );
     await ready();
+    await type('Goal weight in lb', '170');
     await press('Restore from file');
     await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
     await answer('Replace my data');

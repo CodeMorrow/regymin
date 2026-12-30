@@ -18,7 +18,8 @@ interface Loaded {
 
 /**
  * The settings row as one Settings screen sees it: read on focus, and again when a restore or Reset replaces
- * the data. `apply` fills a form from each read, and must be stable.
+ * the data. `apply` fills a form from each read, and must be stable. A form that calls `edited` keeps its input
+ * over later reads until it is saved or the data is replaced.
  */
 export function useSettings(apply?: (settings: Settings) => void) {
   const db = useSQLiteContext();
@@ -30,8 +31,13 @@ export function useSettings(apply?: (settings: Settings) => void) {
   /** The data generation the form on screen was read from. */
   const loadedAt = useRef(generation);
 
+  /** Input on screen that no Save has taken. A ref: nothing is drawn from it. */
+  const unsaved = useRef(false);
+
   const load = useCallback(
     async (signal: { cancelled: boolean }) => {
+      // What was typed over replaced data goes with it.
+      if (loadedAt.current !== generation) unsaved.current = false;
       loadedAt.current = generation;
       setIsFetching(true);
       setLoadFailed(false);
@@ -45,7 +51,7 @@ export function useSettings(apply?: (settings: Settings) => void) {
         );
         if (signal.cancelled) return;
         setData({ settings, entries, firstEntryDate });
-        apply?.(settings);
+        if (!unsaved.current) apply?.(settings);
       } catch (error) {
         console.error('Failed to load settings:', error);
         if (!signal.cancelled) setLoadFailed(true);
@@ -84,14 +90,21 @@ export function useSettings(apply?: (settings: Settings) => void) {
 
   const retry = useCallback(() => load({ cancelled: false }), [load]);
 
+  const edited = useCallback(() => {
+    unsaved.current = true;
+  }, []);
+  const settled = useCallback(() => {
+    unsaved.current = false;
+  }, []);
+
   /** For a handler that awaits before it writes: take this at the tap and hand it to `write`. */
   const readGeneration = useCallback(() => loadedAt.current, []);
 
-  return { readGeneration, data, isLoading: isFetching || loadFailed, loadFailed, retry, write };
+  return { edited, settled, readGeneration, data, isLoading: isFetching || loadFailed, loadFailed, retry, write };
 }
 
 /** Save for the screens with a form. Writes `patch` over the stored row, leaving what this screen does not show. */
-export function useSaveSettings({ write, retry }: ReturnType<typeof useSettings>) {
+export function useSaveSettings({ write, retry, settled }: ReturnType<typeof useSettings>) {
   const db = useSQLiteContext();
   const { isBusy, run } = useAsyncAction();
   const [saved, setSaved] = useState(false);
@@ -107,6 +120,7 @@ export function useSaveSettings({ write, retry }: ReturnType<typeof useSettings>
         // The OS holds its own copy of the reminder schedule; telling it on every Save keeps the two from
         // drifting, and it cannot duplicate one, since it replaces the schedule.
         await rescheduleReminders(db);
+        settled();
         // Read back so the screen shows what was persisted rather than the in-flight text.
         await retry();
         setSaved(true);

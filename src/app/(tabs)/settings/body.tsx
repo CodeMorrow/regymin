@@ -108,7 +108,10 @@ export default function BodyScreen() {
             unit={f.unit}
             note={f.note}
             value={values[f.key]}
-            onChangeText={(text) => setValues((prev) => ({ ...prev, [f.key]: text }))}
+            onChangeText={(text) => {
+              form.edited();
+              setValues((prev) => ({ ...prev, [f.key]: text }));
+            }}
             // decimal-pad has no minus key, and a negative deficit is how you gain (item 40).
             keyboardType={f.key === 'deficitTarget' ? 'numbers-and-punctuation' : 'decimal-pad'}
             editable={!locked}
