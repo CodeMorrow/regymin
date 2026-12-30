@@ -96,6 +96,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 44 | The database-file export could not be put back on a phone. *Restore from file* (Backup and export) now reads one and replaces the phone's data after a confirm; a newer or foreign file is refused (owner's choice, 2026-12-29). Not tried on a device | #16 |
 | 46b | Reads were not serialized, so a focus reload, the reminder check, an export or a backup made during a restore or Reset could see half-replaced rows. Reads now run on the write queue. Not tried on a device | #17 |
 | 30a | An exercise two programs share had one row per day, so logging it under the second program overwrote the first's numbers. There is now a row per program; the strength trend counts the date once. Numbers overwritten earlier cannot be recovered. The migration is not tried on a device | #18 |
+| — | A failed write left the Apple Health switch showing a state that was not saved, and a throw from *Check Health now* would have left *Reading…* on screen. The switch now moves only once the write lands, and both show an error. Not tried on a device | #19 |
 
 ## Open: defects and risks
 
