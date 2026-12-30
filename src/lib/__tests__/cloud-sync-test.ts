@@ -730,12 +730,12 @@ describe('restoreBackup', () => {
     expect(queries.replaceAllData).toHaveBeenCalledTimes(1);
   });
 
-  it('records nothing for a backup with no time on it', async () => {
+  it('forgets the last backup when what it restores has no time on it, such as a file', async () => {
     const { sync, auth } = load();
 
     await sync.restoreBackup(DB, { createdAt: '' } as never);
 
-    expect(auth.recordBackupAt).not.toHaveBeenCalled();
+    expect(auth.recordBackupAt).toHaveBeenCalledWith('');
   });
 
   it('does not remember a backup it failed to restore', async () => {
@@ -793,6 +793,17 @@ describe('what the phone remembers between a backup, a restore and the next back
     await sync.restoreBackup(DB, remote!.payload);
     await sync.backupNow(DB);
 
+    expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks on a backup after restoring a file, which may be older than the stored copy', async () => {
+    const { sync, rest } = wired();
+    await sync.backupNow(DB);
+
+    // The same days, so only the record of who wrote the stored copy can tell them apart.
+    await sync.restoreBackup(DB, { createdAt: '' } as never);
+
+    await expect(sync.backupNow(DB)).rejects.toMatchObject({ reason: 'elsewhere' });
     expect(rest.writeBackupDocument).toHaveBeenCalledTimes(1);
   });
 

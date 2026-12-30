@@ -115,6 +115,19 @@ export interface BackupSummary {
   createdAt: string;
 }
 
+export function describeSpan(summary: BackupSummary): string {
+  return summary.firstDate && summary.lastDate ? ` covering ${summary.firstDate} to ${summary.lastDate}` : '';
+}
+
+/** The second half of a restore's question: what it would land on top of. */
+export function describeReplaced(phone: BackupSummary): string {
+  const holds =
+    phone.days === 0 && phone.lifts === 0
+      ? 'This phone holds nothing yet.'
+      : `This phone holds ${phone.days} days and ${phone.lifts} lifts${describeSpan(phone)}.`;
+  return `${holds}\n\nEverything currently on this phone will be replaced. This cannot be undone.`;
+}
+
 /**
  * Raised instead of overwriting the stored backup, when doing so would lose something.
  *

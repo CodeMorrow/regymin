@@ -13,7 +13,10 @@ import { getSettings, listAllLiftEntries, listDailyEntries, resetAllData, serial
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useToday } from '@/hooks/use-today';
 import { buildDailyEntriesCsv, buildLiftEntriesCsv, exportFileName } from '@/lib/csv';
+import { describeReplaced, describeSpan, summarizeBackup, type BackupPayload } from '@/lib/cloud-backup';
+import { restoreBackup, summarizeDevice } from '@/lib/cloud-sync';
 import { backupFileName, serializeDatabase } from '@/lib/db-backup';
+import { pickDatabaseFile } from '@/lib/db-file';
 import { exportCsv, exportDatabaseFile } from '@/lib/export-file';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { clearReminders, ensureReminderPermission } from '@/lib/reminder-source';
@@ -69,6 +72,47 @@ export default function BackupScreen() {
     );
   };
 
+  const restoreFile = (payload: BackupPayload) =>
+    run(
+      async () => {
+        setIsRestoring(true);
+        try {
+          await restoreBackup(db, payload);
+          const { days, lifts } = summarizeBackup(payload);
+          setExportNote(`Restored ${days} days and ${lifts} lifts.`);
+          await handleRestored();
+        } finally {
+          setIsRestoring(false);
+        }
+      },
+      'Restore failed',
+      'That file could not be restored, so nothing was changed.'
+    );
+
+  const handleRestoreFile = () =>
+    run(
+      async () => {
+        setExportNote(null);
+        const picked = await pickDatabaseFile();
+        if (!picked) return;
+        if (!picked.ok) {
+          Alert.alert('Cannot restore that file', picked.reason);
+          return;
+        }
+        const file = summarizeBackup(picked.payload);
+        Alert.alert(
+          'Restore from this file?',
+          `The file holds ${file.days} days and ${file.lifts} lifts${describeSpan(file)}.\n\n${describeReplaced(await summarizeDevice(db))}`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Replace my data', style: 'destructive', onPress: () => restoreFile(picked.payload) },
+          ]
+        );
+      },
+      'Restore failed',
+      'That file could not be read, so nothing was changed.'
+    );
+
   const handleExport = (kind: 'daily' | 'lifts') => {
     runExport(
       async () => {
@@ -96,7 +140,7 @@ export default function BackupScreen() {
     setExportNote(null);
     Alert.alert(
       'Reset all data?',
-      'This permanently deletes every logged entry, lift, and setting. This cannot be undone. Choose Back up first to export a copy of the database. Only the cloud backup can be restored from inside the app.',
+      'This permanently deletes every logged entry, lift, and setting. This cannot be undone. Choose Back up first to export a copy of the database. That file, or the cloud backup, can be restored from this screen.',
       [
         { text: 'Cancel', style: 'cancel' },
         // Not a step towards the wipe: it exports and stops, and Reset is pressed again after.
@@ -149,9 +193,14 @@ export default function BackupScreen() {
         />
         <ThemedText type="small" themeColor="textMuted">
           A complete copy — every table, openable by any SQLite tool. Save it to Files or iCloud
-          Drive. Putting the file back is done by hand; to restore in the app, use the cloud
-          backup above.
+          Drive; Restore from file puts it back.
         </ThemedText>
+        <Button
+          label="Restore from file"
+          variant="secondary"
+          onPress={handleRestoreFile}
+          disabled={resetLocked}
+        />
         <Button
           label={isExporting ? 'Exporting…' : 'Export daily log'}
           variant="secondary"

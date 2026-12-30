@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert, AppState, type AppStateStatus } from 'react-native';
+import { Alert, type AlertButton, AppState, type AppStateStatus } from 'react-native';
 
 import BackupScreen from '@/app/(tabs)/settings/backup';
 import BodyScreen from '@/app/(tabs)/settings/body';
@@ -7,7 +7,7 @@ import MenuScreen from '@/app/(tabs)/settings/index';
 import ProgramScreen from '@/app/(tabs)/settings/program';
 import RemindersScreen from '@/app/(tabs)/settings/reminders';
 import ScheduleScreen from '@/app/(tabs)/settings/schedule';
-import { bumpDataGeneration } from '@/db/data-generation';
+import { getIsRestoring, bumpDataGeneration } from '@/db/data-generation';
 import * as queries from '@/db/queries';
 import { calculateTargets } from '@/lib/calculations';
 import * as cloudAuth from '@/lib/cloud-auth';
@@ -104,6 +104,15 @@ jest.mock('@/lib/export-file', () => ({
 jest.mock('@/lib/db-backup', () => ({
   backupFileName: () => 'regymin.db',
   serializeDatabase: jest.fn().mockResolvedValue(new Uint8Array()),
+}));
+
+const mockPickFile = jest.fn();
+jest.mock('@/lib/db-file', () => ({ pickDatabaseFile: () => mockPickFile() }));
+const mockRestore = jest.fn();
+const mockDevice = jest.fn();
+jest.mock('@/lib/cloud-sync', () => ({
+  restoreBackup: (...args: unknown[]) => mockRestore(...args),
+  summarizeDevice: () => mockDevice(),
 }));
 
 const mocked = queries as jest.Mocked<typeof queries>;
@@ -1047,12 +1056,12 @@ describe('exporting', () => {
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Backup failed', expect.any(String)));
   });
 
-  it('points at the cloud backup for restoring in the app, and does not claim there is no restore', async () => {
+  it('says the file can be put back, and does not claim there is no restore', async () => {
     // This used to say there was no in-app restore and that one was coming with the cloud
     // backup. The cloud backup exists, so the sentence was a promise already kept.
     await renderBackup();
 
-    expect(screen.getByText(/restore in the app, use the cloud backup above/)).toBeTruthy();
+    expect(screen.getByText(/Restore from file puts it back/)).toBeTruthy();
     expect(screen.queryByText(/no in-app restore yet/)).toBeNull();
   });
 });
@@ -1298,6 +1307,7 @@ describe('when the data is replaced under a screen (restore or Reset)', () => {
 
     await act(async () => mockOnRestoring!(true));
     expect(locked()).toBe(true);
+    expect(screen.getByLabelText('Restore from file').props.accessibilityState.disabled).toBe(true);
     await act(async () => mockOnRestoring!(false));
     expect(locked()).toBe(false);
   });
@@ -1486,5 +1496,96 @@ describe('found by review', () => {
     await screen.findByText(/Couldn.t load your settings/);
 
     expect(screen.queryByText(/Set your height and age/)).toBeNull();
+  });
+});
+
+describe('restoring from a database file', () => {
+  const payload = {
+    createdAt: '',
+    dailyEntries: [{ date: '2026-03-01' }, { date: '2026-03-04' }],
+    liftEntries: [{ date: '2026-03-02' }],
+  };
+  const phone = { days: 9, lifts: 4, firstDate: '2026-04-01', lastDate: '2026-04-09', createdAt: '' };
+
+  beforeEach(() => {
+    mockPickFile.mockResolvedValue({ ok: true, payload });
+    mockDevice.mockResolvedValue(phone);
+    mockRestore.mockResolvedValue(undefined);
+  });
+
+  async function press() {
+    await renderBackup();
+    await fireEvent.press(screen.getByLabelText('Restore from file'));
+    await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
+    return jest.mocked(Alert.alert).mock.calls[0];
+  }
+  // Braces: the press must not be awaited, or a test cannot look at the screen while it runs.
+  const confirm = (buttons: AlertButton[]) =>
+    act(async () => {
+      buttons.find((b) => b.text === 'Replace my data')!.onPress!();
+    });
+
+  it('names what is in the file and on the phone, and writes nothing until confirmed', async () => {
+    const [title, message, buttons] = await press();
+
+    expect(title).toBe('Restore from this file?');
+    expect(message).toContain('The file holds 2 days and 1 lifts covering 2026-03-01 to 2026-03-04.');
+    expect(message).toContain('This phone holds 9 days and 4 lifts covering 2026-04-01 to 2026-04-09.');
+    expect(message).toContain('will be replaced');
+    expect(buttons!.map((b) => [b.text, b.style])).toEqual([['Cancel', 'cancel'], ['Replace my data', 'destructive']]);
+    expect(mockRestore).not.toHaveBeenCalled();
+  });
+
+  it('replaces the data, then resyncs the reminders the file brought', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 1200 });
+    const [, , buttons] = await press();
+    await confirm(buttons!);
+
+    expect(mockRestore).toHaveBeenCalledWith(mockDb, payload);
+    expect(schedule.rescheduleReminders).toHaveBeenCalledWith(mockDb, { dailyMin: 1200, weeklyMin: null });
+    expect(screen.getByText('Restored 2 days and 1 lifts.')).toBeTruthy();
+  });
+
+  it('holds Reset and Restore still while the rows are being replaced', async () => {
+    let release: () => void = () => {};
+    mockRestore.mockReturnValue(new Promise<void>((resolve) => (release = resolve)));
+    const [, , buttons] = await press();
+    await confirm(buttons!);
+
+    expect(screen.getByLabelText('Reset all data').props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByLabelText('Restore from file').props.accessibilityState.disabled).toBe(true);
+    expect(mockCloudDisabled).toBe(true);
+    // The other screens read this to refuse a Save while the rows are being replaced.
+    expect(getIsRestoring()).toBe(true);
+    await act(async () => release());
+    await waitFor(() => expect(screen.getByLabelText('Reset all data').props.accessibilityState.disabled).toBe(false));
+    expect(getIsRestoring()).toBe(false);
+  });
+
+  it('says why a file is refused, and offers nothing to confirm', async () => {
+    mockPickFile.mockResolvedValue({ ok: false, reason: 'That file is not a Regymin database.' });
+    const [title, message, buttons] = await press();
+
+    expect([title, message, buttons]).toEqual(['Cannot restore that file', 'That file is not a Regymin database.', undefined]);
+    expect(mockRestore).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the picker is cancelled', async () => {
+    mockPickFile.mockResolvedValue(null);
+    await renderBackup();
+    await fireEvent.press(screen.getByLabelText('Restore from file'));
+    await act(async () => {});
+
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('reports a restore that fails', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockRestore.mockRejectedValue(new Error('disk full'));
+    const [, , buttons] = await press();
+    await confirm(buttons!);
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith('Restore failed', expect.stringMatching(/nothing was changed/i)));
+    expect(screen.queryByText(/^Restored/)).toBeNull();
   });
 });

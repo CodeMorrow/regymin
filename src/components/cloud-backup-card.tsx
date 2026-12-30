@@ -8,7 +8,12 @@ import { Card } from '@/components/card';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { isAppleSignInAvailable, lastBackupAt, signOut as signOutOfCloud, signedInUid } from '@/lib/cloud-auth';
-import { BackupNeedsConfirmation, type BackupSummary } from '@/lib/cloud-backup';
+import {
+  BackupNeedsConfirmation,
+  describeReplaced,
+  describeSpan,
+  type BackupSummary,
+} from '@/lib/cloud-backup';
 import {
   backupNow,
   isCloudConfigured,
@@ -293,19 +298,10 @@ function describeReplace(error: BackupNeedsConfirmation): [title: string, messag
 
 /** Spells out both halves of the trade: what arrives, and what it lands on top of. */
 function describeRestore(summary: BackupSummary, phone: BackupSummary): string {
-  const holds =
-    phone.days === 0 && phone.lifts === 0
-      ? 'This phone holds nothing yet.'
-      : `This phone holds ${phone.days} days and ${phone.lifts} lifts${describeSpan(phone)}.`;
   return (
     `The backup holds ${summary.days} days and ${summary.lifts} lifts${describeSpan(summary)}, taken ${formatWhen(summary.createdAt)}.\n\n` +
-    `${holds}\n\n` +
-    'Everything currently on this phone will be replaced. This cannot be undone.'
+    describeReplaced(phone)
   );
-}
-
-function describeSpan(summary: BackupSummary): string {
-  return summary.firstDate && summary.lastDate ? ` covering ${summary.firstDate} to ${summary.lastDate}` : '';
 }
 
 function formatWhen(iso: string): string {
