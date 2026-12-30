@@ -90,6 +90,12 @@ describe('the edges of the maintenance and surplus bands', () => {
   it('trims at exactly a pound a week up on a surplus', () => {
     expect(at('surplus', 1)).toBe('cut');
   });
+
+  it('holds just inside each of those edges', () => {
+    expect(at('maintain', -0.4)).toBe('hold');
+    expect(at('maintain', 0.4)).toBe('hold');
+    expect(at('surplus', 0.9)).toBe('hold');
+  });
 });
 
 describe('the calorie floor outside the cut phase', () => {
