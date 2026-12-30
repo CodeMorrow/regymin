@@ -63,7 +63,7 @@ export default function ScheduleScreen() {
               onChangeText={setTrainingTime}
               placeholder="6pm"
               hint="Whatever you would actually say"
-              editable={!isLoading}
+              editable={!isBusy && !isLoading}
             />
           </ThemedView>
           <ThemedView style={styles.intentionCell}>
@@ -72,7 +72,7 @@ export default function ScheduleScreen() {
               value={trainingPlace}
               onChangeText={setTrainingPlace}
               placeholder="the garage"
-              editable={!isLoading}
+              editable={!isBusy && !isLoading}
             />
           </ThemedView>
         </ThemedView>
