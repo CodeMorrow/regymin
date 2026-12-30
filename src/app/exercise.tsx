@@ -198,7 +198,13 @@ export default function ExerciseScreen() {
                 {describeLiftSession({ ...entry, assisted: false, rir: null }, exercise?.metric)}
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                {[formatDay(entry.date, { year: true }), entry.assisted ? 'assisted' : null, describeEffort(entry.rir)]
+                {[
+                  formatDay(entry.date, { year: true }),
+                  // Named only where the date has another row, which is all that tells them apart.
+                  history.some((other) => other.id !== entry.id && other.date === entry.date) ? entry.dayType : null,
+                  entry.assisted ? 'assisted' : null,
+                  describeEffort(entry.rir),
+                ]
                   .filter(Boolean)
                   .join(', ')}
               </ThemedText>

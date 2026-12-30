@@ -579,3 +579,19 @@ it('reads wait their turn behind a restore (item 46b)', async () => {
   release();
   await waitFor(() => expect(mocked.listLiftEntriesForExercise).toHaveBeenCalled());
 });
+
+describe('two programs on one date (item 30a)', () => {
+  it('names the program on that date’s rows only', async () => {
+    mocked.listLiftEntriesForExercise.mockResolvedValue([
+      entry({ date: ago(1), weight: 225, reps: '5', dayType: 'Full Body' }),
+      entry({ date: ago(1), weight: 135, reps: '5', dayType: 'Lower Body' }),
+      entry({ date: ago(3), weight: 215, reps: '5', dayType: 'Full Body' }),
+    ]);
+    await renderExercise();
+
+    const year = { year: true };
+    expect(await screen.findByText(`${formatDay(ago(1), year)}, Full Body`)).toBeTruthy();
+    expect(screen.getByText(`${formatDay(ago(1), year)}, Lower Body`)).toBeTruthy();
+    expect(screen.getByText(formatDay(ago(3), year))).toBeTruthy();
+  });
+});
