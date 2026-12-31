@@ -53,13 +53,13 @@ it('says nothing about a week with no run', () => {
 describe('nextRunCeiling', () => {
   it('is 10% above the average of the reviewed week and the three before it', () => {
     // 6, 6, 8 and 10 average 7.5; the older fifth week is not counted.
-    expect(nextRunCeiling([run('2026-07-06', 100), ...prior(100, 6, 6, 8).slice(1), run(WEEK, 10)], WEEK)).toBeCloseTo(8.25);
+    expect(nextRunCeiling([run('2026-07-06', 100), ...prior(100, 6, 6, 8).slice(1), run(WEEK, 10)], WEEK, [], null)).toBeCloseTo(8.25);
   });
 
   it('needs two weeks with a complete distance, and leaves the others out', () => {
-    expect(nextRunCeiling([run(WEEK, 6)], WEEK)).toBeNull();
-    expect(nextRunCeiling([...prior(6), run('2026-07-27', null, { runDurationSec: 1800 }), run(WEEK, 8)], WEEK)).toBeNull();
-    expect(nextRunCeiling([run('2026-07-27', 6), run(WEEK, 8)], WEEK)).toBeCloseTo(7.7);
+    expect(nextRunCeiling([run(WEEK, 6)], WEEK, [], null)).toBeNull();
+    expect(nextRunCeiling([...prior(6), run('2026-07-27', null, { runDurationSec: 1800 }), run(WEEK, 8)], WEEK, [], '2026-07-06')).toBeNull();
+    expect(nextRunCeiling([run('2026-07-27', 6), run(WEEK, 8)], WEEK, [], null)).toBeCloseTo(7.7);
   });
 });
 
@@ -68,15 +68,43 @@ describe('nextRunCeiling after time off', () => {
 
   it('counts a logged week with no run as zero', () => {
     // 10, 10, 0, 0 average 5.
-    expect(nextRunCeiling([...prior(0, 10, 10).slice(1), rest('2026-07-27'), rest(WEEK)], WEEK)).toBeCloseTo(5.5);
+    expect(nextRunCeiling([...prior(0, 10, 10).slice(1), rest('2026-07-27'), rest(WEEK)], WEEK, [], '2026-07-13')).toBeCloseTo(5.5);
   });
 
   it('leaves a week with an unmeasured run out rather than counting it as zero', () => {
     const timed = run('2026-07-20', null, { runDurationSec: 1800 });
-    expect(nextRunCeiling([timed, run('2026-07-27', 6), run(WEEK, 8)], WEEK)).toBeCloseTo(7.7);
+    expect(nextRunCeiling([timed, run('2026-07-27', 6), run(WEEK, 8)], WEEK, [], '2026-07-20')).toBeCloseTo(7.7);
   });
 
   it('still needs two weeks with a distance', () => {
-    expect(nextRunCeiling([run('2026-07-20', 10), rest('2026-07-27'), rest(WEEK)], WEEK)).toBeNull();
+    expect(nextRunCeiling([run('2026-07-20', 10), rest('2026-07-27'), rest(WEEK)], WEEK, [], '2026-07-20')).toBeNull();
+  });
+});
+
+describe('nextRunCeiling with nothing logged in a week', () => {
+  const two = [run('2026-07-06', 10), run('2026-07-13', 10)];
+  // Reviewed week is 27 July, so the four counted weeks are the four in BEFORE.
+  const LAST = '2026-07-27';
+
+  it('counts it as zero once records have begun', () => {
+    expect(nextRunCeiling(two, LAST, [], '2026-07-06')).toBeCloseTo(5.5);
+  });
+
+  it('leaves out weeks from before the first entry or lift', () => {
+    const later = [run('2026-07-20', 10), run(LAST, 10)];
+    expect(nextRunCeiling(later, LAST, [], '2026-07-20')).toBeCloseTo(11);
+    expect(nextRunCeiling(later, LAST, ['2026-07-27'], '2026-07-20')).toBeCloseTo(11);
+  });
+
+  it('takes a lift as a record, up to the last day of the week', () => {
+    const later = [run('2026-07-20', 10), run(LAST, 10)];
+    // Sunday 19 July: that week is in (0, 10, 10), the one before it is not.
+    expect(nextRunCeiling(later, LAST, ['2026-07-19'], '2026-07-20')).toBeCloseTo(22 / 3);
+  });
+
+  it('counts a week whose first entry is its last day', () => {
+    // Records start Sunday 12 July, so that week is in: (0, 10, 10, 0).
+    const later = [entry('2026-07-12', { weight: 224 }), run('2026-07-13', 10), run('2026-07-20', 10)];
+    expect(nextRunCeiling(later, LAST, [], '2026-07-12')).toBeCloseTo(5.5);
   });
 });
