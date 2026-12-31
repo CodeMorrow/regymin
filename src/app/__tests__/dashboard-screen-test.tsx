@@ -221,6 +221,40 @@ describe('the dashboard', () => {
     expect(screen.getByText('You hit your goal weight')).toBeTruthy();
   });
 
+  it.each([
+    [155.4, '14.6 lb to go', '5.4 pounds gained, 14.6 to go, next milestone 160 pounds, 4.6 away'],
+    [148, '22.0 lb to go', '2.0 pounds lost, 22.0 to go, next milestone 150 pounds, 2.0 away'],
+    [150, '20.0 lb to go', '0.0 pounds lost, 20.0 to go, next milestone 155 pounds, 5.0 away'],
+  ])('counts up to a goal above the starting weight from %s', async (weight, toGo, spoken) => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, startWeight: 150, goalWeight: 170 });
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(7, weight));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(6));
+    await renderDashboard();
+
+    expect(await screen.findByText(toGo)).toBeTruthy();
+    expect(screen.getByLabelText(spoken)).toBeTruthy();
+    expect(screen.queryByText('You hit your goal weight')).toBeNull();
+  });
+
+  it('still counts weight put on against a cut as a negative loss', async () => {
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(7, 232));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(6));
+    await renderDashboard();
+
+    expect(await screen.findByLabelText('-2.0 pounds lost, 37.0 to go, next milestone 230 pounds, 2.0 away')).toBeTruthy();
+  });
+
+  it('marks a goal above the starting weight once the average climbs past it', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, startWeight: 150, goalWeight: 170 });
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(7, 172));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(6));
+    await renderDashboard();
+
+    expect(await screen.findByText('2.0 lb past goal')).toBeTruthy();
+    // The card speaks of the deficit having done its job, which a gain had no part in.
+    expect(screen.queryByText('You hit your goal weight')).toBeNull();
+  });
+
   it('counts the days logged, and never counts a streak', async () => {
     // A count prices a day away at one day. A streak prices it at everything before it,
     // which is the mechanism that turns a skipped day into a skipped fortnight.

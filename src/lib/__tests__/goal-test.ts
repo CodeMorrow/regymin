@@ -50,23 +50,50 @@ describe('the next milestone on the way down', () => {
     // A mean that lands just under the half: the screen reads 205.0, so it is standing on 205.
     [205.04999999999998, 195, 200],
   ])('from %s toward %s is %s', (current, goal, next) => {
-    expect(nextMilestone(current, goal)).toBe(next);
+    expect(nextMilestone(current, goal, 230)).toBe(next);
   });
 
   it.each([
     // The next step is the goal itself, or past it.
     [199, 195],
     [203, 200],
-    // At the goal, past it, or a goal above you.
+    // At the goal, or past it.
     [195, 195],
     [192, 195],
     [180, 195],
   ])('from %s toward %s is nothing', (current, goal) => {
-    expect(nextMilestone(current, goal)).toBeNull();
+    expect(nextMilestone(current, goal, 230)).toBeNull();
   });
 
   it('is nothing without both numbers', () => {
-    expect(nextMilestone(null, 195)).toBeNull();
-    expect(nextMilestone(220, null)).toBeNull();
+    expect(nextMilestone(null, 195, 230)).toBeNull();
+    expect(nextMilestone(220, null, 230)).toBeNull();
+  });
+});
+
+describe('the next milestone on the way up', () => {
+  it.each([
+    [153.4, 170, 155],
+    // Standing on one, the next is the one above it.
+    [155, 170, 160],
+    // Judged by the tenth on screen: 154.95 is still 154.9 or 155.0 as the screen reads it.
+    [154.94, 170, 155],
+    [154.96, 170, 160],
+  ])('from %s toward %s is %s', (current, goal, next) => {
+    expect(nextMilestone(current, goal, 150)).toBe(next);
+  });
+
+  it.each([
+    [166, 170],
+    [170, 170],
+    [173, 170],
+  ])('from %s toward %s is nothing', (current, goal) => {
+    expect(nextMilestone(current, goal, 150)).toBeNull();
+  });
+
+  it('is read as the way down with no starting weight, or one equal to the goal', () => {
+    expect(nextMilestone(183.4, 170, null)).toBe(180);
+    expect(nextMilestone(153.4, 170, null)).toBeNull();
+    expect(nextMilestone(183.4, 170, 170)).toBe(180);
   });
 });

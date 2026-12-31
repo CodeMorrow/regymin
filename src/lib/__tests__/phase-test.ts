@@ -45,17 +45,29 @@ describe('trainingPhase', () => {
 
 describe('hasReachedGoal', () => {
   it('is true at or below the goal', () => {
-    expect(hasReachedGoal(195, 195)).toBe(true);
-    expect(hasReachedGoal(193.4, 195)).toBe(true);
+    expect(hasReachedGoal(195, 195, 230)).toBe(true);
+    expect(hasReachedGoal(193.4, 195, 230)).toBe(true);
   });
 
   it('is false above it', () => {
-    expect(hasReachedGoal(196, 195)).toBe(false);
+    expect(hasReachedGoal(196, 195, 230)).toBe(false);
   });
 
   it('has no answer without both numbers', () => {
-    expect(hasReachedGoal(null, 195)).toBe(false);
-    expect(hasReachedGoal(195, null)).toBe(false);
+    expect(hasReachedGoal(null, 195, 230)).toBe(false);
+    expect(hasReachedGoal(195, null, 230)).toBe(false);
+  });
+
+  it('waits for the average to climb to a goal above the starting weight', () => {
+    expect(hasReachedGoal(155, 170, 150)).toBe(false);
+    expect(hasReachedGoal(170, 170, 150)).toBe(true);
+    expect(hasReachedGoal(171, 170, 150)).toBe(true);
+  });
+
+  it('reads as the way down with no starting weight, or one equal to the goal', () => {
+    expect(hasReachedGoal(155, 170, null)).toBe(true);
+    expect(hasReachedGoal(155, 170, 170)).toBe(true);
+    expect(hasReachedGoal(175, 170, 170)).toBe(false);
   });
 });
 

@@ -104,6 +104,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | A day's lifts had no stated read order and are now read in the order first logged (a restore renumbers them by name; the screen matches by name, so nothing shows); `reminderTriggers` no longer declares the daily time it ignored | #29 |
 | — | An upgrade changed the database with no copy of what it was; one is now saved first, exportable from Backup and export, and deleted by Reset (owner's choice, 2026-12-30). Not tried on a device; the next schema change is the first time it runs | #32 |
 | — | A refused number that had come from Apple Health did not say so, and a refused waist could be named while hidden under More. Both are fixed; Save still refuses. Not tried on a device | #33 |
+| — | Today read an average at or under the goal weight as past it, so a goal above the starting weight said *past goal* on the way up, with no milestone. Such a goal is now climbed to | #36 |
 
 ## Open: defects and risks
 
@@ -118,7 +119,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **23. The fault menu ships in `preview` builds.** It is enabled by `EXPO_PUBLIC_FAULT_MENU=1`, set only on the `preview` EAS profile and pinned by a test, so it is not reachable in production; a `preview` build does carry the database fault patcher. *Known: read.*
 
 **Smaller defects**
-- Today reads any average at or under the goal weight as past it (`hasReachedGoal`), so with a goal above your weight it says *past goal* while you are still on the way up, and no milestone shows. *read.*
+- Whether the goal is above or below you is read from the starting weight. With none saved, or after a cut when the goal is raised above your current weight but stays under the old starting weight, Today still reads *past goal*; set the starting weight to where the gain begins. The reverse also holds: cutting from above the goal with an old starting weight below it (150, goal 170, now 185) reads as a gain, so Today says *past goal* with no milestone; set the starting weight to where the cut begins. *review.*
 - On the Log screen, the button reads *Saved* only until the next load: switching tabs and coming back reloads the day and it reads *Save* again though nothing is unsaved. Left as it is on purpose: the verb is not a claim, saving again rewrites the same row, and a button that stayed "Saved" across a reload would be claiming something the reload did not check. *review.*
 - When the database cannot be opened the error boundary offers only *Try Again* (it now shows what failed, #47) and no export. A failed upgrade now closes its connection, so retrying no longer accumulates them. Not run against the native SQLite on a device. *review.*
 

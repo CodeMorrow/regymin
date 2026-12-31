@@ -19,7 +19,7 @@ type FieldKey = 'deficitTarget' | 'goalWeight' | 'startWeight' | 'heightInches' 
 const FIELDS: { key: FieldKey; label: string; unit: string; note?: string; keyboard?: 'number-pad' }[] = [
   { key: 'deficitTarget', label: 'Daily deficit', unit: 'cal', note: '0 maintains, negative gains' },
   { key: 'goalWeight', label: 'Goal weight', unit: 'lb' },
-  { key: 'startWeight', label: 'Starting weight', unit: 'lb', note: 'Optional, for "lost so far"' },
+  { key: 'startWeight', label: 'Starting weight', unit: 'lb', note: 'Optional, for "lost so far" and whether your goal is up or down' },
   { key: 'heightInches', label: 'Height', unit: 'in' },
   { key: 'age', label: 'Age', unit: 'yr', keyboard: 'number-pad' },
 ];
