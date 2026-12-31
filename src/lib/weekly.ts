@@ -3,7 +3,7 @@ import { addDays, parseISO, startOfWeek, subDays } from 'date-fns';
 import type { DailyEntry } from '@/db/schema';
 
 import { toDateKey } from '@/lib/dates';
-import { DEFAULT_TRAINING_DAYS, isTrainingProgram } from '@/lib/schedule';
+import { DEFAULT_TRAINING_DAYS, isTrainingProgram, programForDate } from '@/lib/schedule';
 import { hasLoggedRun } from '@/lib/session';
 
 export interface WeeklySummary {
@@ -125,6 +125,33 @@ export function runRamp(entries: DailyEntry[], weekStart: string): { miles: numb
   // Whole numbers on both sides, so float noise cannot decide exactly 30%.
   if (miles * earlier.length * 10 <= sum * 13) return null;
   return { miles: miles / 100, average: sum / earlier.length / 100 };
+}
+
+const LONG_RUN_DAYS = 28;
+const MIN_EARLIER_RUNS = 3;
+
+/** Yesterday's run beside the average of the runs in the 28 days before it, only when it is more
+ *  than 30% longer and Posterior (the barbell deadlift day) is scheduled today. */
+export function longRunBeforeDeadlifts(
+  entries: DailyEntry[],
+  today: string,
+  trainingDays: readonly number[]
+): { miles: number; average: number } | null {
+  if (programForDate(today, trainingDays) !== 'Posterior') return null;
+  const yesterday = toDateKey(subDays(parseISO(today), 1));
+  const from = toDateKey(subDays(parseISO(yesterday), LONG_RUN_DAYS));
+  const miles = entries.find((e) => e.date === yesterday)?.runDistanceMi;
+  if (miles == null) return null;
+
+  // In hundredths, so float noise cannot decide exactly 30%.
+  const earlier = entries
+    .filter((e) => e.date >= from && e.date < yesterday && e.runDistanceMi != null && e.runDistanceMi > 0)
+    .map((e) => Math.round(e.runDistanceMi! * 100));
+  if (earlier.length < MIN_EARLIER_RUNS) return null;
+
+  const sum = earlier.reduce((a, b) => a + b, 0);
+  if (Math.round(miles * 100) * earlier.length * 10 <= sum * 13) return null;
+  return { miles, average: sum / earlier.length / 100 };
 }
 
 /**

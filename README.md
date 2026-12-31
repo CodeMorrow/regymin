@@ -58,6 +58,8 @@ Two extra programs, selectable any day and **never scheduled for you**, built on
 
 After four hard weeks (two or more lifting days each), the fifth is a deload: the same lifts and weights, two thirds of the sets, nothing to failure. It is **derived from the lifting dates you logged**, never stored, so there is no "I deloaded" flag to disagree with the sets. A week with fewer than two lifting days resets the cycle, so a week you mostly missed never earns a second week of being told to go easy. Today gives a week of notice, and deload sessions are left out of the strength trend so the app does not warn about its own prescription.
 
+On a scheduled Posterior day, Today also says when yesterday's run was more than 30% longer than the average of the runs in the 28 days before it (at least three with a distance). It reads saved days only, so a Health run total counts once that day has been saved after it ended.
+
 ### Effort and strength
 
 Each exercise records reps left in reserve. Unrated is `null`, never `0`, because zero claims the set went to failure and the estimate reads that as a maximal effort. The estimated max and its trend use the reps you did plus the reps you had left when rated.

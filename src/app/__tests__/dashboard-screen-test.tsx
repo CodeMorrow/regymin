@@ -8,6 +8,7 @@ import type { DailyEntry } from '@/db/schema';
 import type { StrengthSet } from '@/lib/strength';
 import { toDateKey } from '@/lib/calculations';
 import { formatDay } from '@/lib/dates';
+import * as trainingSchedule from '@/lib/schedule';
 
 /**
  * The dashboard, rendered.
@@ -135,6 +136,22 @@ async function renderDashboard() {
   await waitFor(() => expect(mocked.getSettings).toHaveBeenCalled());
   return view;
 }
+
+describe('a long run before deadlifts', () => {
+  it('states both facts on a Posterior day', async () => {
+    // Which weekday today is depends on when the suite runs; the schedule rule is tested in long-run-test.
+    const spy = jest.spyOn(trainingSchedule, 'programForDate').mockReturnValue('Posterior');
+    mocked.listDailyEntriesInRange.mockResolvedValue([
+      ...[20, 14, 8].map((n) => entry({ date: ago(n), runDistanceMi: 3 })),
+      entry({ date: ago(1), runDistanceMi: 5.2 }),
+    ]);
+    await renderDashboard();
+
+    expect(await screen.findByText('Long run yesterday, Posterior today')).toBeTruthy();
+    expect(screen.getByText('You ran 5.2 mi yesterday. Your runs in the 28 days before averaged 3.0 mi.')).toBeTruthy();
+    spy.mockRestore();
+  });
+});
 
 describe('the dashboard', () => {
   it('says what to do instead of showing an average it cannot compute', async () => {
