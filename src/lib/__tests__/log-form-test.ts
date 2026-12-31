@@ -364,10 +364,15 @@ describe('logFormProblem (item 45)', () => {
     ['protein', '1,5', 'comma'],
     ['steps', '1,5', 'comma'],
   ] as const)('checks %s as well as weight', (key, text, message) => {
-    expect(logFormProblem({ ...blank, values: { ...blank.values, [key]: text } })).toMatch(message);
+    expect(logFormProblem({ ...blank, values: { ...blank.values, [key]: text } })?.message).toMatch(message);
   });
 
   it.each(['runDistance', 'runDuration'] as const)('checks %s, which sits outside the values', (key) => {
-    expect(logFormProblem({ ...blank, [key]: '1,500' })).toMatch('comma');
+    expect(logFormProblem({ ...blank, [key]: '1,500' })?.message).toMatch('comma');
+  });
+
+  it('names the field it refused', () => {
+    expect(logFormProblem({ ...blank, values: { ...blank.values, waistInches: '228' } })?.key).toBe('waistInches');
+    expect(logFormProblem({ ...blank, runDuration: '1,500' })?.key).toBe('runDuration');
   });
 });
