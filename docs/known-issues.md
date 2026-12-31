@@ -102,6 +102,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | On Schedule, *When* and *Where* stayed editable during a Save and the reload afterwards replaced what was typed then; they lock now. The Settings screens are also tested over a real database (Save, the switches, Reset, restore from file) | #24 |
 | — | On Body and targets, Schedule, and Program and kit, anything typed or picked and not saved was replaced by the stored values on tab return. It is kept now, until a Save, or a restore or Reset that replaces the data. Back still discards it. Not tried on a device | #25 |
 | — | A day's lifts had no stated read order and are now read in the order first logged (a restore renumbers them by name; the screen matches by name, so nothing shows); `reminderTriggers` no longer declares the daily time it ignored | #29 |
+| — | An upgrade changed the database with no copy of what it was; one is now saved first, exportable from Backup and export, and deleted by Reset (owner's choice, 2026-12-30). Not tried on a device; the next schema change is the first time it runs | #32 |
 
 ## Open: defects and risks
 
@@ -162,7 +163,6 @@ Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86
 ## Open: decisions
 
 - **A second backup generation.** The real safety net against a confirmed-but-mistaken replace. It changes the Firestore layout and its security rules.
-- **A safety copy of the database file before an upgrade.** Where, how large, when pruned. #20 makes a failed upgrade roll back, so this guards against a different failure.
 - **`fetchBackupDocument` returns empty JSON as the sentinel for "exists but unreadable".** It works because `JSON.parse('')` throws; a discriminated result type would be harder to misuse.
 - **Weekly-suggestion choices.** Offsetting swings are classed by their net drift; a week needs at least three weigh-ins (`MIN_WEIGH_INS_PER_WEEK`) and the protective fast-loss rule sits behind that too.
 - **How the strength trend is read.** It compares only the first and last of the last five estimable sessions (at least three needed), with plus or minus 3% as the cut-off; assisted sets and sets above 12 reps are left out of the estimate. Whether that is the right sensitivity is a product choice, not a defect. The warning names only lifts done in the last 28 days (item 36, #88).

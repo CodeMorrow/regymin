@@ -107,6 +107,12 @@ jest.mock('@/lib/db-backup', () => ({
   serializeDatabase: jest.fn().mockResolvedValue(new Uint8Array()),
 }));
 
+let mockUpgradeCopy: { bytes: () => Promise<Uint8Array> } | null = null;
+const mockDeleteCopies = jest.fn();
+jest.mock('@/lib/upgrade-copy', () => ({
+  findUpgradeCopy: () => mockUpgradeCopy,
+  deleteUpgradeCopies: () => mockDeleteCopies(),
+}));
 const mockPickFile = jest.fn();
 jest.mock('@/lib/db-file', () => ({ pickDatabaseFile: () => mockPickFile() }));
 const mockRestore = jest.fn();
@@ -1727,4 +1733,49 @@ it('Back up database waits its turn behind a restore (item 46b)', async () => {
   expect(jest.requireMock<{ serializeDatabase: jest.Mock }>('@/lib/db-backup').serializeDatabase).not.toHaveBeenCalled();
   release();
   await waitFor(() => expect(jest.requireMock<{ serializeDatabase: jest.Mock }>('@/lib/db-backup').serializeDatabase).toHaveBeenCalled());
+});
+
+describe('the copy from before an update', () => {
+  const EXPORT = 'Export copy from before last update';
+  const exported = () => jest.requireMock<{ exportDatabaseFile: jest.Mock }>('@/lib/export-file').exportDatabaseFile;
+
+  afterEach(() => {
+    mockUpgradeCopy = null;
+  });
+
+  it('offers no export when there is none', async () => {
+    await renderBackup();
+    expect(screen.queryByLabelText(EXPORT)).toBeNull();
+  });
+
+  it('hands the copy to the share sheet', async () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    mockUpgradeCopy = { bytes: async () => bytes };
+    await renderBackup();
+    await fireEvent.press(screen.getByLabelText(EXPORT));
+    await waitFor(() => expect(exported()).toHaveBeenCalledWith('regymin-before-update.db', bytes));
+    await screen.findByText(/handed to the share sheet/);
+  });
+
+  it('is deleted by Reset, and no longer offered', async () => {
+    mockUpgradeCopy = { bytes: async () => new Uint8Array() };
+    await renderBackup();
+    await fireEvent.press(screen.getByLabelText('Reset all data'));
+    await act(async () => jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find((b) => b.text === 'Reset')!.onPress!());
+    await screen.findByText('All data was reset.');
+    expect(mockDeleteCopies).toHaveBeenCalled();
+    expect(screen.queryByLabelText(EXPORT)).toBeNull();
+  });
+
+  it('wipes nothing if the copy cannot be deleted', async () => {
+    mockDeleteCopies.mockImplementationOnce(() => {
+      throw new Error('locked');
+    });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderBackup();
+    await fireEvent.press(screen.getByLabelText('Reset all data'));
+    await act(async () => jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find((b) => b.text === 'Reset')!.onPress!());
+    await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith('Reset failed', expect.any(String)));
+    expect(mocked.resetAllData).not.toHaveBeenCalled();
+  });
 });

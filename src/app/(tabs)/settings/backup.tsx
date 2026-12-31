@@ -19,6 +19,7 @@ import { restoreBackup, summarizeDevice } from '@/lib/cloud-sync';
 import { backupFileName, serializeDatabase } from '@/lib/db-backup';
 import { pickDatabaseFile } from '@/lib/db-file';
 import { exportCsv, exportDatabaseFile } from '@/lib/export-file';
+import { deleteUpgradeCopies, findUpgradeCopy } from '@/lib/upgrade-copy';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { clearReminders, ensureReminderPermission } from '@/lib/reminder-source';
 import { REMINDERS_BLOCKED_NOTE } from '@/lib/reminders';
@@ -32,6 +33,8 @@ export default function BackupScreen() {
   const { isBusy: isExporting, run: runExport } = useAsyncAction();
   const [exportNote, setExportNote] = useState<string | null>(null);
   const isRestoring = useSyncExternalStore(subscribeDataGeneration, getIsRestoring);
+  // Only a launch writes one, so it cannot appear while this screen is up.
+  const [hasUpgradeCopy, setHasUpgradeCopy] = useState(() => findUpgradeCopy() !== null);
 
   /**
    * Makes the phone's reminders match what a restore brought back.
@@ -70,6 +73,24 @@ export default function BackupScreen() {
       },
       'Backup failed',
       'Your database could not be exported. Please try again.'
+    );
+  };
+
+  const handleExportUpgradeCopy = () => {
+    runExport(
+      async () => {
+        setExportNote(null);
+        const copy = findUpgradeCopy();
+        if (!copy) throw new Error('The pre-upgrade copy is gone');
+        const result = await exportDatabaseFile('regymin-before-update.db', await copy.bytes());
+        setExportNote(
+          result.status === 'shared'
+            ? 'Copy handed to the share sheet. Restore from file reads it.'
+            : `Sharing is unavailable here. File written to ${result.uri}`
+        );
+      },
+      'Export failed',
+      'The copy could not be exported. Please try again.'
     );
   };
 
@@ -152,6 +173,9 @@ export default function BackupScreen() {
           onPress: () =>
             run(
               async () => {
+                // First, so a copy that cannot be deleted leaves everything in place and the failure true.
+                deleteUpgradeCopies();
+                setHasUpgradeCopy(false);
                 await serializeWrite(() => resetAllData(db));
                 // Clearing the columns is only half of it: the notifications are held by
                 // the OS, so a wipe that skipped this would leave the phone still asking
@@ -214,6 +238,14 @@ export default function BackupScreen() {
           onPress={() => handleExport('lifts')}
           disabled={isExporting}
         />
+        {hasUpgradeCopy ? (
+          <Button
+            label="Export copy from before last update"
+            variant="secondary"
+            onPress={handleExportUpgradeCopy}
+            disabled={isExporting}
+          />
+        ) : null}
         {/* Two files, not one: daily entries and lifts have different columns, and the
             share sheet takes a single file at a time. */}
         {exportNote ? (
