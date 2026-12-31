@@ -109,6 +109,7 @@ If a step fails after a UI rename, the string it looks for is named in a comment
       average*.
 - [ ] The review's *Total load* card shows five counts with a four-week average under each, fits without clipping at
   large text sizes, and VoiceOver reads each as one item.
+- [ ] With two weeks of run distances, a *next week* mileage line sits under those counts.
 
 ## Typing and saving
 

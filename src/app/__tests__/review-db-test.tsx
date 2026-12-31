@@ -225,3 +225,10 @@ it("shows the week's total load over the four weeks before", async () => {
   expect(screen.getByLabelText('Hard runs unknown, 4-week average 0')).toBeTruthy();
   expect(screen.getByLabelText('Finishers 1, 4-week average 0')).toBeTruthy();
 });
+
+it('says how far next week can go and stay gradual', async () => {
+  for (const monday of [PRIOR, REVIEWED]) await log(monday, { runDistanceMi: 6 });
+  await open();
+
+  expect(screen.getByText('Up to about 6.6 mi next week keeps the build gradual.')).toBeTruthy();
+});

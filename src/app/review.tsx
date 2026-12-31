@@ -94,6 +94,11 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
             <LoadStat key={key} label={label} value={review.load.week[key]} average={review.load.average[key]} miles={key === 'miles'} />
           ))}
         </ThemedView>
+        {review.runCeiling != null && (
+          <ThemedText type="small" themeColor="textSecondary">
+            Up to about {review.runCeiling.toFixed(1)} mi next week keeps the build gradual.
+          </ThemedText>
+        )}
       </Card>
 
       <Card style={styles.reviewCard}>

@@ -1,5 +1,5 @@
 import type { DailyEntry } from '@/db/schema';
-import { runRamp } from '@/lib/weekly';
+import { nextRunCeiling, runRamp } from '@/lib/weekly';
 
 import { makeEntry as entry } from './fixtures';
 
@@ -47,4 +47,17 @@ it('leaves an earlier week with an unmeasured run out of the average', () => {
 
 it('says nothing about a week with no run', () => {
   expect(runRamp([...prior(6, 6), entry(WEEK, { weight: 224 })], WEEK)).toBeNull();
+});
+
+describe('nextRunCeiling', () => {
+  it('is 10% above the average of the reviewed week and the three before it', () => {
+    // 6, 6, 8 and 10 average 7.5; the older fifth week is not counted.
+    expect(nextRunCeiling([run('2026-07-06', 100), ...prior(100, 6, 6, 8).slice(1), run(WEEK, 10)], WEEK)).toBeCloseTo(8.25);
+  });
+
+  it('needs two weeks with a complete distance, and leaves the others out', () => {
+    expect(nextRunCeiling([run(WEEK, 6)], WEEK)).toBeNull();
+    expect(nextRunCeiling([...prior(6), run('2026-07-27', null, { runDurationSec: 1800 }), run(WEEK, 8)], WEEK)).toBeNull();
+    expect(nextRunCeiling([run('2026-07-27', 6), run(WEEK, 8)], WEEK)).toBeCloseTo(7.7);
+  });
 });

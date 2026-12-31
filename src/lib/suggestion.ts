@@ -20,6 +20,7 @@ import {
   entriesInWeek,
   lowEnergyDayCount,
   lowSleepQualityDayCount,
+  nextRunCeiling,
   nonNegotiables,
   proteinAdherencePct,
   runRamp,
@@ -139,6 +140,8 @@ export interface WeeklyReview {
   /** Set only when the week's running jumped; see `runRamp`. */
   runRamp: ReturnType<typeof runRamp>;
   load: ReturnType<typeof totalLoad>;
+  /** See `nextRunCeiling`. */
+  runCeiling: number | null;
   nonNegotiables: NonNegotiable[];
   workouts: ReturnType<typeof workoutCompletion>;
   /** Targets from today's trend weight, for showing what a suggestion would change. */
@@ -187,6 +190,7 @@ export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInp
     lowSleepQualityDays,
     lifeHappenedDays: entriesInWeek(entries, week.weekStart).filter((e) => e.lifeHappened).length,
     runRamp: runRamp(entries, week.weekStart),
+    runCeiling: nextRunCeiling(entries, week.weekStart),
     load: totalLoad(entries, week.weekStart, inputs.liftDates ?? [], inputs.firstEntryDate),
     nonNegotiables: nonNegotiables(
       entries,
