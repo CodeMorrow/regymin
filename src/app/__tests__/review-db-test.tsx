@@ -202,3 +202,11 @@ it('rereads entries, sessions and settings on coming back to the screen', async 
   await waitFor(() => expect(screen.getByText('2/2')).toBeTruthy());
   expect(screen.getByText('225.0')).toBeTruthy();
 });
+
+it('states a week of running well above the four before it', async () => {
+  for (const monday of [THIRD, PRIOR]) await log(monday, { runDistanceMi: 6 });
+  await log(REVIEWED, { runDistanceMi: 9 });
+  await open();
+
+  expect(screen.getByText('Running 9.0 mi, up from a 6.0 mi average.')).toBeTruthy();
+});
