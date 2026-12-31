@@ -1,9 +1,9 @@
-import { isGainGoal } from '@/lib/goal';
 import { differenceInCalendarDays, parseISO, subDays } from 'date-fns';
 
 import type { DailyEntry } from '@/db/schema';
 
 import { toDateKey } from '@/lib/dates';
+import { isGainGoal } from '@/lib/goal';
 
 /** Size of the rolling weight-average window. Anything that needs to fetch enough
  *  history for rolling7DayAvg to be accurate (e.g. the dashboard chart's lookback
