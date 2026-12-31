@@ -25,8 +25,8 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 ## Before the first launch
 
 - [ ] **Back up the database file** with *Back up database* in Settings (in *Backup and export* on the new build), from the build you have now, and send it
-      somewhere off the phone. There is no pre-upgrade copy (decided: not now), so this is the only way back if the
-      upgrade misbehaves.
+      somewhere off the phone. The new build also saves its own copy before upgrading, but that has never run on a
+      phone, so do not rely on it.
 - [ ] Note your day and lift counts (History, Lifting) so you can tell if anything went missing.
 
 ## First launch over your existing data
@@ -35,6 +35,8 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] Log an exercise two programs share under both on one day: both keep their numbers.
 - [ ] The theme is dark and stays dark with the phone set to light mode. (`expo-system-ui` was removed; the dark pin
       should come from `userInterfaceStyle`.)
+- [ ] Settings > *Backup and export* shows *Export copy from before last update*. Export it and keep the file off the
+      phone. *Restore from file* accepts it (restoring it upgrades it again). *Reset all data* deletes it.
 - [ ] Kill the app mid-open once (swipe away during the splash) and reopen. It should still open.
 
 ## Health
@@ -92,15 +94,27 @@ If a step fails after a UI rename, the string it looks for is named in a comment
       weekly change to a tenth.
 - [ ] Lifting: tick some sets, step the date: it asks before discarding.
 - [ ] Open an exercise screen: the estimated max and trend read sensibly.
-- [ ] Log, a run day: tap Hard, save, reopen: it is still chosen. The next Posterior day, Today says so.
+- [ ] Log, a run day: tap Hard, save, reopen: it is still chosen. The next Posterior day, Today says so. *Export daily
+      log* has it under *Run effort*.
+- [ ] Today with a goal weight set: *Next: N lb, X to go* names the next 5 lb step, and with a starting weight also
+      set, *N of M steps done* matches what you would count. VoiceOver reads both with the goal card.
+- [ ] A scheduled Posterior day after a saved run more than 30% longer than your recent average (needs three earlier
+      runs in the 28 days before it): Today says *Long run yesterday, Posterior today*.
+- [ ] A week with over 30% more run miles than the average of the four before it (at least two of them with runs): the review says *Running X mi, up from a Y mi
+      average*.
+
+## Typing and saving
+
+- [ ] Log: a weight of 2285 is refused, naming the field, and nothing is saved. `228,5` saves as 228.5.
+- [ ] Log: an out-of-range waist is refused and *More* opens to show it.
+- [ ] Settings > Body and targets: Age has the number pad. Type something, switch tabs and come back: it is still there.
+      Back discards it.
 
 ## Everything else
 
 - [ ] *Export daily log* and *Export lifts* open the share sheet.
 - [ ] *Restore from file*: *Back up database* to Files, change a day, then restore that file. The picker lets you
       choose the `.db`, the counts in the question are right, the day is back, and reminders still match Settings.
-- [ ] After the first build that changes the database layout: *Export copy from before last update* appears under
-      Backup and export, and *Restore from file* reads the exported file.
 - [ ] Rotate, background and foreground the app a few times on the Log screen with something typed. Nothing is lost.
 - [ ] Hermes: after the fault menu's *render crash*, the error screen appears and says what failed; *Try Again* works.
 
