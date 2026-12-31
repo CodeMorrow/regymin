@@ -46,11 +46,12 @@ export default function DashboardScreen() {
   // Past goal is read from either; celebrating it waits for a current average.
   const pastGoal = settings ? hasReachedGoal(shownAvg, settings.goalWeight, settings.startWeight) : false;
   const reachedGoal = settings ? hasReachedGoal(currentAvg, settings.goalWeight, settings.startWeight) : false;
+  const gaining = isGainGoal(settings?.startWeight ?? null, settings?.goalWeight ?? null);
   // On the way up, weight put on is "gained", not a negative number lost.
   const sinceStart =
     lost == null
       ? ''
-      : lost < 0 && isGainGoal(settings?.startWeight ?? null, settings?.goalWeight ?? null)
+      : lost < 0 && gaining
         ? `${formatWeight(-lost)} pounds gained, `
         : `${formatWeight(lost)} pounds lost, `;
   const phase = trainingPhase(settings?.deficitTarget ?? null);
@@ -225,7 +226,7 @@ export default function DashboardScreen() {
         </ThemedText>
       ) : null}
 
-      {reachedGoal && phase === 'cut' ? (
+      {reachedGoal && phase === 'cut' && !gaining ? (
         <Card style={styles.stack}>
           <ThemedText type="defaultBold" themeColor="goal">
             You hit your goal weight

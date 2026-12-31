@@ -251,7 +251,8 @@ describe('the dashboard', () => {
     await renderDashboard();
 
     expect(await screen.findByText('2.0 lb past goal')).toBeTruthy();
-    expect(screen.getByText('You hit your goal weight')).toBeTruthy();
+    // The card speaks of the deficit having done its job, which a gain had no part in.
+    expect(screen.queryByText('You hit your goal weight')).toBeNull();
   });
 
   it('counts the days logged, and never counts a streak', async () => {
