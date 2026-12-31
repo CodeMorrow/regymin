@@ -178,7 +178,8 @@ What is left, from the same training and behavioural review:
 
 - **Nothing has a view of total load.** Three lifting days plus runs plus optional
   finishers, all on a deficit. Running hard the day before deadlifts is the classic
-  interference pattern and nothing would flag it.
+  interference pattern. Today only says so when a saved run yesterday was more than 30% longer
+  than usual and Posterior is scheduled.
 - **Runs have no structure.** Distance and time are recorded, which is the right minimum,
   but there is no easy/hard distinction and no progression. Ramping volume at the current weight is the
   main injury risk in the plan; the weekly review only states a jump of more than 30% in miles.

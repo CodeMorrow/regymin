@@ -27,6 +27,7 @@ import { formatDay } from '@/lib/dates';
 import { DELOAD_EVERY_WEEKS, deloadDates, deloadPlan, deloadStatus } from '@/lib/deload';
 import { goalProgress } from '@/lib/goal';
 import { strengthSignal, strengthTrends } from '@/lib/strength';
+import { longRunBeforeDeadlifts } from '@/lib/weekly';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -52,6 +53,7 @@ export default function DashboardScreen() {
   // the cycle out of step with the training that produced it.
   const deloadNow = useMemo(() => deloadStatus(trainingDates, today), [trainingDates, today]);
   const deload = deloadPlan(deloadNow);
+  const longRun = settings ? longRunBeforeDeadlifts(entries, today, settings.trainingDays) : null;
   const consistency = useMemo(
     () => loggingConsistency(entries, { asOfDate: today, firstEntryDate }),
     [entries, today, firstEntryDate]
@@ -191,6 +193,13 @@ export default function DashboardScreen() {
       ) : null}
 
       {strength ? <PlanCard headline={strength.headline} rationale={strength.rationale} tone="warning" /> : null}
+
+      {longRun ? (
+        <PlanCard
+          headline="Long run yesterday, Posterior today"
+          rationale={`You ran ${longRun.miles.toFixed(1)} mi yesterday. Your runs in the 28 days before averaged ${longRun.average.toFixed(1)} mi.`}
+        />
+      ) : null}
 
       {deload ? (
         <PlanCard headline={deload.headline} rationale={deload.rationale} changes={deload.changes} />
