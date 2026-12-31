@@ -47,6 +47,8 @@ describe('the next milestone on the way down', () => {
     [220.04, 195, 215],
     [220.05, 195, 220],
     [203, 197, 200],
+    // A mean that lands just under the half: the screen reads 205.0, so it is standing on 205.
+    [205.04999999999998, 195, 200],
   ])('from %s toward %s is %s', (current, goal, next) => {
     expect(nextMilestone(current, goal)).toBe(next);
   });

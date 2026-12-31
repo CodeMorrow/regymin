@@ -1,4 +1,4 @@
-import { roundMeasurement } from '@/lib/measure';
+import { formatWeight } from '@/lib/measure';
 
 /**
  * The share of the way from the starting weight to the goal, 0 to 1, in either direction. Null when
@@ -27,6 +27,6 @@ const MILESTONE_LB = 5;
  */
 export function nextMilestone(current: number | null, goal: number | null): number | null {
   if (current == null || goal == null) return null;
-  const next = (Math.ceil(roundMeasurement(current) / MILESTONE_LB) - 1) * MILESTONE_LB;
+  const next = (Math.ceil(Number(formatWeight(current)) / MILESTONE_LB) - 1) * MILESTONE_LB;
   return next > goal ? next : null;
 }

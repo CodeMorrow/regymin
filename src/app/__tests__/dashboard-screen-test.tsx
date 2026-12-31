@@ -181,6 +181,17 @@ describe('the dashboard', () => {
     expect(await screen.findByText('Next: 220 lb, 3.4 to go')).toBeTruthy();
   });
 
+  it('rounds what is left to the milestone, not down', async () => {
+    // A mean of 223.457..., which is 3.5 over 220 to the nearest tenth and 3.4 if cut short.
+    mocked.listDailyEntriesInRange.mockResolvedValue(
+      [223.5, 223.5, 223.5, 223.5, 223.4, 223.4, 223.4].map((weight, i) => entry({ date: ago(6 - i), weight }))
+    );
+    mocked.getFirstEntryDate.mockResolvedValue(ago(6));
+    await renderDashboard();
+
+    expect(await screen.findByText('Next: 220 lb, 3.5 to go')).toBeTruthy();
+  });
+
   it('marks the goal rather than showing a negative number of pounds to go', async () => {
     // The single biggest moment in the plan, and it used to be rendered as "-3.0" under a
     // tile labelled "To go".
