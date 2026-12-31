@@ -1,4 +1,4 @@
-import { goalProgress, movesTowardGoal, nextMilestone } from '@/lib/goal';
+import { goalProgress, goalSteps, movesTowardGoal, nextMilestone } from '@/lib/goal';
 
 describe('how far along the goal bar is', () => {
   it('is the share of the distance from the start to the goal', () => {
@@ -95,5 +95,46 @@ describe('the next milestone on the way up', () => {
     expect(nextMilestone(183.4, 170, null)).toBe(180);
     expect(nextMilestone(153.4, 170, null)).toBeNull();
     expect(nextMilestone(183.4, 170, 170)).toBe(180);
+  });
+});
+
+describe('the steps already done', () => {
+  // 250 to 210 is 245, 240 ... 215 and then the goal: eight steps.
+  it.each([
+    [250, 0],
+    [245.1, 0],
+    [245, 1],
+    // Judged by the tenth on screen, as the next milestone is.
+    [245.04, 1],
+    [245.05, 0],
+    [212, 7],
+    [210, 8],
+    [204, 8],
+    // Weight regained past the start is none done, not fewer than none.
+    [256, 0],
+  ])('from %s on the way from 250 to 210 is %s of 8', (current, done) => {
+    expect(goalSteps(current, 210, 250)).toEqual({ done, of: 8 });
+  });
+
+  it.each([
+    [150, 0],
+    [154.9, 0],
+    [155, 1],
+    [169.9, 3],
+    [170, 4],
+  ])('from %s on the way up from 150 to 170 is %s of 4', (current, done) => {
+    expect(goalSteps(current, 170, 150)).toEqual({ done, of: 4 });
+  });
+
+  it('counts neither a start on a multiple of 5 nor the goal twice, and a short way is one step', () => {
+    expect(goalSteps(229, 228, 230)).toEqual({ done: 0, of: 1 });
+    expect(goalSteps(233, 195, 233)).toEqual({ done: 0, of: 8 });
+  });
+
+  it('is nothing without all three numbers, or with nowhere to go', () => {
+    expect(goalSteps(null, 210, 250)).toBeNull();
+    expect(goalSteps(220, null, 250)).toBeNull();
+    expect(goalSteps(220, 210, null)).toBeNull();
+    expect(goalSteps(220, 210, 210)).toBeNull();
   });
 });
