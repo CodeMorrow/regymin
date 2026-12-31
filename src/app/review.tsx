@@ -78,6 +78,11 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
             {trend}
           </ThemedText>
         )}
+        {review.runRamp && (
+          <ThemedText type="small" themeColor="textSecondary">
+            Running {review.runRamp.miles.toFixed(1)} mi, up from a {review.runRamp.average.toFixed(1)} mi average.
+          </ThemedText>
+        )}
       </Card>
 
       <Card style={styles.reviewCard}>

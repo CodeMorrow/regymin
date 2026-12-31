@@ -78,6 +78,8 @@ The two tables are joined by name, so a typo in either gives an exercise with no
 
 Protein, calories and training are scored for the reviewed week as a pass/fail list, using the same 5-of-7 bar as the suggestion engine. Training is all-or-nothing against the sessions you scheduled. An item shows `—`, not a cross, when it cannot be scored (no height or age, so no targets): unscoreable is not failed.
 
+When the reviewed week's run miles are more than 30% above the average of the four weeks before it, the review says so in one line. Weeks without a known distance are left out of the average (at least two are needed), and nothing is said if a run that week has no distance. It reports only; the calorie suggestion does not read it.
+
 Three signals can block a calorie *cut* on the same footing, and the rationale names only the one that fired:
 
 - **Energy:** three or more low-energy days.

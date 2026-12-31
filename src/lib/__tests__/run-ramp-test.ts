@@ -1,0 +1,50 @@
+import type { DailyEntry } from '@/db/schema';
+import { runRamp } from '@/lib/weekly';
+
+import { makeEntry as entry } from './fixtures';
+
+// Reviewed week starts Monday 3 August 2026; the four weeks before it start 6 July.
+const WEEK = '2026-08-03';
+const BEFORE = ['2026-07-06', '2026-07-13', '2026-07-20', '2026-07-27'];
+const run = (date: string, miles: number | null, over: Partial<DailyEntry> = {}) =>
+  entry(date, { runDistanceMi: miles, ...over });
+const prior = (...miles: number[]) => miles.map((m, i) => run(BEFORE[i], m));
+
+it('reports a week more than 30% above the average of the four before it', () => {
+  expect(runRamp([...prior(6, 6, 6, 6), run(WEEK, 5), run('2026-08-09', 4)], WEEK)).toEqual({ miles: 9, average: 6 });
+});
+
+it('says nothing at exactly 30% above, and speaks just past it', () => {
+  // 0.4 + 7.4 is a hair over 7.8 in floating point; noise must not decide the boundary.
+  expect(runRamp([...prior(5.9, 6.1), run(WEEK, 0.4), run('2026-08-04', 7.4)], WEEK)).toBeNull();
+  expect(runRamp([...prior(5.9, 6.1), run(WEEK, 7.81)], WEEK)).not.toBeNull();
+});
+
+it('needs two earlier weeks with a run distance, and averages only those', () => {
+  expect(runRamp([...prior(6), run(WEEK, 20)], WEEK)).toBeNull();
+  // The two weeks without a run are unknown, not zero miles.
+  expect(runRamp([...prior(6, 8), run(WEEK, 10)], WEEK)).toEqual({ miles: 10, average: 7 });
+});
+
+it('looks back four weeks and no further', () => {
+  const older = run('2026-06-29', 100);
+  expect(runRamp([older, ...prior(6, 6), run(WEEK, 9)], WEEK)).toEqual({ miles: 9, average: 6 });
+  expect(runRamp([older, run(BEFORE[0], 6), run(WEEK, 9)], WEEK)).toBeNull();
+});
+
+it.each([
+  ['timed only', { runDurationSec: 1800 }],
+  ['labelled Run only', { workoutType: 'Run' }],
+  ['typed as zero miles but timed', { runDistanceMi: 0, runDurationSec: 1800 }],
+])('says nothing when a run this week has no distance (%s)', (_, over) => {
+  expect(runRamp([...prior(6, 6), run(WEEK, 9), run('2026-08-04', null, over)], WEEK)).toBeNull();
+});
+
+it('leaves an earlier week with an unmeasured run out of the average', () => {
+  const entries = [...prior(6, 6, 2), run('2026-07-21', null, { runDurationSec: 1800 }), run(WEEK, 9)];
+  expect(runRamp(entries, WEEK)).toEqual({ miles: 9, average: 6 });
+});
+
+it('says nothing about a week with no run', () => {
+  expect(runRamp([...prior(6, 6), entry(WEEK, { weight: 224 })], WEEK)).toBeNull();
+});

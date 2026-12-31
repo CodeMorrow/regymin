@@ -94,6 +94,39 @@ export function weeklySummaryForDate(entries: DailyEntry[], date: string): Weekl
   };
 }
 
+const RUN_RAMP_WEEKS = 4;
+const MIN_RUN_RAMP_WEEKS = 2;
+
+/** The week's run miles in hundredths, or null when they are not all known: no run, or a run
+ *  (timed, or labelled Run) without a distance. */
+function weekRunMiles(entries: DailyEntry[], weekStart: string): number | null {
+  let total = 0;
+  for (const e of entriesInWeek(entries, weekStart)) {
+    if (e.runDistanceMi != null && e.runDistanceMi > 0) total += e.runDistanceMi;
+    else if (e.workoutType === 'Run' || hasLoggedRun(e.runDistanceMi, e.runDurationSec)) return null;
+  }
+  return total > 0 ? Math.round(total * 100) : null;
+}
+
+/** The week's miles beside the average of the four weeks before, only when it is more than 30%
+ *  above it. Weeks without a known distance are left out, never counted as zero. */
+export function runRamp(entries: DailyEntry[], weekStart: string): { miles: number; average: number } | null {
+  const miles = weekRunMiles(entries, weekStart);
+  if (miles == null) return null;
+
+  const earlier: number[] = [];
+  for (let back = 1; back <= RUN_RAMP_WEEKS; back++) {
+    const total = weekRunMiles(entries, toDateKey(subDays(parseISO(weekStart), back * 7)));
+    if (total != null) earlier.push(total);
+  }
+  if (earlier.length < MIN_RUN_RAMP_WEEKS) return null;
+
+  const sum = earlier.reduce((a, b) => a + b, 0);
+  // Whole numbers on both sides, so float noise cannot decide exactly 30%.
+  if (miles * earlier.length * 10 <= sum * 13) return null;
+  return { miles: miles / 100, average: sum / earlier.length / 100 };
+}
+
 /**
  * All ISO weeks (Mon-Sun) from the first logged entry through the week containing `asOfDate`
  * (today when omitted), most recent first.

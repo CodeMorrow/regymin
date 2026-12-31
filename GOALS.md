@@ -181,7 +181,7 @@ What is left, from the same training and behavioural review:
   interference pattern and nothing would flag it.
 - **Runs have no structure.** Distance and time are recorded, which is the right minimum,
   but there is no easy/hard distinction and no progression. Ramping volume at the current weight is the
-  main injury risk in the plan and the one activity the app says nothing about.
+  main injury risk in the plan; the weekly review only states a jump of more than 30% in miles.
 - **One target, months away.** The goal is stored and nothing sits between here and there. The
   non-negotiables are process-focused, which is right, but they are framed as compliance
   percentages rather than as things achieved.
