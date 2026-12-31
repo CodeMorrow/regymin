@@ -98,12 +98,12 @@ const RUN_RAMP_WEEKS = 4;
 const MIN_RUN_RAMP_WEEKS = 2;
 
 /** The week's run miles in hundredths, or null when they are not all known: no run, or a run
- *  (timed, or labelled Run) without a distance. */
+ *  (timed, rated, or labelled Run) without a distance. */
 function weekRunMiles(entries: DailyEntry[], weekStart: string): number | null {
   let total = 0;
   for (const e of entriesInWeek(entries, weekStart)) {
     if (e.runDistanceMi != null && e.runDistanceMi > 0) total += e.runDistanceMi;
-    else if (e.workoutType === 'Run' || hasLoggedRun(e.runDistanceMi, e.runDurationSec)) return null;
+    else if (e.workoutType === 'Run' || e.runEffort != null || hasLoggedRun(e.runDistanceMi, e.runDurationSec)) return null;
   }
   return total > 0 ? Math.round(total * 100) : null;
 }

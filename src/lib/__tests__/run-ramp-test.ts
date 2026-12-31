@@ -35,6 +35,7 @@ it('looks back four weeks and no further', () => {
 it.each([
   ['timed only', { runDurationSec: 1800 }],
   ['labelled Run only', { workoutType: 'Run' }],
+  ['rated only', { runEffort: 'Hard' as const }],
   ['typed as zero miles but timed', { runDistanceMi: 0, runDurationSec: 1800 }],
 ])('says nothing when a run this week has no distance (%s)', (_, over) => {
   expect(runRamp([...prior(6, 6), run(WEEK, 9), run('2026-08-04', null, over)], WEEK)).toBeNull();
