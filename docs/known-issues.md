@@ -101,6 +101,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | The settings menu test failed in Pacific/Apia and Kiritimati: its backup instant, noon UTC, was already the next day there. It is now local noon. Tests only | #22 |
 | — | On Schedule, *When* and *Where* stayed editable during a Save and the reload afterwards replaced what was typed then; they lock now. The Settings screens are also tested over a real database (Save, the switches, Reset, restore from file) | #24 |
 | — | On Body and targets, Schedule, and Program and kit, anything typed or picked and not saved was replaced by the stored values on tab return. It is kept now, until a Save, or a restore or Reset that replaces the data. Back still discards it. Not tried on a device | #25 |
+| — | A day's lifts had no stated read order and are now read in the order first logged (a restore renumbers them by name; the screen matches by name, so nothing shows); `reminderTriggers` no longer declares the daily time it ignored | #29 |
 
 ## Open: defects and risks
 
@@ -172,4 +173,4 @@ Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86
 - **Web and Android files are kept on purpose.** `external-link.tsx`, `app-tabs.web.tsx`, `animated-icon.web.tsx`, `use-color-scheme.web.ts`, the `react-native-web` dependency and the `web` and `android` blocks in `app.json` and `eas.json` are not exercised: iOS is the only supported target today (owner, 2026-11-14), and the owner wants room to expand to other platforms later. Nothing about them has been run or checked, so do not assume they work.
 - Four `lib` files (`export-file`, `health-source`, `firebase-rest`, `reminder-source`) import `@/dev/faults`, so production code depends on the dev module (a no-op in production).
 - **Settings screen.** The other four number fields use `decimal-pad`, including the integer age. *Read.*
-- **Query layer.** `serializeWrite` documents that calling it from inside a queued task deadlocks; nothing enforces that. `rowToLiftEntry` casts `variation` to its type without checking it (`queries.ts:344`). `listLiftSets` and `listDailyEntries` (without a limit) read everything. *Read.*
+- **Query layer.** `serializeWrite` documents that calling it from inside a queued task deadlocks; nothing enforces that. `rowToLiftEntry` casts `variation` to its type without checking it (`queries.ts:346`). `listLiftSets` and `listDailyEntries` (without a limit) read everything. *Read.*
