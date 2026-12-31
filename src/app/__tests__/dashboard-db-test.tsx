@@ -105,7 +105,7 @@ it('averages the last seven days and measures them against the saved start and g
   expect(screen.getByText('224.0')).toBeTruthy();
   expect(screen.getByText('Start 240.0')).toBeTruthy();
   expect(screen.getByText('Goal 200.0')).toBeTruthy();
-  expect(screen.getByLabelText('16.0 pounds lost, 24.0 to go')).toBeTruthy();
+  expect(screen.getByLabelText('16.0 pounds lost, 24.0 to go, next milestone 220 pounds, 4.0 away')).toBeTruthy();
   expect(screen.getByText('224.0 lb today')).toBeTruthy();
 });
 

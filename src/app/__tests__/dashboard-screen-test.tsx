@@ -170,7 +170,15 @@ describe('the dashboard', () => {
     expect(screen.getByText('Start 230.0')).toBeTruthy();
     expect(screen.getByText('Goal 195.0')).toBeTruthy();
     // What has gone is spoken with the bar, so VoiceOver is not left with three fragments.
-    expect(screen.getByLabelText('10.0 pounds lost, 25.0 to go')).toBeTruthy();
+    expect(screen.getByLabelText('10.0 pounds lost, 25.0 to go, next milestone 215 pounds, 5.0 away')).toBeTruthy();
+  });
+
+  it('names the next 5 lb step on the way to the goal', async () => {
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(7, 223.4));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(6));
+    await renderDashboard();
+
+    expect(await screen.findByText('Next: 220 lb, 3.4 to go')).toBeTruthy();
   });
 
   it('marks the goal rather than showing a negative number of pounds to go', async () => {
@@ -351,6 +359,8 @@ describe('coming back after a break', () => {
     expect(screen.getByText('220.0')).toBeTruthy();
     expect(screen.getByText(formatDay(ago(9)))).toBeTruthy();
     expect(screen.getByText('One weigh-in restarts your trend')).toBeTruthy();
+    // An old average is shown dated, but is not distance left to a milestone.
+    expect(screen.queryByText(/^Next:/)).toBeNull();
     expect(screen.queryByText(/Log your weight for 7 days/)).toBeNull();
   });
 
