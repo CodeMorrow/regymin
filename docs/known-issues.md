@@ -104,6 +104,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | A day's lifts had no stated read order and are now read in the order first logged (a restore renumbers them by name; the screen matches by name, so nothing shows); `reminderTriggers` no longer declares the daily time it ignored | #29 |
 | — | An upgrade changed the database with no copy of what it was; one is now saved first, exportable from Backup and export, and deleted by Reset (owner's choice, 2026-12-30). Not tried on a device; the next schema change is the first time it runs | #32 |
 | — | A refused number that had come from Apple Health did not say so, and a refused waist could be named while hidden under More. Both are fixed; Save still refuses. Not tried on a device | #33 |
+| — | Today read an average at or under the goal weight as past it, so a goal above the starting weight said *past goal* on the way up, with no milestone. Such a goal is now climbed to | #36 |
 
 ## Open: defects and risks
 
