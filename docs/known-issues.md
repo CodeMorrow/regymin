@@ -102,7 +102,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | On Schedule, *When* and *Where* stayed editable during a Save and the reload afterwards replaced what was typed then; they lock now. The Settings screens are also tested over a real database (Save, the switches, Reset, restore from file) | #24 |
 | — | On Body and targets, Schedule, and Program and kit, anything typed or picked and not saved was replaced by the stored values on tab return. It is kept now, until a Save, or a restore or Reset that replaces the data. Back still discards it. Not tried on a device | #25 |
 | — | A day's lifts had no stated read order and are now read in the order first logged (a restore renumbers them by name; the screen matches by name, so nothing shows); `reminderTriggers` no longer declares the daily time it ignored | #29 |
-| — | An upgrade changed the database with no copy of what it was; one is now saved first, exportable from Backup and export, and deleted by Reset (owner's choice, 2026-12-30). Not tried on a device; the next schema change is the first time it runs | this |
+| — | An upgrade changed the database with no copy of what it was; one is now saved first, exportable from Backup and export, and deleted by Reset (owner's choice, 2026-12-30). Not tried on a device; the next schema change is the first time it runs | #32 |
 
 ## Open: defects and risks
 

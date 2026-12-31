@@ -1704,6 +1704,8 @@ describe('initDatabase — what the provider hands it', () => {
     const db = createTestDb();
     let versionWhenSaved: number | undefined;
     jest.mocked(saveUpgradeCopy).mockImplementationOnce(async (opened) => {
+      // A real export takes a while: the upgrade has to wait for it.
+      await new Promise((resolve) => setTimeout(resolve, 10));
       versionWhenSaved = (await opened.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version;
     });
     await initDatabase(db);

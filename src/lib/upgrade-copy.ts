@@ -41,8 +41,7 @@ export async function saveUpgradeCopy(db: SQLiteDatabase, target: number) {
     try {
       part.write(await db.serializeAsync());
       for (const old of copies()) if (old.name !== part.name) old.delete();
-      // A new object: moving one changes where it points.
-      part.moveSync(new File(Paths.document, name));
+      part.moveSync(copy);
     } catch (error) {
       if (part.exists) part.delete();
       throw error;

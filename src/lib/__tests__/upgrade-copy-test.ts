@@ -11,13 +11,16 @@ jest.mock('expo-file-system', () => ({
     document: {
       list: () => {
         const { File } = jest.requireMock<typeof import('expo-file-system')>('expo-file-system');
-        return [...mockFiles.keys()].map((name) => new File({} as never, name));
+        return [...mockFiles.keys()].map((name) => new File(jest.requireMock<typeof import('expo-file-system')>('expo-file-system').Paths.document, name));
       },
     },
   },
   File: class {
     name: string;
-    constructor(_parent: unknown, mockName: string) {
+    constructor(mockParent: unknown, mockName: string) {
+      const { Paths } = jest.requireMock<typeof import('expo-file-system')>('expo-file-system');
+      // Not the cache, which the system empties when it likes.
+      if (mockParent !== Paths.document) throw new Error('not the documents folder');
       this.name = mockName;
     }
     get exists() {
