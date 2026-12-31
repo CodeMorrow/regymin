@@ -36,7 +36,8 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] The theme is dark and stays dark with the phone set to light mode. (`expo-system-ui` was removed; the dark pin
       should come from `userInterfaceStyle`.)
 - [ ] Settings > *Backup and export* shows *Export copy from before last update*. Export it and keep the file off the
-      phone. *Restore from file* accepts it (restoring it upgrades it again). *Reset all data* deletes it.
+      phone. Choose it in *Restore from file* and check the counts, then **cancel**: restoring would drop anything logged
+      since the upgrade.
 - [ ] Kill the app mid-open once (swipe away during the splash) and reopen. It should still open.
 
 ## Health
@@ -94,19 +95,23 @@ If a step fails after a UI rename, the string it looks for is named in a comment
       weekly change to a tenth.
 - [ ] Lifting: tick some sets, step the date: it asks before discarding.
 - [ ] Open an exercise screen: the estimated max and trend read sensibly.
-- [ ] Log, a run day: tap Hard, save, reopen: it is still chosen. The next Posterior day, Today says so. *Export daily
+- [ ] Log, a run day: tap Hard, save, reopen: it is still chosen. A hard run dated the day before a scheduled Posterior day makes
+      Today, on that day, say *Hard run yesterday, Posterior today* (if the long-run notice also applies, its headline
+      wins and it ends *You marked it hard*). *Export daily
       log* has it under *Run effort*.
 - [ ] Today with a goal weight set: *Next: N lb, X to go* names the next 5 lb step, and with a starting weight also
-      set, *N of M steps done* matches what you would count. VoiceOver reads both with the goal card.
-- [ ] A scheduled Posterior day after a saved run more than 30% longer than your recent average (needs three earlier
-      runs in the 28 days before it): Today says *Long run yesterday, Posterior today*.
-- [ ] A week with over 30% more run miles than the average of the four before it (at least two of them with runs): the review says *Running X mi, up from a Y mi
+      set, *N of M steps done* matches what you would count. VoiceOver reads both with the goal card. Both need recent
+      weigh-ins, and *Next* goes away once the next step would be the goal.
+- [ ] A scheduled Posterior day, with yesterday's run more than 30% longer than your average (needs three runs with a
+      distance in the 28 days before yesterday's): Today says *Long run yesterday, Posterior today*.
+- [ ] A completed week with over 30% more run miles than the average of the four before it (at least two of them with
+      runs, each run with a distance): the review of that week says *Running X mi, up from a Y mi
       average*.
 
 ## Typing and saving
 
-- [ ] Log: a weight of 2285 is refused, naming the field, and nothing is saved. `228,5` saves as 228.5.
-- [ ] Log: an out-of-range waist is refused and *More* opens to show it.
+- [ ] Log: a weight of 2285 is refused, naming the field, and nothing is saved. `228,5` saves as 228.5 (paste it if the keypad has no comma).
+- [ ] Log: type an out-of-range waist, close *More*, tap Save: it is refused and *More* opens to show it.
 - [ ] Settings > Body and targets: Age has the number pad. Type something, switch tabs and come back: it is still there.
       Back discards it.
 
@@ -117,6 +122,13 @@ If a step fails after a UI rename, the string it looks for is named in a comment
       choose the `.db`, the counts in the question are right, the day is back, and reminders still match Settings.
 - [ ] Rotate, background and foreground the app a few times on the Log screen with something typed. Nothing is lost.
 - [ ] Hermes: after the fault menu's *render crash*, the error screen appears and says what failed; *Try Again* works.
+
+## Last of all: Reset
+
+Only once a fresh *Back up database* file is off the phone.
+
+- [ ] *Reset all data*: *Export copy from before last update* is gone. Then *Restore from file* with that backup brings
+      your data back.
 
 ## After the pass
 
