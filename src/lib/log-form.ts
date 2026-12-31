@@ -88,13 +88,17 @@ const COLUMN_OF: Record<HealthKey, Exclude<keyof DailyEntryPatch, 'date'>> = {
   runDuration: 'runDurationSec',
 };
 
-/** The first typed number Save must refuse (item 45), or null. */
-export function logFormProblem(form: LogForm): string | null {
+/** The first typed number Save must refuse (item 45) and the field it sits in, or null. */
+export function logFormProblem(form: LogForm): { key: HealthKey; message: string } | null {
   for (const key of LOG_FIELD_KEYS) {
-    const problem = numberProblem(key, form.values[key]);
-    if (problem) return problem;
+    const message = numberProblem(key, form.values[key]);
+    if (message) return { key, message };
   }
-  return numberProblem('runDistance', form.runDistance) ?? numberProblem('runDuration', form.runDuration);
+  for (const key of ['runDistance', 'runDuration'] as const) {
+    const message = numberProblem(key, form[key]);
+    if (message) return { key, message };
+  }
+  return null;
 }
 
 /**

@@ -385,7 +385,11 @@ export default function LogScreen() {
   const handleSave = () => {
     const problem = logFormProblem(form);
     if (problem) {
-      Alert.alert('Entry not saved', problem);
+      const { key, message } = problem;
+      // The waist field is only on screen while More is open.
+      if (key === 'waistInches') setMoreOpen(true);
+      const source = fromHealth.has(key) ? ' This number came from Apple Health. Type the right one over it.' : '';
+      Alert.alert('Entry not saved', message + source);
       return;
     }
     const entry = formToPatch(date, form, stillCounting);
