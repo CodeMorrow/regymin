@@ -82,6 +82,8 @@ Protein, calories and training are scored for the reviewed week as a pass/fail l
 
 When the reviewed week's run miles are more than 30% above the average of the four weeks before it, the review says so in one line. Weeks without a known distance are left out of the average (at least two are needed), and nothing is said if a run that week has no distance. It reports only; the calorie suggestion does not read it.
 
+A *Total load* card counts the reviewed week's lift days, runs, miles, hard runs and finishers, with the average of the four weeks before under each. It gives no score or verdict. Miles is a dash when a run has no distance, and hard runs when a run is not rated; an average is a dash when any of its four weeks is, or when your records do not reach back four weeks. It reads saved days only.
+
 Three signals can block a calorie *cut* on the same footing, and the rationale names only the one that fired:
 
 - **Energy:** three or more low-energy days.

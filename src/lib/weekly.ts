@@ -3,7 +3,7 @@ import { addDays, parseISO, startOfWeek, subDays } from 'date-fns';
 import type { DailyEntry } from '@/db/schema';
 
 import { toDateKey } from '@/lib/dates';
-import { DEFAULT_TRAINING_DAYS, isTrainingProgram, programForDate } from '@/lib/schedule';
+import { DEFAULT_TRAINING_DAYS, isTrainingProgram, programForDate, RUN_LABEL } from '@/lib/schedule';
 import { hasLoggedRun } from '@/lib/session';
 
 export interface WeeklySummary {
@@ -125,6 +125,66 @@ export function runRamp(entries: DailyEntry[], weekStart: string): { miles: numb
   // Whole numbers on both sides, so float noise cannot decide exactly 30%.
   if (miles * earlier.length * 10 <= sum * 13) return null;
   return { miles: miles / 100, average: sum / earlier.length / 100 };
+}
+
+const LOAD_WEEKS = 4;
+
+/** What a week asked of the body, as counts. Miles is null when a run has no distance, and hard when
+ *  a run is unrated: unrated is not easy. */
+export interface Load {
+  lifts: number;
+  runs: number;
+  miles: number | null;
+  hard: number | null;
+  finishers: number;
+}
+
+function weekLoad(entries: DailyEntry[], weekStart: string, liftDates: readonly string[]): Load {
+  const days = entriesInWeek(entries, weekStart);
+  const lifted = new Set(entriesInWeek(liftDates.map((date) => ({ date })), weekStart).map((d) => d.date));
+  for (const e of days) {
+    if (e.workoutType !== RUN_LABEL && isTrainingProgram(e.workoutType)) lifted.add(e.date);
+  }
+  const runs = days.filter((e) => e.workoutType === RUN_LABEL || hasLoggedRun(e.runDistanceMi, e.runDurationSec));
+  const measured = runs.every((e) => e.runDistanceMi != null && e.runDistanceMi > 0);
+  return {
+    lifts: lifted.size,
+    runs: runs.length,
+    // Summed in hundredths, so float noise cannot show.
+    miles: measured ? runs.reduce((sum, e) => sum + Math.round(e.runDistanceMi! * 100), 0) / 100 : null,
+    hard: runs.every((e) => e.runEffort != null) ? runs.filter((e) => e.runEffort === 'Hard').length : null,
+    finishers: days.filter((e) => e.finisher != null).length,
+  };
+}
+
+/** The week's load and the average of the four weeks before it. An average figure is null when any
+ *  of those weeks does not give it, or records (`recordsFrom` or a lift) do not reach back that far. */
+export function totalLoad(
+  entries: DailyEntry[],
+  weekStart: string,
+  liftDates: readonly string[],
+  recordsFrom: string | null
+): { week: Load; average: Record<keyof Load, number | null> } {
+  const earlier = Array.from({ length: LOAD_WEEKS }, (_, i) =>
+    weekLoad(entries, toDateKey(subDays(parseISO(weekStart), (i + 1) * 7)), liftDates)
+  );
+  const from = toDateKey(subDays(parseISO(weekStart), LOAD_WEEKS * 7));
+  const covered = (recordsFrom != null && recordsFrom <= from) || liftDates.some((date) => date <= from);
+  const average = (key: keyof Load) => {
+    const values = earlier.map((w) => w[key]);
+    if (!covered || values.some((v) => v == null)) return null;
+    return (values as number[]).reduce((sum, v) => sum + v, 0) / LOAD_WEEKS;
+  };
+  return {
+    week: weekLoad(entries, weekStart, liftDates),
+    average: {
+      lifts: average('lifts'),
+      runs: average('runs'),
+      miles: average('miles'),
+      hard: average('hard'),
+      finishers: average('finishers'),
+    },
+  };
 }
 
 const LONG_RUN_DAYS = 28;

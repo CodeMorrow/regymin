@@ -107,6 +107,8 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] A completed week with over 30% more run miles than the average of the four before it (at least two of them with
       runs, each run with a distance): the review of that week says *Running X mi, up from a Y mi
       average*.
+- [ ] The review's *Total load* card shows five counts with a four-week average under each, fits without clipping at
+  large text sizes, and VoiceOver reads each as one item.
 
 ## Typing and saving
 

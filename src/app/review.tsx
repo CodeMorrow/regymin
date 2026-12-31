@@ -87,6 +87,17 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
 
       <Card style={styles.reviewCard}>
         <ThemedText type="sectionTitle" themeColor="textSecondary">
+          Total load
+        </ThemedText>
+        <ThemedView style={styles.statGrid}>
+          {LOAD_ROWS.map(([key, label]) => (
+            <LoadStat key={key} label={label} value={review.load.week[key]} average={review.load.average[key]} miles={key === 'miles'} />
+          ))}
+        </ThemedView>
+      </Card>
+
+      <Card style={styles.reviewCard}>
+        <ThemedText type="sectionTitle" themeColor="textSecondary">
           The three non-negotiables
         </ThemedText>
         {review.nonNegotiables.map((n) => (
@@ -164,6 +175,30 @@ function formatTargetChange(
 }
 
 const EMPTY = '—';
+
+const LOAD_ROWS = [
+  ['lifts', 'Lifts'],
+  ['runs', 'Runs'],
+  ['miles', 'Miles'],
+  ['hard', 'Hard runs'],
+  ['finishers', 'Finishers'],
+] as const;
+
+function LoadStat({ label, value, average, miles }: { label: string; value: number | null; average: number | null; miles: boolean }) {
+  const show = (n: number | null) => (n == null ? EMPTY : miles ? n.toFixed(1) : String(Number(n.toFixed(1))));
+  const say = (n: number | null) => (n == null ? 'unknown' : show(n));
+  return (
+    <ThemedView style={styles.gridStat} accessible accessibilityLabel={`${label} ${say(value)}, 4-week average ${say(average)}`}>
+      <ThemedText type="subtitle">{show(value)}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+        {label}
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+        avg {show(average)}
+      </ThemedText>
+    </ThemedView>
+  );
+}
 
 function GridStat({ label, value }: { label: string; value: string }) {
   return (

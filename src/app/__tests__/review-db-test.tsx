@@ -210,3 +210,18 @@ it('states a week of running well above the four before it', async () => {
 
   expect(screen.getByText('Running 9.0 mi, up from a 6.0 mi average.')).toBeTruthy();
 });
+
+it("shows the week's total load over the four weeks before", async () => {
+  for (const monday of ['2026-07-06', '2026-07-13']) await log(monday, { runDistanceMi: 2, runEffort: 'Easy' });
+  await lift('2026-07-20', 'Full Body');
+  await log(REVIEWED, { runDistanceMi: 3.5, runEffort: 'Hard', finisher: 'Ladder' });
+  await log(day(REVIEWED, 1), { runDistanceMi: 2 });
+  await open();
+
+  expect(screen.getByLabelText('Lifts 0, 4-week average 0.3')).toBeTruthy();
+  expect(screen.getByLabelText('Runs 2, 4-week average 0.5')).toBeTruthy();
+  expect(screen.getByLabelText('Miles 5.5, 4-week average 1.0')).toBeTruthy();
+  // One of this week's runs is unrated, so how many were hard is not known.
+  expect(screen.getByLabelText('Hard runs unknown, 4-week average 0')).toBeTruthy();
+  expect(screen.getByLabelText('Finishers 1, 4-week average 0')).toBeTruthy();
+});
