@@ -2022,6 +2022,26 @@ describe('numbers Save will not take (item 45)', () => {
     expect(screen.queryByLabelText('Waist in in')).toBeNull();
   });
 
+  it('does not blame Health for a typed number because Health filled another', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true });
+    mockedHealth.readHealthDay.mockResolvedValue({ ...NO_HEALTH, steps: 8410 });
+    await renderLog();
+    await screen.findByText('From Health');
+    await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '2285');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    expect(Alert.alert).toHaveBeenCalledWith('Entry not saved', 'Weight has to be between 70 and 600 lb.');
+  });
+
+  it('keeps More open when the refused waist is already showing', async () => {
+    await renderLog();
+    await openMore();
+    await fireEvent.changeText(screen.getByLabelText('Waist in in'), '228');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    expect(screen.getByLabelText('Waist in in')).toBeTruthy();
+  });
+
   it('saves a comma decimal with its tenth', async () => {
     await renderLog();
     await fireEvent.changeText(screen.getByLabelText('Weight in lb'), '228,5');
