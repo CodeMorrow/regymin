@@ -176,9 +176,9 @@ Written down so they are decisions rather than oversights, and kept current: the
 were here — no reminders, no progressive overload tracking, no deload — are all built now.
 What is left, from the same training and behavioural review:
 
-- **Nothing has a view of total load.** Three lifting days plus runs plus optional
-  finishers, all on a deficit. Running hard the day before deadlifts is the classic
-  interference pattern. Today only says so when a saved run yesterday was more than 30% longer
+- **Total load is counted, not judged.** The weekly review counts lift days, runs, miles, hard runs
+  and finishers beside the four weeks before. Running hard the day before deadlifts is the classic
+  interference pattern, and Today only says so when a saved run yesterday was more than 30% longer
   than usual, or you marked it hard, and Posterior is scheduled.
 - **Runs have little structure.** Distance, time and, if you say, easy or hard are recorded,
   but there is no progression. Ramping volume at the current weight is the
