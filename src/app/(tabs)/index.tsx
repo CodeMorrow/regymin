@@ -25,7 +25,7 @@ import {
 import { consistencyExplainer, loggingConsistency } from '@/lib/consistency';
 import { formatDay } from '@/lib/dates';
 import { DELOAD_EVERY_WEEKS, deloadDates, deloadPlan, deloadStatus } from '@/lib/deload';
-import { goalProgress, nextMilestone } from '@/lib/goal';
+import { goalProgress, isGainGoal, nextMilestone } from '@/lib/goal';
 import { strengthSignal, strengthTrends } from '@/lib/strength';
 import { longRunBeforeDeadlifts } from '@/lib/weekly';
 
@@ -40,12 +40,19 @@ export default function DashboardScreen() {
   const toGo = settings ? lbsToGoal(shownAvg, settings.goalWeight) : null;
   const lost = settings ? lbsLost(shownAvg, settings.startWeight) : null;
   // From a current average only: a lapsed one is not distance left today.
-  const milestone = nextMilestone(currentAvg, settings?.goalWeight ?? null);
-  const milestoneLeft = milestone != null && currentAvg != null ? formatWeight(currentAvg - milestone) : null;
+  const milestone = nextMilestone(currentAvg, settings?.goalWeight ?? null, settings?.startWeight ?? null);
+  const milestoneLeft = milestone != null && currentAvg != null ? formatWeight(Math.abs(currentAvg - milestone)) : null;
   const progress = goalProgress(shownAvg, settings?.startWeight ?? null, settings?.goalWeight ?? null);
   // Past goal is read from either; celebrating it waits for a current average.
-  const pastGoal = settings ? hasReachedGoal(shownAvg, settings.goalWeight) : false;
-  const reachedGoal = settings ? hasReachedGoal(currentAvg, settings.goalWeight) : false;
+  const pastGoal = settings ? hasReachedGoal(shownAvg, settings.goalWeight, settings.startWeight) : false;
+  const reachedGoal = settings ? hasReachedGoal(currentAvg, settings.goalWeight, settings.startWeight) : false;
+  // On the way up, weight put on is "gained", not a negative number lost.
+  const sinceStart =
+    lost == null
+      ? ''
+      : lost < 0 && isGainGoal(settings?.startWeight ?? null, settings?.goalWeight ?? null)
+        ? `${formatWeight(-lost)} pounds gained, `
+        : `${formatWeight(lost)} pounds lost, `;
   const phase = trainingPhase(settings?.deficitTarget ?? null);
   // Deload sessions are lighter by instruction, so they are left out of the trend rather
   // than read as strength lost.
@@ -126,7 +133,7 @@ export default function DashboardScreen() {
           <ThemedView
             style={styles.goal}
             accessible
-            accessibilityLabel={`${lost != null ? `${formatWeight(lost)} pounds lost, ` : ''}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}${milestone != null ? `, next milestone ${milestone} pounds, ${milestoneLeft} away` : ''}`}>
+            accessibilityLabel={`${sinceStart}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}${milestone != null ? `, next milestone ${milestone} pounds, ${milestoneLeft} away` : ''}`}>
             {progress != null ? (
               <ThemedView type="backgroundSelected" style={styles.track}>
                 <ThemedView style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: theme.goal }]} />

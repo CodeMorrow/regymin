@@ -1,3 +1,4 @@
+import { isGainGoal } from '@/lib/goal';
 import { differenceInCalendarDays, parseISO, subDays } from 'date-fns';
 
 import type { DailyEntry } from '@/db/schema';
@@ -155,9 +156,9 @@ export function trainingPhase(deficitCalories: number | null): TrainingPhase {
 
 /** True once the average has reached the goal. Compared against the weekly average rather
  *  than a single morning, which can cross the line and be back over it by Thursday. */
-export function hasReachedGoal(currentAvg: number | null, goalWeight: number | null): boolean {
+export function hasReachedGoal(currentAvg: number | null, goalWeight: number | null, startWeight: number | null): boolean {
   if (currentAvg == null || goalWeight == null) return false;
-  return currentAvg <= goalWeight;
+  return isGainGoal(startWeight, goalWeight) ? currentAvg >= goalWeight : currentAvg <= goalWeight;
 }
 
 export function lbsLost(currentAvg: number | null, startWeight: number | null): number | null {

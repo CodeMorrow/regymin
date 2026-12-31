@@ -118,7 +118,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **23. The fault menu ships in `preview` builds.** It is enabled by `EXPO_PUBLIC_FAULT_MENU=1`, set only on the `preview` EAS profile and pinned by a test, so it is not reachable in production; a `preview` build does carry the database fault patcher. *Known: read.*
 
 **Smaller defects**
-- Today reads any average at or under the goal weight as past it (`hasReachedGoal`), so with a goal above your weight it says *past goal* while you are still on the way up, and no milestone shows. *read.*
+- Whether the goal is above or below you is read from the starting weight. With none saved, or after a cut when the goal is raised above your current weight but stays under the old starting weight, Today still reads *past goal*; set the starting weight to where the gain begins. *read.*
 - On the Log screen, the button reads *Saved* only until the next load: switching tabs and coming back reloads the day and it reads *Save* again though nothing is unsaved. Left as it is on purpose: the verb is not a claim, saving again rewrites the same row, and a button that stayed "Saved" across a reload would be claiming something the reload did not check. *review.*
 - When the database cannot be opened the error boundary offers only *Try Again* (it now shows what failed, #47) and no export. A failed upgrade now closes its connection, so retrying no longer accumulates them. Not run against the native SQLite on a device. *review.*
 

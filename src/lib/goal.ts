@@ -21,12 +21,22 @@ export function movesTowardGoal(avg: number, change: number, goal: number | null
 
 const MILESTONE_LB = 5;
 
+/** A goal above the starting weight is one to climb to. With no starting weight it is read as a cut. */
+export function isGainGoal(start: number | null, goal: number | null): boolean {
+  return start != null && goal != null && goal > start;
+}
+
 /**
- * The next round 5 lb below the current average on the way down to the goal. Null when that step is
- * the goal or beyond it. Judged by the tenth on screen.
+ * The next round 5 lb past the current average on the way to the goal: below it on a cut, above it
+ * on a gain. Null when that step is the goal or beyond it. Judged by the tenth on screen.
  */
-export function nextMilestone(current: number | null, goal: number | null): number | null {
+export function nextMilestone(current: number | null, goal: number | null, start: number | null): number | null {
   if (current == null || goal == null) return null;
-  const next = (Math.ceil(Number(formatWeight(current)) / MILESTONE_LB) - 1) * MILESTONE_LB;
-  return next > goal ? next : null;
+  const steps = Number(formatWeight(current)) / MILESTONE_LB;
+  if (isGainGoal(start, goal)) {
+    const above = (Math.floor(steps) + 1) * MILESTONE_LB;
+    return above < goal ? above : null;
+  }
+  const below = (Math.ceil(steps) - 1) * MILESTONE_LB;
+  return below > goal ? below : null;
 }
