@@ -187,6 +187,18 @@ export function totalLoad(
   };
 }
 
+/** 10% above the average run miles of the four weeks ending with `weekStart`, leaving out weeks
+ *  without a known distance; null with fewer than two. A guide only, never scored. */
+export function nextRunCeiling(entries: DailyEntry[], weekStart: string): number | null {
+  const totals: number[] = [];
+  for (let back = 0; back < RUN_RAMP_WEEKS; back++) {
+    const total = weekRunMiles(entries, toDateKey(subDays(parseISO(weekStart), back * 7)));
+    if (total != null) totals.push(total);
+  }
+  if (totals.length < MIN_RUN_RAMP_WEEKS) return null;
+  return (totals.reduce((a, b) => a + b, 0) * 11) / (totals.length * 1000);
+}
+
 const LONG_RUN_DAYS = 28;
 const MIN_EARLIER_RUNS = 3;
 

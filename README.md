@@ -84,6 +84,8 @@ When the reviewed week's run miles are more than 30% above the average of the fo
 
 A *Total load* card counts the reviewed week's lift days, runs, miles, hard runs and finishers, with the average of the four weeks before under each. It gives no score or verdict. Miles is a dash when a run has no distance, and hard runs when a run is not rated; an average is a dash when any of its four weeks is, or when your records do not reach back four weeks. It reads saved days only.
 
+Under it, *Up to about X mi next week keeps the build gradual* is 10% above the average run miles of the reviewed week and the three before it. Weeks without a known distance are left out, and at least two are needed. Nothing is scored against it.
+
 Three signals can block a calorie *cut* on the same footing, and the rationale names only the one that fired:
 
 - **Energy:** three or more low-energy days.
