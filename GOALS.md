@@ -179,9 +179,9 @@ What is left, from the same training and behavioural review:
 - **Nothing has a view of total load.** Three lifting days plus runs plus optional
   finishers, all on a deficit. Running hard the day before deadlifts is the classic
   interference pattern. Today only says so when a saved run yesterday was more than 30% longer
-  than usual and Posterior is scheduled.
-- **Runs have no structure.** Distance and time are recorded, which is the right minimum,
-  but there is no easy/hard distinction and no progression. Ramping volume at the current weight is the
+  than usual, or you marked it hard, and Posterior is scheduled.
+- **Runs have little structure.** Distance, time and, if you say, easy or hard are recorded,
+  but there is no progression. Ramping volume at the current weight is the
   main injury risk in the plan; the weekly review only states a jump of more than 30% in miles.
 - **One target, months away.** Today names the next 5 lb step under the goal bar and counts the
   steps already done. The non-negotiables are process-focused, which is

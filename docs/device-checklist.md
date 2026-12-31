@@ -92,6 +92,7 @@ If a step fails after a UI rename, the string it looks for is named in a comment
       weekly change to a tenth.
 - [ ] Lifting: tick some sets, step the date: it asks before discarding.
 - [ ] Open an exercise screen: the estimated max and trend read sensibly.
+- [ ] Log, a run day: tap Hard, save, reopen: it is still chosen. The next Posterior day, Today says so.
 
 ## Everything else
 

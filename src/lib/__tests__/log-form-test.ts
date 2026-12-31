@@ -6,6 +6,7 @@ import {
   entryToForm,
   formToPatch,
   logFormProblem,
+  showsRun,
   healthFilledKeys,
   healthTotalsStillCounting,
   type HealthKey,
@@ -25,6 +26,7 @@ function blankForm(over: Partial<LogForm> = {}): LogForm {
     lifeHappened: false,
     runDistance: '',
     runDuration: '',
+    runEffort: '',
     notes: '',
     ...over,
   };
@@ -114,6 +116,7 @@ describe('formToPatch', () => {
       workoutType: 'Run',
       runDistanceMi: null,
       runDurationSec: null,
+      runEffort: null,
       notes: null,
     });
   });
@@ -374,5 +377,21 @@ describe('logFormProblem (item 45)', () => {
   it('names the field it refused', () => {
     expect(logFormProblem({ ...blank, values: { ...blank.values, waistInches: '228' } })?.key).toBe('waistInches');
     expect(logFormProblem({ ...blank, runDuration: '1,500' })?.key).toBe('runDuration');
+  });
+});
+
+describe('how hard a run was', () => {
+  it('shows what is stored and writes what is chosen', () => {
+    const form = entryToForm(makeEntry(DATE, { runDistanceMi: 3, runEffort: 'Hard' }), 'Run');
+    expect(form.runEffort).toBe('Hard');
+    expect(formToPatch(DATE, form).runEffort).toBe('Hard');
+    expect(entryToForm(makeEntry(DATE), 'Run').runEffort).toBe('');
+  });
+
+  it('keeps a stored rating, and its card, on a day that has lost the run', () => {
+    // A run only Health knew of is not saved while the day is counting, so the rating can be all there is.
+    const form = entryToForm(makeEntry(DATE, { runEffort: 'Hard' }), 'Full Body');
+    expect(showsRun(form)).toBe(true);
+    expect(formToPatch(DATE, form).runEffort).toBe('Hard');
   });
 });

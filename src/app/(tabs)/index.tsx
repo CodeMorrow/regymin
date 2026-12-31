@@ -27,7 +27,7 @@ import { formatDay } from '@/lib/dates';
 import { DELOAD_EVERY_WEEKS, deloadDates, deloadPlan, deloadStatus } from '@/lib/deload';
 import { goalProgress, goalSteps, isGainGoal, nextMilestone } from '@/lib/goal';
 import { strengthSignal, strengthTrends } from '@/lib/strength';
-import { longRunBeforeDeadlifts } from '@/lib/weekly';
+import { hardRunBeforeDeadlifts, longRunBeforeDeadlifts } from '@/lib/weekly';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -67,6 +67,7 @@ export default function DashboardScreen() {
   const deloadNow = useMemo(() => deloadStatus(trainingDates, today), [trainingDates, today]);
   const deload = deloadPlan(deloadNow);
   const longRun = settings ? longRunBeforeDeadlifts(entries, today, settings.trainingDays) : null;
+  const hardRun = settings ? hardRunBeforeDeadlifts(entries, today, settings.trainingDays) : false;
   const consistency = useMemo(
     () => loggingConsistency(entries, { asOfDate: today, firstEntryDate }),
     [entries, today, firstEntryDate]
@@ -220,8 +221,10 @@ export default function DashboardScreen() {
       {longRun ? (
         <PlanCard
           headline="Long run yesterday, Posterior today"
-          rationale={`You ran ${longRun.miles.toFixed(1)} mi yesterday. Your runs in the 28 days before averaged ${longRun.average.toFixed(1)} mi.`}
+          rationale={`You ran ${longRun.miles.toFixed(1)} mi yesterday. Your runs in the 28 days before averaged ${longRun.average.toFixed(1)} mi.${hardRun ? ' You marked it hard.' : ''}`}
         />
+      ) : hardRun ? (
+        <PlanCard headline="Hard run yesterday, Posterior today" rationale="You marked yesterday's run as hard." />
       ) : null}
 
       {deload ? (

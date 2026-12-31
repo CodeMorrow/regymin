@@ -1,5 +1,6 @@
 import type { DailyEntryPatch } from '@/db/queries';
-import type { DailyEntry } from '@/db/schema';
+import type { DailyEntry, RunEffort } from '@/db/schema';
+import { RUN_LABEL } from '@/lib/schedule';
 import { formatDuration, numberProblem, parseDurationInput, parseIntInput, parseNumberInput } from '@/lib/calculations';
 
 /** The seven value fields on the Log screen. Each is the name of the `DailyEntry` property it shows. */
@@ -27,6 +28,8 @@ export interface LogForm {
   lifeHappened: boolean;
   runDistance: string;
   runDuration: string;
+  /** Empty string means not rated, as `energy`. */
+  runEffort: string;
   notes: string;
 }
 
@@ -40,6 +43,7 @@ export function blankDailyEntry(date: string): DailyEntry {
     lifeHappened: false,
     runDistanceMi: null,
     runDurationSec: null,
+    runEffort: null,
     finisher: null,
     calories: null,
     protein: null,
@@ -71,6 +75,7 @@ export function entryToForm(entry: DailyEntry, defaultWorkoutType: string): LogF
     lifeHappened: entry.lifeHappened,
     runDistance: entry.runDistanceMi?.toString() ?? '',
     runDuration: formatDuration(entry.runDurationSec),
+    runEffort: entry.runEffort ?? '',
     notes: entry.notes ?? '',
   };
 }
@@ -87,6 +92,11 @@ const COLUMN_OF: Record<HealthKey, Exclude<keyof DailyEntryPatch, 'date'>> = {
   runDistance: 'runDistanceMi',
   runDuration: 'runDurationSec',
 };
+
+/** Whether the form has a run on it: the day is labelled one, or a distance, time or rating is filled. */
+export function showsRun(form: Pick<LogForm, 'workoutType' | 'runDistance' | 'runDuration' | 'runEffort'>): boolean {
+  return form.workoutType === RUN_LABEL || form.runDistance !== '' || form.runDuration !== '' || form.runEffort !== '';
+}
 
 /** The first typed number Save must refuse (item 45) and the field it sits in, or null. */
 export function logFormProblem(form: LogForm): { key: HealthKey; message: string } | null {
@@ -122,6 +132,7 @@ export function formToPatch(date: string, form: LogForm, leaveOut: ReadonlySet<H
     workoutType: form.workoutType,
     runDistanceMi: parseNumberInput(form.runDistance),
     runDurationSec: parseDurationInput(form.runDuration),
+    runEffort: (form.runEffort || null) as RunEffort | null,
     // `finisher` is deliberately absent. The wheel owns that column and writes it the
     // moment it lands; including it here would write the screen's copy back over a
     // finisher spun on the Lifting screen since the screen was last read.

@@ -16,6 +16,7 @@ function day(date: string, over: Partial<DailyEntry> = {}): DailyEntry {
     water: null,
     sleepHours: null,
     sleepQuality: null,
+    runEffort: null,
     steps: null,
     energyRating: null,
     workoutType: null,
