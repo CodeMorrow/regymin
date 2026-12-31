@@ -1,3 +1,5 @@
+import { formatWeight } from '@/lib/measure';
+
 /**
  * The share of the way from the starting weight to the goal, 0 to 1, in either direction. Null when
  * there is no distance to draw.
@@ -15,4 +17,16 @@ export function movesTowardGoal(avg: number, change: number, goal: number | null
   if (goal == null) return null;
   const moved = Math.abs(avg - goal) - Math.abs(avg - change - goal);
   return moved === 0 ? null : moved < 0;
+}
+
+const MILESTONE_LB = 5;
+
+/**
+ * The next round 5 lb below the current average on the way down to the goal. Null when that step is
+ * the goal or beyond it. Judged by the tenth on screen.
+ */
+export function nextMilestone(current: number | null, goal: number | null): number | null {
+  if (current == null || goal == null) return null;
+  const next = (Math.ceil(Number(formatWeight(current)) / MILESTONE_LB) - 1) * MILESTONE_LB;
+  return next > goal ? next : null;
 }

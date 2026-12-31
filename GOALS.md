@@ -182,9 +182,9 @@ What is left, from the same training and behavioural review:
 - **Runs have no structure.** Distance and time are recorded, which is the right minimum,
   but there is no easy/hard distinction and no progression. Ramping volume at the current weight is the
   main injury risk in the plan; the weekly review only states a jump of more than 30% in miles.
-- **One target, months away.** The goal is stored and nothing sits between here and there. The
-  non-negotiables are process-focused, which is right, but they are framed as compliance
-  percentages rather than as things achieved.
+- **One target, months away.** Today names the next 5 lb step under the goal bar, but nothing
+  yet marks what has been done along the way. The non-negotiables are process-focused, which is
+  right, but they are framed as compliance percentages rather than as things achieved.
 - **The activity multiplier is fixed at 1.45.** It does not move with the schedule, and
   steps are recorded but never used in it. Left alone deliberately — the weekly trend
   correction measures the answer instead of predicting it — but worth revisiting now that

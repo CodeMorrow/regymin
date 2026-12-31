@@ -1,4 +1,4 @@
-import { goalProgress, movesTowardGoal } from '@/lib/goal';
+import { goalProgress, movesTowardGoal, nextMilestone } from '@/lib/goal';
 
 describe('how far along the goal bar is', () => {
   it('is the share of the distance from the start to the goal', () => {
@@ -35,5 +35,38 @@ describe('movesTowardGoal', () => {
     expect(movesTowardGoal(228, -1, null)).toBeNull();
     expect(movesTowardGoal(228, 0, 180)).toBeNull();
     expect(movesTowardGoal(179, -2, 180)).toBeNull();
+  });
+});
+
+describe('the next milestone on the way down', () => {
+  it.each([
+    [223.4, 195, 220],
+    // Standing on one, the next is the one below it.
+    [220, 195, 215],
+    // Judged by the tenth on screen, so 220.04 is standing on 220 and 220.05 is not.
+    [220.04, 195, 215],
+    [220.05, 195, 220],
+    [203, 197, 200],
+    // A mean that lands just under the half: the screen reads 205.0, so it is standing on 205.
+    [205.04999999999998, 195, 200],
+  ])('from %s toward %s is %s', (current, goal, next) => {
+    expect(nextMilestone(current, goal)).toBe(next);
+  });
+
+  it.each([
+    // The next step is the goal itself, or past it.
+    [199, 195],
+    [203, 200],
+    // At the goal, past it, or a goal above you.
+    [195, 195],
+    [192, 195],
+    [180, 195],
+  ])('from %s toward %s is nothing', (current, goal) => {
+    expect(nextMilestone(current, goal)).toBeNull();
+  });
+
+  it('is nothing without both numbers', () => {
+    expect(nextMilestone(null, 195)).toBeNull();
+    expect(nextMilestone(220, null)).toBeNull();
   });
 });

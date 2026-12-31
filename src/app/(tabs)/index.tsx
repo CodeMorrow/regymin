@@ -25,7 +25,7 @@ import {
 import { consistencyExplainer, loggingConsistency } from '@/lib/consistency';
 import { formatDay } from '@/lib/dates';
 import { DELOAD_EVERY_WEEKS, deloadDates, deloadPlan, deloadStatus } from '@/lib/deload';
-import { goalProgress } from '@/lib/goal';
+import { goalProgress, nextMilestone } from '@/lib/goal';
 import { strengthSignal, strengthTrends } from '@/lib/strength';
 
 export default function DashboardScreen() {
@@ -38,6 +38,9 @@ export default function DashboardScreen() {
   const shownAvg = currentAvg ?? lapsed?.avg ?? null;
   const toGo = settings ? lbsToGoal(shownAvg, settings.goalWeight) : null;
   const lost = settings ? lbsLost(shownAvg, settings.startWeight) : null;
+  // From a current average only: a lapsed one is not distance left today.
+  const milestone = nextMilestone(currentAvg, settings?.goalWeight ?? null);
+  const milestoneLeft = milestone != null && currentAvg != null ? formatWeight(currentAvg - milestone) : null;
   const progress = goalProgress(shownAvg, settings?.startWeight ?? null, settings?.goalWeight ?? null);
   // Past goal is read from either; celebrating it waits for a current average.
   const pastGoal = settings ? hasReachedGoal(shownAvg, settings.goalWeight) : false;
@@ -121,7 +124,7 @@ export default function DashboardScreen() {
           <ThemedView
             style={styles.goal}
             accessible
-            accessibilityLabel={`${lost != null ? `${formatWeight(lost)} pounds lost, ` : ''}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}`}>
+            accessibilityLabel={`${lost != null ? `${formatWeight(lost)} pounds lost, ` : ''}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}${milestone != null ? `, next milestone ${milestone} pounds, ${milestoneLeft} away` : ''}`}>
             {progress != null ? (
               <ThemedView type="backgroundSelected" style={styles.track}>
                 <ThemedView style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: theme.goal }]} />
@@ -138,6 +141,11 @@ export default function DashboardScreen() {
                 {settings?.goalWeight != null ? `Goal ${formatWeight(settings.goalWeight)}` : ''}
               </ThemedText>
             </ThemedView>
+            {milestone != null ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {`Next: ${milestone} lb, ${milestoneLeft} to go`}
+              </ThemedText>
+            ) : null}
           </ThemedView>
         ) : null}
       </Card>
