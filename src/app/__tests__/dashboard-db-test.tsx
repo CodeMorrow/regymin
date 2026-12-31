@@ -233,3 +233,17 @@ it('claims nothing when the database cannot be read, and reads again on Try agai
   await waitFor(() => expect(screen.getByText('224.0')).toBeTruthy());
   expect(screen.queryByText("Couldn't load your numbers")).toBeNull();
 });
+
+it('notes a long run only when the saved schedule puts Posterior today', async () => {
+  for (const date of ['2026-07-24', '2026-07-31', '2026-08-07']) await log(date, { runDistanceMi: 3 });
+  await log('2026-08-13', { runDistanceMi: 5.2 });
+  // Wednesday and Friday: Friday, today, is the second session, so Posterior.
+  await save({ trainingDays: [3, 5] });
+  await open();
+  expect(screen.getByText('Long run yesterday, Posterior today')).toBeTruthy();
+
+  // Monday, Wednesday, Friday deals Push/Pull today.
+  await save({ trainingDays: [1, 3, 5] });
+  await comeBack();
+  await waitFor(() => expect(screen.queryByText('Long run yesterday, Posterior today')).toBeNull());
+});

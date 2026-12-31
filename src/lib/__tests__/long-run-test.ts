@@ -30,6 +30,11 @@ describe('a long run the day before Posterior', () => {
     expect(notice([...EARLIER.slice(1), run('2026-10-20', null), run('2026-11-09', 6)])).toBeNull();
   });
 
+  it('averages however many runs there are, leaving a saved 0 out', () => {
+    const entries = [...EARLIER, run('2026-10-13', 5), run('2026-10-21', 0), run('2026-11-09', 6)];
+    expect(notice(entries)).toEqual({ miles: 6, average: 3.5 });
+  });
+
   it('is about yesterday only', () => {
     expect(notice([...EARLIER, run('2026-11-08', 9)])).toBeNull();
     expect(notice([...EARLIER, run(TODAY, 9)])).toBeNull();
