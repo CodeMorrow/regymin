@@ -110,11 +110,13 @@ it('averages the last seven days and measures them against the saved start and g
 });
 
 it('reaches back past the fetch window for the last average there was', async () => {
-  await logDays('2026-05-01', 9, { weight: 230 });
+  // The average is over 3 to 9 May: four days at 240 and three at 230.
+  await logDays('2026-05-01', 6, { weight: 240 });
+  await logDays('2026-05-07', 3, { weight: 230 });
   await open();
 
   expect(screen.getByText('Last 7-day average')).toBeTruthy();
-  expect(screen.getByText('230.0')).toBeTruthy();
+  expect(screen.getByText('235.7')).toBeTruthy();
   expect(screen.getByText('May 9')).toBeTruthy();
   expect(screen.getByText('One weigh-in restarts your trend')).toBeTruthy();
 });
@@ -129,8 +131,8 @@ it('counts days with a weight or calories in them, from the first one saved', as
 });
 
 it('scores last week against the saved targets, training days and lifts', async () => {
-  // Not the default three, so the screen has to have read them.
-  await save({ trainingDays: [1, 2, 3, 5] });
+  // Not the defaults, so the screen has to have read them.
+  await save({ trainingDays: [1, 2, 3, 5], runDays: [6] });
   await logDays('2026-07-20', 21, { protein: 210, calories: 2000 });
   await lift('2026-08-03');
   await lift('2026-08-03', 'Posterior', 100, 'Barbell Deadlift');
@@ -139,7 +141,23 @@ it('scores last week against the saved targets, training days and lifts', async 
 
   expect(screen.getByText('Consider a small cut')).toBeTruthy();
   expect(screen.getByLabelText('Protein, 7 of 7, met')).toBeTruthy();
-  expect(screen.getByLabelText('Training, 1 of 4, missed')).toBeTruthy();
+  expect(screen.getByLabelText('Training, 1 of 5, missed')).toBeTruthy();
+});
+
+it('scores calories against the saved deficit', async () => {
+  // A 1000 deficit puts the target under 2000; the default 500 would not.
+  await save({ deficitTarget: 1000 });
+  await logDays('2026-08-03', 7, { calories: 2000 });
+  await open();
+
+  expect(screen.getByLabelText('Calories, 0 of 7, missed')).toBeTruthy();
+});
+
+it('gives a week’s notice of a deload', async () => {
+  await hardWeeks('2026-07-20', 3);
+  await open();
+
+  expect(screen.getByText('Next week is a deload — week 4 of 5')).toBeTruthy();
 });
 
 it('counts deload weeks over every training week, however far back', async () => {
