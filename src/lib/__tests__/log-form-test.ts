@@ -25,6 +25,7 @@ function blankForm(over: Partial<LogForm> = {}): LogForm {
     lifeHappened: false,
     runDistance: '',
     runDuration: '',
+    runEffort: '',
     notes: '',
     ...over,
   };
@@ -114,6 +115,7 @@ describe('formToPatch', () => {
       workoutType: 'Run',
       runDistanceMi: null,
       runDurationSec: null,
+      runEffort: null,
       notes: null,
     });
   });
@@ -374,5 +376,24 @@ describe('logFormProblem (item 45)', () => {
   it('names the field it refused', () => {
     expect(logFormProblem({ ...blank, values: { ...blank.values, waistInches: '228' } })?.key).toBe('waistInches');
     expect(logFormProblem({ ...blank, runDuration: '1,500' })?.key).toBe('runDuration');
+  });
+});
+
+describe('how hard a run was', () => {
+  it('shows what is stored and writes what is chosen', () => {
+    const form = entryToForm(makeEntry(DATE, { runDistanceMi: 3, runEffort: 'Hard' }), 'Run');
+    expect(form.runEffort).toBe('Hard');
+    expect(formToPatch(DATE, form).runEffort).toBe('Hard');
+    expect(entryToForm(makeEntry(DATE), 'Run').runEffort).toBe('');
+  });
+
+  it.each([
+    ['a day labelled Run', { workoutType: 'Run' }, 'Easy'],
+    ['a distance', { runDistance: '3' }, 'Easy'],
+    ['a time', { runDuration: '30' }, 'Easy'],
+    ['no run at all', {}, null],
+  ])('is kept with %s', (_, fields, stored) => {
+    const form = { ...entryToForm(makeEntry(DATE), 'Full Body'), runEffort: 'Easy', ...fields };
+    expect(formToPatch(DATE, form).runEffort).toBe(stored);
   });
 });

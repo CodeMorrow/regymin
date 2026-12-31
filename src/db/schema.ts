@@ -10,6 +10,9 @@ export const DB_NAME = 'regymin.db';
  *  programs are `ProgramName` in constants/exercises. */
 export type DayType = string;
 
+export const RUN_EFFORTS = ['Easy', 'Hard'] as const;
+export type RunEffort = (typeof RUN_EFFORTS)[number];
+
 export interface DailyEntry {
   date: string; // YYYY-MM-DD, primary key
   weight: number | null; // lb
@@ -43,6 +46,8 @@ export interface DailyEntry {
    *  timed but did not measure is still a run. Pace is derived from the two and never
    *  stored -- see `runPace`. */
   runDurationSec: number | null;
+  /** How hard the run felt. Null when you did not say: unrated, never easy. */
+  runEffort: RunEffort | null;
   /** The finisher circuit you landed on, or null. There is no "skipped" value: the wheel
    *  has no skip wedge, and ending a session without spinning is the absence of a
    *  finisher rather than a finisher named after a refusal. */
@@ -144,7 +149,7 @@ export interface BackupPayload {
 /** Bump this and append a matching step to `MIGRATIONS` for every schema change.
  *  Steps run in sequence, each in its own transaction with the version it ends on, so a database
  *  created at any older version catches up by replaying only the steps it hasn't seen yet. */
-export const DATABASE_VERSION = 15;
+export const DATABASE_VERSION = 16;
 
 /**
  * Every step from one version to the next, indexed by the version it starts from.
@@ -354,6 +359,11 @@ export const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
     DROP TABLE lift_entries;
     ALTER TABLE lift_entries_v15 RENAME TO lift_entries;
     `);
+  },
+  // v15 -> v16
+  async (db) => {
+    // Nullable with no default: a run you did not rate is unrated, not easy.
+    await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN run_effort TEXT;`);
   },
 ];
 

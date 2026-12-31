@@ -12,6 +12,7 @@ import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { Spacing } from '@/constants/theme';
+import { RUN_EFFORTS } from '@/db/schema';
 import { useTheme } from '@/hooks/use-theme';
 import { useFollowToday } from '@/hooks/use-follow-today';
 import { useToday } from '@/hooks/use-today';
@@ -44,6 +45,7 @@ import {
   type HealthKey,
   type LogFieldKey,
   type LogForm,
+  showsRun,
 } from '@/lib/log-form';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
@@ -123,7 +125,7 @@ export default function LogScreen() {
   const [form, setForm] = useState<LogForm>(() =>
     entryToForm(blankDailyEntry(date), workoutTypeForDate(date, DEFAULT_TRAINING_DAYS))
   );
-  const { values, workoutType, energy, sleepQuality, lifeHappened, runDistance, runDuration, notes } = form;
+  const { values, workoutType, energy, sleepQuality, lifeHappened, runDistance, runDuration, runEffort, notes } = form;
   /** Written by the wheel, shown here, never editable as text -- a field would let the log
    *  disagree with what you actually spun. */
   const [finisher, setFinisher] = useState<string | null>(null);
@@ -177,7 +179,7 @@ export default function LogScreen() {
   // controlled vocabulary), show it as an extra selectable chip instead of hiding it.
   // The run card appears when the day is a run, or when one is already logged -- so an
   // unplanned run is still recordable, without two fields sitting on every other day.
-  const showRun = workoutType === RUN_LABEL || runDistance !== '' || runDuration !== '';
+  const showRun = showsRun(form);
   // Totals still marked "from Health" on a day that is not over are shown but not saved: Health only
   // fills blanks, so a total saved now would stay at its current value for good.
   const stillCounting = useMemo(() => healthTotalsStillCounting(date, healthReadOn, fromHealth), [date, healthReadOn, fromHealth]);
@@ -550,6 +552,17 @@ export default function LogScreen() {
           <ThemedText type={pace ? 'defaultBold' : 'small'} themeColor={pace ? 'accent' : 'textMuted'}>
             {pace ? `${pace} pace` : 'Pace shows once distance and time are both in.'}
           </ThemedText>
+          <SegmentedControl
+            options={RUN_EFFORTS}
+            value={runEffort}
+            // Re-tapping clears back to unrated, matching the energy scale.
+            onChange={(v) => {
+              markDirty();
+              setForm((prev) => ({ ...prev, runEffort: prev.runEffort === v ? '' : v }));
+            }}
+            accessibilityLabelFor={(v) => `${v} run`}
+            disabled={locked}
+          />
         </Card>
       ) : null}
 

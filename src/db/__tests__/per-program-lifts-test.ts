@@ -7,7 +7,7 @@ import {
   replaceAllData,
   upsertLiftEntry,
 } from '@/db/queries';
-import { MIGRATIONS, migrateDbIfNeeded, type DayType, type LiftEntry } from '@/db/schema';
+import { DATABASE_VERSION, MIGRATIONS, migrateDbIfNeeded, type DayType, type LiftEntry } from '@/db/schema';
 import { buildBackup, encodeBackup, parseBackup } from '@/lib/cloud-backup';
 
 import { createTestDb, userVersion } from './test-db';
@@ -74,7 +74,7 @@ describe('one row per date, program and exercise', () => {
 
     await migrateDbIfNeeded(db);
 
-    expect(userVersion(db)).toBe(15);
+    expect(userVersion(db)).toBe(DATABASE_VERSION);
     expect(await listAllLiftEntries(db)).toEqual(before);
     await upsertLiftEntry(db, { ...lift('2026-08-10', 'Upper Body', 0), exerciseName: 'Pull-ups' });
     expect(await listAllLiftEntries(db)).toHaveLength(2);

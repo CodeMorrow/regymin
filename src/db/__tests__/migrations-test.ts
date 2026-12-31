@@ -30,7 +30,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, seedV10Schema, seedV11Schema, seedV12Schema, seedV13Schema, userVersion } from './test-db';
 
-const CURRENT_VERSION = 15;
+const CURRENT_VERSION = 16;
 
 jest.mock('@/lib/upgrade-copy', () => ({ saveUpgradeCopy: jest.fn(async () => {}) }));
 
@@ -52,6 +52,7 @@ const HEAD_SCHEMA: Record<string, [name: string, type: string, notNull: number, 
     ['protein', 'INTEGER', 0, null, 0],
     ['run_distance_mi', 'REAL', 0, null, 0],
     ['run_duration_sec', 'INTEGER', 0, null, 0],
+    ['run_effort', 'TEXT', 0, null, 0],
     ['sleep_hours', 'REAL', 0, null, 0],
     ['sleep_quality', 'INTEGER', 0, null, 0],
     ['steps', 'INTEGER', 0, null, 0],
@@ -949,6 +950,7 @@ describe('migrateDbIfNeeded — safety', () => {
       lifeHappened: false,
       runDistanceMi: null,
       runDurationSec: null,
+      runEffort: null,
       finisher: null,
       notes: null,
     });
@@ -989,6 +991,7 @@ describe('queries round-trip on the migrated schema', () => {
     weight: null,
     waistInches: null,
     sleepQuality: null,
+  runEffort: null,
     lifeHappened: false,
     runDistanceMi: null,
     runDurationSec: null,
@@ -1022,6 +1025,7 @@ describe('queries round-trip on the migrated schema', () => {
       lifeHappened: false,
       runDistanceMi: null,
       runDurationSec: null,
+      runEffort: null,
       finisher: null,
       notes: 'good session',
     };
@@ -1052,6 +1056,7 @@ describe('queries round-trip on the migrated schema', () => {
       lifeHappened: false,
       runDistanceMi: null,
       runDurationSec: null,
+      runEffort: null,
       finisher: null,
       notes: 'first',
     });
@@ -1071,6 +1076,7 @@ describe('queries round-trip on the migrated schema', () => {
       lifeHappened: true,
       runDistanceMi: null,
       runDurationSec: null,
+      runEffort: null,
       finisher: null,
       notes: 'second',
     };
@@ -1737,4 +1743,14 @@ describe('initDatabase — what the provider hands it', () => {
     expect(closeAsync).not.toHaveBeenCalled();
     expect(userVersion(db)).toBe(DATABASE_VERSION);
   });
+});
+
+it('stores how hard a run was, and reads an unrated run as null', async () => {
+  const db = createTestDb();
+  await migrateDbIfNeeded(db);
+  await upsertDailyEntry(db, { date: '2026-08-10', runEffort: 'Hard' });
+  await upsertDailyEntry(db, { date: '2026-08-11', runDistanceMi: 3 });
+
+  expect((await getDailyEntry(db, '2026-08-10'))?.runEffort).toBe('Hard');
+  expect((await getDailyEntry(db, '2026-08-11'))?.runEffort).toBeNull();
 });

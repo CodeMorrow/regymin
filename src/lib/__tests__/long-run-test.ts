@@ -1,4 +1,4 @@
-import { longRunBeforeDeadlifts } from '@/lib/weekly';
+import { hardRunBeforeDeadlifts, longRunBeforeDeadlifts } from '@/lib/weekly';
 import { makeEntry } from './fixtures';
 
 // 2026-11-10 is a Tuesday: the second of Mon/Tue/Fri, so Posterior.
@@ -46,5 +46,26 @@ describe('a long run the day before Posterior', () => {
     // Full Body, then no training day at all.
     expect(notice(entries, TODAY, [2])).toBeNull();
     expect(notice(entries, TODAY, [1, 5])).toBeNull();
+  });
+});
+
+describe('a run marked hard the day before Posterior', () => {
+  const hard = (date: string, extra = {}) => makeEntry(date, { runEffort: 'Hard', ...extra });
+
+  it('is read from yesterday, with or without a distance or earlier runs', () => {
+    expect(hardRunBeforeDeadlifts([hard('2026-11-09')], TODAY, DAYS)).toBe(true);
+  });
+
+  it.each([
+    ['an easy run', [makeEntry('2026-11-09', { runEffort: 'Easy' })]],
+    ['an unmarked run', [run('2026-11-09', 3)]],
+    ['a hard run two days ago', [hard('2026-11-08')]],
+    ['a hard run today', [hard(TODAY)]],
+  ])('is not %s', (_, entries) => {
+    expect(hardRunBeforeDeadlifts(entries, TODAY, DAYS)).toBe(false);
+  });
+
+  it('says nothing on a day without Posterior', () => {
+    expect(hardRunBeforeDeadlifts([hard('2026-11-08')], '2026-11-09', DAYS)).toBe(false);
   });
 });

@@ -14,6 +14,7 @@ export function makeEntry(date: string, over: Partial<DailyEntry> = {}): DailyEn
     weight: null,
     waistInches: null,
     sleepQuality: null,
+    runEffort: null,
     calories: null,
     protein: null,
     water: null,

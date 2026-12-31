@@ -75,6 +75,7 @@ export const DAILY_HEADERS = [
   'Life happened',
   'Run (mi)',
   'Run time (s)',
+  'Run effort',
   'Finisher',
   'Notes',
 ] as const;
@@ -114,6 +115,7 @@ export function buildDailyEntriesCsv(entries: readonly DailyEntry[]): string {
       // Seconds, matching the column, rather than the mm:ss the app shows. A spreadsheet
       // can divide a number; it cannot divide "29:42". Pace stays derived either way.
       csvNumber(e.runDurationSec),
+      csvText(e.runEffort),
       csvText(e.finisher),
       csvText(e.notes),
     ]);

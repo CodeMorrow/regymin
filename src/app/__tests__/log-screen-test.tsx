@@ -126,6 +126,7 @@ const EMPTY_DAY: Omit<DailyEntry, 'date'> = {
   weight: null,
   waistInches: null,
   sleepQuality: null,
+  runEffort: null,
   lifeHappened: false,
   runDistanceMi: null,
   runDurationSec: null,
@@ -2062,4 +2063,46 @@ it('reads wait their turn behind a restore (item 46b)', async () => {
   expect(mocked.getLastWeightBefore).not.toHaveBeenCalled();
   release();
   await waitFor(() => expect(mocked.getDailyEntry).toHaveBeenCalled());
+});
+
+describe('how hard a run was', () => {
+  const save = async () => {
+    await fireEvent.press(screen.getByLabelText('Save'));
+    await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
+  };
+
+  it('saves the choice', async () => {
+    await renderLog();
+    await pickWorkout('Run');
+    await fireEvent.press(await screen.findByLabelText('Hard run'));
+    await save();
+
+    expect(written()).toMatchObject({ runEffort: 'Hard' });
+  });
+
+  it('is not rated until chosen, and a second tap clears it', async () => {
+    await renderLog();
+    await pickWorkout('Run');
+    await fireEvent.press(await screen.findByLabelText('Easy run'));
+    await fireEvent.press(screen.getByLabelText('Easy run'));
+    await save();
+
+    expect(written()).toMatchObject({ runEffort: null });
+  });
+
+  it('counts as unsaved until Save', async () => {
+    await renderLog();
+    await pickWorkout('Run');
+    await save();
+    await screen.findByLabelText('Saved');
+    await fireEvent.press(screen.getByLabelText('Hard run'));
+
+    expect(screen.getByLabelText('Save')).toBeTruthy();
+  });
+
+  it('is not asked on a day with no run', async () => {
+    await renderLog();
+
+    expect(screen.queryByLabelText('Hard run')).toBeNull();
+  });
 });

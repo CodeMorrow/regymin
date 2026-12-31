@@ -79,6 +79,7 @@ const BLANK: Omit<DailyEntry, 'date'> = {
   weight: null,
   waistInches: null,
   sleepQuality: null,
+  runEffort: null,
   lifeHappened: false,
   runDistanceMi: null,
   runDurationSec: null,

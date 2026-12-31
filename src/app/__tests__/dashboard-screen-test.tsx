@@ -81,6 +81,7 @@ const BLANK: Omit<DailyEntry, 'date'> = {
   weight: null,
   waistInches: null,
   sleepQuality: null,
+  runEffort: null,
   lifeHappened: false,
   runDistanceMi: null,
   runDurationSec: null,
@@ -149,6 +150,34 @@ describe('a long run before deadlifts', () => {
 
     expect(await screen.findByText('Long run yesterday, Posterior today')).toBeTruthy();
     expect(screen.getByText('You ran 5.2 mi yesterday. Your runs in the 28 days before averaged 3.0 mi.')).toBeTruthy();
+    spy.mockRestore();
+  });
+});
+
+describe('a hard run before deadlifts', () => {
+  const posterior = () => jest.spyOn(trainingSchedule, 'programForDate').mockReturnValue('Posterior');
+
+  it('cautions on the mark alone', async () => {
+    const spy = posterior();
+    mocked.listDailyEntriesInRange.mockResolvedValue([entry({ date: ago(1), runEffort: 'Hard' })]);
+    await renderDashboard();
+
+    expect(await screen.findByText('Hard run yesterday, Posterior today')).toBeTruthy();
+    expect(screen.getByText('You marked yesterday\'s run as hard.')).toBeTruthy();
+    spy.mockRestore();
+  });
+
+  it('shows one card for a run both long and hard', async () => {
+    const spy = posterior();
+    mocked.listDailyEntriesInRange.mockResolvedValue([
+      ...[20, 14, 8].map((n) => entry({ date: ago(n), runDistanceMi: 3 })),
+      entry({ date: ago(1), runDistanceMi: 5.2, runEffort: 'Hard' }),
+    ]);
+    await renderDashboard();
+
+    expect(await screen.findByText('Long run yesterday, Posterior today')).toBeTruthy();
+    expect(screen.getByText('You ran 5.2 mi yesterday. Your runs in the 28 days before averaged 3.0 mi. You marked it hard.')).toBeTruthy();
+    expect(screen.queryByText('Hard run yesterday, Posterior today')).toBeNull();
     spy.mockRestore();
   });
 });

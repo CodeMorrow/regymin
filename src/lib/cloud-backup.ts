@@ -1,5 +1,5 @@
-import { DATABASE_VERSION } from '@/db/schema';
-import type { BackupLift, BackupPayload, DailyEntry, LiftEntry, Settings } from '@/db/schema';
+import { DATABASE_VERSION, RUN_EFFORTS } from '@/db/schema';
+import type { BackupLift, BackupPayload, DailyEntry, LiftEntry, RunEffort, Settings } from '@/db/schema';
 import { ALL_EQUIPMENT, VARIATIONS, parseEquipment, parseVariations, type Variation } from '@/constants/exercises';
 import { linkedDay } from '@/lib/linked-day';
 import { DEFAULT_TRAINING_DAYS, toFiniteOrNull } from '@/lib/calculations';
@@ -254,6 +254,7 @@ function dailyEntryFields(row: Record<string, unknown>): DailyEntry {
     lifeHappened: bool(row.lifeHappened),
     runDistanceMi: num(row.runDistanceMi),
     runDurationSec: num(row.runDurationSec),
+    runEffort: runEffortOf(row.runEffort),
     finisher: nullableString(row.finisher),
     notes: nullableString(row.notes),
   };
@@ -310,6 +311,10 @@ function settingsFields(row: Record<string, unknown>): Omit<Settings, 'id'> {
 
 /** A stored variation letter, or null for anything else -- including sets logged before
  *  variations existed, which were all A but never said so. */
+function runEffortOf(value: unknown): RunEffort | null {
+  return RUN_EFFORTS.find((effort) => effort === value) ?? null;
+}
+
 function variationOf(value: unknown): Variation | null {
   return typeof value === 'string' && (VARIATIONS as readonly string[]).includes(value)
     ? (value as Variation)

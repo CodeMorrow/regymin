@@ -10,7 +10,7 @@ import {
 } from '@/constants/exercises';
 import { bumpDataGeneration } from '@/db/data-generation';
 import { serializeWrite } from '@/db/write-queue';
-import type { BackupPayload, DailyEntry, DayType, LiftEntry, Settings } from '@/db/schema';
+import type { BackupPayload, DailyEntry, DayType, LiftEntry, RunEffort, Settings } from '@/db/schema';
 import type { StrengthSet } from '@/lib/strength';
 import {
   DEFAULT_DEFICIT_CALORIES,
@@ -53,6 +53,7 @@ type DailyEntryRow = {
   life_happened: number;
   run_distance_mi: number | null;
   run_duration_sec: number | null;
+  run_effort: string | null;
   finisher: string | null;
   notes: string | null;
 };
@@ -74,6 +75,7 @@ function rowToDailyEntry(row: DailyEntryRow): DailyEntry {
     lifeHappened: row.life_happened === 1,
     runDistanceMi: row.run_distance_mi,
     runDurationSec: row.run_duration_sec,
+    runEffort: row.run_effort as RunEffort | null,
     finisher: row.finisher,
     notes: row.notes,
   };
@@ -141,6 +143,7 @@ const DAILY_COLUMNS = {
   lifeHappened: 'life_happened',
   runDistanceMi: 'run_distance_mi',
   runDurationSec: 'run_duration_sec',
+  runEffort: 'run_effort',
   finisher: 'finisher',
   notes: 'notes',
 } as const satisfies Record<Exclude<keyof DailyEntry, 'date'>, string>;

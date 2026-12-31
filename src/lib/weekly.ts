@@ -130,6 +130,13 @@ export function runRamp(entries: DailyEntry[], weekStart: string): { miles: numb
 const LONG_RUN_DAYS = 28;
 const MIN_EARLIER_RUNS = 3;
 
+/** Whether yesterday's run was marked hard and Posterior is scheduled today. */
+export function hardRunBeforeDeadlifts(entries: DailyEntry[], today: string, trainingDays: readonly number[]): boolean {
+  if (programForDate(today, trainingDays) !== 'Posterior') return false;
+  const yesterday = toDateKey(subDays(parseISO(today), 1));
+  return entries.some((e) => e.date === yesterday && e.runEffort === 'Hard');
+}
+
 /** Yesterday's run beside the average of the runs in the 28 days before it, only when it is more
  *  than 30% longer and Posterior (the barbell deadlift day) is scheduled today. */
 export function longRunBeforeDeadlifts(

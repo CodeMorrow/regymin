@@ -583,6 +583,7 @@ describe('how long the backup limit lasts', () => {
             energyRating: 4,
             runDistanceMi: d % 2 ? 3.1 : null,
             runDurationSec: d % 2 ? 1612 : null,
+            runEffort: d % 2 ? 'Hard' : null,
             finisher: 'Kettlebell Complex',
             notes: 'Felt strong today, slept badly the night before but the warm-up went well and the top set moved fast.',
           }),
@@ -619,13 +620,29 @@ describe('how long the backup limit lasts', () => {
     expect(years(4)).toBeGreaterThan(MAX_BACKUP_BYTES);
   });
 
-  it('holds about eight years of typical logging', () => {
-    expect(loggedYears(8, false)).toBeLessThan(MAX_BACKUP_BYTES);
-    expect(loggedYears(9, false)).toBeGreaterThan(MAX_BACKUP_BYTES);
+  it('holds just under eight years of typical logging', () => {
+    expect(loggedYears(7.9, false)).toBeLessThan(MAX_BACKUP_BYTES);
+    expect(loggedYears(8, false)).toBeGreaterThan(MAX_BACKUP_BYTES);
   });
 
   it('is measured against the limit item 12 states', () => {
     // The years above mean "until 900,000 bytes"; a changed limit changes them, so it must be a visible edit.
     expect(MAX_BACKUP_BYTES).toBe(900_000);
+  });
+});
+
+describe('run effort in a backup', () => {
+  it.each([
+    ['Easy', 'Easy'],
+    ['Hard', 'Hard'],
+    ['flat out', null],
+    [3, null],
+    [undefined, null],
+  ])('reads %s as %s', (stored, read) => {
+    const raw = build();
+    const [first] = raw.dailyEntries;
+    const payload = parsed({ ...raw, dailyEntries: [{ ...first, runEffort: stored }] });
+
+    expect(payload.dailyEntries[0].runEffort).toBe(read);
   });
 });
