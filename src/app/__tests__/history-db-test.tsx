@@ -89,6 +89,7 @@ const open = async () => {
   await waitFor(() => expect(rowLabels().length).toBeGreaterThan(0));
 };
 const weekly = () => fireEvent.press(screen.getByLabelText('Weekly'));
+const comeBack = () => act(async () => mockVisits.forEach((setVisit) => setVisit((visit) => visit + 1)));
 
 it('lists a day with sets and no daily entry, newest first, and opens its session', async () => {
   await upsertDailyEntry(mockDb, { date: '2026-08-13', weight: 228 });
@@ -101,6 +102,8 @@ it('lists a day with sets and no daily entry, newest first, and opens its sessio
     'Edit Tue, Aug 11',
     'Edit Mon, Aug 10, 229.0 lb',
   ]);
+  await fireEvent.press(screen.getByLabelText('Edit Mon, Aug 10, 229.0 lb'));
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/log', params: { date: '2026-08-10' } });
   await fireEvent.press(screen.getByLabelText('See the Posterior session on Tue, Aug 11'));
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/lifting', params: { date: '2026-08-11', program: 'Posterior' } });
 });
@@ -166,10 +169,24 @@ it('shows a day saved, and drops one deleted, while the tab was away', async () 
 
   await upsertDailyEntry(mockDb, { date: '2026-08-12', weight: 228 });
   await mockDb.runAsync("DELETE FROM lift_entries WHERE date = '2026-08-11'");
-  await act(async () => mockVisits.forEach((setVisit) => setVisit((visit) => visit + 1)));
+  await comeBack();
 
   await waitFor(() =>
     expect(rowLabels()).toEqual(['Edit Wed, Aug 12, 228.0 lb', 'Edit Mon, Aug 10, 229.0 lb'])
   );
   expect(links()).toEqual([]);
+});
+
+it('recounts the week against sessions and a schedule changed while the tab was away', async () => {
+  await upsertDailyEntry(mockDb, { date: '2026-08-10', weight: 229 });
+  await lift('2026-08-10', 'Full Body');
+  await open();
+  await weekly();
+  expect(screen.getByText('1/3')).toBeTruthy();
+
+  await lift('2026-08-11', 'Posterior');
+  await save({ trainingDays: [1, 3], runDays: [2, 6] });
+  await comeBack();
+
+  await waitFor(() => expect(screen.getByText('2/4')).toBeTruthy());
 });
