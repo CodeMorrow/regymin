@@ -98,6 +98,8 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] *Export daily log* and *Export lifts* open the share sheet.
 - [ ] *Restore from file*: *Back up database* to Files, change a day, then restore that file. The picker lets you
       choose the `.db`, the counts in the question are right, the day is back, and reminders still match Settings.
+- [ ] After the first build that changes the database layout: *Export copy from before last update* appears under
+      Backup and export, and *Restore from file* reads the exported file.
 - [ ] Rotate, background and foreground the app a few times on the Log screen with something typed. Nothing is lost.
 - [ ] Hermes: after the fault menu's *render crash*, the error screen appears and says what failed; *Try Again* works.
 

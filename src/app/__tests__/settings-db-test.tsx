@@ -41,6 +41,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('@/components/cloud-backup-card', () => ({ CloudBackupCard: () => null }));
 jest.mock('@/lib/cloud-auth', () => ({ recordBackupAt: jest.fn(async () => {}) }));
+jest.mock('@/lib/upgrade-copy', () => ({ findUpgradeCopy: () => null, deleteUpgradeCopies: () => {} }));
 jest.mock('@/lib/db-file', () => ({ pickDatabaseFile: async () => ({ ok: true, payload: mockFile }) }));
 jest.mock('@/lib/reminder-schedule', () => ({ rescheduleReminders: jest.fn(async () => {}) }));
 jest.mock('@/lib/reminder-source', () => ({

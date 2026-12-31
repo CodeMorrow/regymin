@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { EXERCISE_RENAMES, type Equipment, type ScheduledProgram, type Variation } from '@/constants/exercises';
+import { saveUpgradeCopy } from '@/lib/upgrade-copy';
 
 export const DB_NAME = 'regymin.db';
 
@@ -362,6 +363,7 @@ export const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
  */
 export async function initDatabase(db: SQLiteDatabase) {
   try {
+    await saveUpgradeCopy(db, DATABASE_VERSION);
     await migrateDbIfNeeded(db);
   } catch (error) {
     // The upgrade's error is the one worth showing, not a failure to close after it.

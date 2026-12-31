@@ -19,6 +19,7 @@ import {
   upsertLiftEntry,
 } from '@/db/queries';
 import { DATABASE_VERSION, MIGRATIONS, initDatabase, migrateDbIfNeeded } from '@/db/schema';
+import { saveUpgradeCopy } from '@/lib/upgrade-copy';
 import { variationFor } from '@/constants/exercises';
 import { DELOAD_EVERY_WEEKS, HARD_WEEK_MIN_LIFT_DAYS, deloadStatus } from '@/lib/deload';
 import { workoutCompletion } from '@/lib/calculations';
@@ -30,6 +31,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, seedV10Schema, seedV11Schema, seedV12Schema, seedV13Schema, userVersion } from './test-db';
 
 const CURRENT_VERSION = 15;
+
+jest.mock('@/lib/upgrade-copy', () => ({ saveUpgradeCopy: jest.fn(async () => {}) }));
 
 /**
  * The head schema as a database must have it: every column's type, whether it may be null, its
@@ -1697,6 +1700,17 @@ describe('queries round-trip on the migrated schema', () => {
 });
 
 describe('initDatabase — what the provider hands it', () => {
+  it('saves a copy for the version it is about to upgrade to, before changing anything', async () => {
+    const db = createTestDb();
+    let versionWhenSaved: number | undefined;
+    jest.mocked(saveUpgradeCopy).mockImplementationOnce(async (opened) => {
+      versionWhenSaved = (await opened.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version;
+    });
+    await initDatabase(db);
+    expect(saveUpgradeCopy).toHaveBeenCalledWith(db, DATABASE_VERSION);
+    expect(versionWhenSaved).toBe(0);
+  });
+
   // The provider opens the database, then calls this; if it throws, the provider never closes what
   // it opened, and every Try Again on the launch error screen would leave one more connection open.
   it('closes the connection when the upgrade fails, and still reports the failure', async () => {
