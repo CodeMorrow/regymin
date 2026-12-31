@@ -228,6 +228,8 @@ it("shows the week's total load over the four weeks before", async () => {
 
 it('says how far next week can go and stay gradual', async () => {
   for (const monday of [PRIOR, REVIEWED]) await log(monday, { runDistanceMi: 6 });
+  // The week in progress is not part of the average.
+  await log('2026-08-10', { runDistanceMi: 30 });
   await open();
 
   expect(screen.getByText('Up to about 6.6 mi next week keeps the build gradual.')).toBeTruthy();

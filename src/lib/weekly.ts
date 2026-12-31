@@ -97,13 +97,16 @@ export function weeklySummaryForDate(entries: DailyEntry[], date: string): Weekl
 const RUN_RAMP_WEEKS = 4;
 const MIN_RUN_RAMP_WEEKS = 2;
 
+const isRun = (e: DailyEntry) =>
+  e.workoutType === RUN_LABEL || e.runEffort != null || hasLoggedRun(e.runDistanceMi, e.runDurationSec);
+
 /** The week's run miles in hundredths, or null when they are not all known: no run, or a run
- *  (timed, or labelled Run) without a distance. */
+ *  (timed, rated, or labelled Run) without a distance. */
 function weekRunMiles(entries: DailyEntry[], weekStart: string): number | null {
   let total = 0;
   for (const e of entriesInWeek(entries, weekStart)) {
     if (e.runDistanceMi != null && e.runDistanceMi > 0) total += e.runDistanceMi;
-    else if (e.workoutType === 'Run' || hasLoggedRun(e.runDistanceMi, e.runDurationSec)) return null;
+    else if (isRun(e)) return null;
   }
   return total > 0 ? Math.round(total * 100) : null;
 }
@@ -145,7 +148,7 @@ function weekLoad(entries: DailyEntry[], weekStart: string, liftDates: readonly 
   for (const e of days) {
     if (e.workoutType !== RUN_LABEL && isTrainingProgram(e.workoutType)) lifted.add(e.date);
   }
-  const runs = days.filter((e) => e.workoutType === RUN_LABEL || hasLoggedRun(e.runDistanceMi, e.runDurationSec));
+  const runs = days.filter(isRun);
   const measured = runs.every((e) => e.runDistanceMi != null && e.runDistanceMi > 0);
   return {
     lifts: lifted.size,
@@ -187,15 +190,22 @@ export function totalLoad(
   };
 }
 
-/** 10% above the average run miles of the four weeks ending with `weekStart`, leaving out weeks
- *  without a known distance; null with fewer than two. A guide only, never scored. */
+/** 10% above the average run miles of the four weeks ending with `weekStart`. A logged week with no
+ *  run counts as zero; an unmeasured or unlogged week is left out. Null with fewer than two weeks of
+ *  distances. A guide only, never scored. */
 export function nextRunCeiling(entries: DailyEntry[], weekStart: string): number | null {
   const totals: number[] = [];
+  let measured = 0;
   for (let back = 0; back < RUN_RAMP_WEEKS; back++) {
-    const total = weekRunMiles(entries, toDateKey(subDays(parseISO(weekStart), back * 7)));
-    if (total != null) totals.push(total);
+    const start = toDateKey(subDays(parseISO(weekStart), back * 7));
+    const total = weekRunMiles(entries, start);
+    const days = entriesInWeek(entries, start);
+    if (total != null) {
+      totals.push(total);
+      measured++;
+    } else if (days.length > 0 && !days.some(isRun)) totals.push(0);
   }
-  if (totals.length < MIN_RUN_RAMP_WEEKS) return null;
+  if (measured < MIN_RUN_RAMP_WEEKS) return null;
   return (totals.reduce((a, b) => a + b, 0) * 11) / (totals.length * 1000);
 }
 
