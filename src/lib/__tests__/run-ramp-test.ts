@@ -62,3 +62,21 @@ describe('nextRunCeiling', () => {
     expect(nextRunCeiling([run('2026-07-27', 6), run(WEEK, 8)], WEEK)).toBeCloseTo(7.7);
   });
 });
+
+describe('nextRunCeiling after time off', () => {
+  const rest = (date: string) => entry(date, { weight: 224 });
+
+  it('counts a logged week with no run as zero', () => {
+    // 10, 10, 0, 0 average 5.
+    expect(nextRunCeiling([...prior(0, 10, 10).slice(1), rest('2026-07-27'), rest(WEEK)], WEEK)).toBeCloseTo(5.5);
+  });
+
+  it('leaves a week with an unmeasured run out rather than counting it as zero', () => {
+    const timed = run('2026-07-20', null, { runDurationSec: 1800 });
+    expect(nextRunCeiling([timed, run('2026-07-27', 6), run(WEEK, 8)], WEEK)).toBeCloseTo(7.7);
+  });
+
+  it('still needs two weeks with a distance', () => {
+    expect(nextRunCeiling([run('2026-07-20', 10), rest('2026-07-27'), rest(WEEK)], WEEK)).toBeNull();
+  });
+});
