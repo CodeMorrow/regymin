@@ -115,6 +115,8 @@ it('counts days trained against the saved training and run days', async () => {
   await lift('2026-08-04', 'Mobility', 'Couch Stretch');
   await lift('2026-08-05', 'Core', 'Plank');
   await upsertDailyEntry(mockDb, { date: '2026-08-06', runDistanceMi: 3 });
+  // A label that is not a training program.
+  await upsertDailyEntry(mockDb, { date: '2026-08-07', workoutType: 'Rest/Walk' });
   // The week in progress.
   await lift('2026-08-10', 'Full Body');
   await open();
@@ -169,11 +171,13 @@ it('leaves blank values out of the averages, and compares with the week before',
 });
 
 it('offers a cut after a flat fortnight with solid protein, from the saved deficit', async () => {
+  // Not the default 500, so the screen has to have read it.
+  await save({ deficitTarget: 400 });
   for (const monday of [THIRD, PRIOR, REVIEWED]) await logWeek(monday, () => ({ protein: 210 }));
   await open();
 
   expect(screen.getByText('Consider a small cut')).toBeTruthy();
-  expect(screen.getByText('2420 → 2270-2320 cal/day (deficit 500 → 600-650 cal/day)')).toBeTruthy();
+  expect(screen.getByText('2520 → 2370-2420 cal/day (deficit 400 → 500-550 cal/day)')).toBeTruthy();
 });
 
 it('says there are not enough weigh-ins, rather than suggest from them', async () => {
