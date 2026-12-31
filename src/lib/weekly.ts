@@ -145,7 +145,9 @@ function weekLoad(entries: DailyEntry[], weekStart: string, liftDates: readonly 
   for (const e of days) {
     if (e.workoutType !== RUN_LABEL && isTrainingProgram(e.workoutType)) lifted.add(e.date);
   }
-  const runs = days.filter((e) => e.workoutType === RUN_LABEL || hasLoggedRun(e.runDistanceMi, e.runDurationSec));
+  const runs = days.filter(
+    (e) => e.workoutType === RUN_LABEL || e.runEffort != null || hasLoggedRun(e.runDistanceMi, e.runDurationSec)
+  );
   const measured = runs.every((e) => e.runDistanceMi != null && e.runDistanceMi > 0);
   return {
     lifts: lifted.size,

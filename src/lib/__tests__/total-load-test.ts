@@ -38,6 +38,11 @@ it.each([
   expect(week).toMatchObject({ runs: 2, ...expected });
 });
 
+it('counts a day that only has an effort rating as a run without a distance', () => {
+  const { week } = totalLoad([entry(WEEK, { runEffort: 'Hard' })], WEEK, [], SINCE);
+  expect(week).toMatchObject({ runs: 1, miles: null, hard: 1 });
+});
+
 it('reads a week with no run as zero miles and no hard runs', () => {
   expect(totalLoad([], WEEK, [], SINCE).week).toEqual({ lifts: 0, runs: 0, miles: 0, hard: 0, finishers: 0 });
 });
