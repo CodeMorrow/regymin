@@ -2,6 +2,7 @@ import {
   getPreviousLiftEntry,
   getSettings,
   listAllLiftEntries,
+  listLiftEntriesForDate,
   listLiftEntriesForExercise,
   replaceAllData,
   upsertLiftEntry,
@@ -39,6 +40,20 @@ describe('one row per date, program and exercise', () => {
       ['2026-08-10', 'Full Body', 225],
       ['2026-08-10', 'Lower Body', 135],
     ]);
+  });
+
+  it('reads a session back in the order it was first logged', async () => {
+    const db = await freshDb();
+    const named = (exerciseName: string, weight: number) => ({ ...lift('2026-08-10', 'Full Body', weight), exerciseName });
+    await upsertLiftEntry(db, named('Goblet Squat', 55));
+    await upsertLiftEntry(db, named('Barbell Deadlift', 225));
+    // Third, so that neither name order nor weight order matches by chance.
+    await upsertLiftEntry(db, named('Hip Thrust', 20));
+    // A correction keeps its place.
+    await upsertLiftEntry(db, named('Goblet Squat', 60));
+
+    const session = await listLiftEntriesForDate(db, '2026-08-10', 'Full Body');
+    expect(session.map((e) => e.exerciseName)).toEqual(['Goblet Squat', 'Barbell Deadlift', 'Hip Thrust']);
   });
 
   it('still updates in place under the same program', async () => {

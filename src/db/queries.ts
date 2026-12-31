@@ -368,7 +368,7 @@ export async function listLiftEntriesForDate(
   dayType: DayType
 ): Promise<LiftEntry[]> {
   const rows = await db.getAllAsync<LiftEntryRow>(
-    'SELECT * FROM lift_entries WHERE date = ? AND day_type = ?',
+    'SELECT * FROM lift_entries WHERE date = ? AND day_type = ? ORDER BY id',
     [date, dayType]
   );
   return rows.map(rowToLiftEntry);
