@@ -172,5 +172,4 @@ Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86
 
 - **Web and Android files are kept on purpose.** `external-link.tsx`, `app-tabs.web.tsx`, `animated-icon.web.tsx`, `use-color-scheme.web.ts`, the `react-native-web` dependency and the `web` and `android` blocks in `app.json` and `eas.json` are not exercised: iOS is the only supported target today (owner, 2026-11-14), and the owner wants room to expand to other platforms later. Nothing about them has been run or checked, so do not assume they work.
 - Four `lib` files (`export-file`, `health-source`, `firebase-rest`, `reminder-source`) import `@/dev/faults`, so production code depends on the dev module (a no-op in production).
-- **Settings screen.** The other four number fields use `decimal-pad`, including the integer age. *Read.*
 - **Query layer.** `serializeWrite` documents that calling it from inside a queued task deadlocks; nothing enforces that. `rowToLiftEntry` casts `variation` to its type without checking it (`queries.ts:346`). `listLiftSets` and `listDailyEntries` (without a limit) read everything. *Read.*

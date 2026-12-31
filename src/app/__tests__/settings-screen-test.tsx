@@ -237,8 +237,11 @@ describe('the Settings screen', () => {
     const field = screen.getByLabelText('Daily deficit in cal');
     expect(field.props.keyboardType).toBe('numbers-and-punctuation');
     expect(field.props.inputMode).toBeUndefined();
-    // The other fields never go negative, so they keep the plain number pad.
-    expect(screen.getByLabelText('Age in yr').props.keyboardType).toBe('decimal-pad');
+    // The other fields never go negative. Age is a whole number; the rest take a decimal.
+    expect(screen.getByLabelText('Age in yr').props.keyboardType).toBe('number-pad');
+    for (const label of ['Goal weight in lb', 'Starting weight in lb', 'Height in in']) {
+      expect(screen.getByLabelText(label).props.keyboardType).toBe('decimal-pad');
+    }
 
     await fireEvent.changeText(field, '-300');
     await fireEvent.press(screen.getByLabelText('Save'));

@@ -16,12 +16,12 @@ import { deficitClearingFloor } from '@/lib/settings-summary';
 
 type FieldKey = 'deficitTarget' | 'goalWeight' | 'startWeight' | 'heightInches' | 'age';
 
-const FIELDS: { key: FieldKey; label: string; unit: string; note?: string }[] = [
+const FIELDS: { key: FieldKey; label: string; unit: string; note?: string; keyboard?: 'number-pad' }[] = [
   { key: 'deficitTarget', label: 'Daily deficit', unit: 'cal', note: '0 maintains, negative gains' },
   { key: 'goalWeight', label: 'Goal weight', unit: 'lb' },
   { key: 'startWeight', label: 'Starting weight', unit: 'lb', note: 'Optional, for "lost so far"' },
   { key: 'heightInches', label: 'Height', unit: 'in' },
-  { key: 'age', label: 'Age', unit: 'yr' },
+  { key: 'age', label: 'Age', unit: 'yr', keyboard: 'number-pad' },
 ];
 
 export default function BodyScreen() {
@@ -113,7 +113,7 @@ export default function BodyScreen() {
               setValues((prev) => ({ ...prev, [f.key]: text }));
             }}
             // decimal-pad has no minus key, and a negative deficit is how you gain (item 40).
-            keyboardType={f.key === 'deficitTarget' ? 'numbers-and-punctuation' : 'decimal-pad'}
+            keyboardType={f.key === 'deficitTarget' ? 'numbers-and-punctuation' : (f.keyboard ?? 'decimal-pad')}
             editable={!locked}
           />
         ))}
