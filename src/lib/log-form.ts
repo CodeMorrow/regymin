@@ -93,9 +93,9 @@ const COLUMN_OF: Record<HealthKey, Exclude<keyof DailyEntryPatch, 'date'>> = {
   runDuration: 'runDurationSec',
 };
 
-/** Whether the form has a run on it: the day is labelled one, or a distance or time is filled. */
-export function showsRun(form: Pick<LogForm, 'workoutType' | 'runDistance' | 'runDuration'>): boolean {
-  return form.workoutType === RUN_LABEL || form.runDistance !== '' || form.runDuration !== '';
+/** Whether the form has a run on it: the day is labelled one, or a distance, time or rating is filled. */
+export function showsRun(form: Pick<LogForm, 'workoutType' | 'runDistance' | 'runDuration' | 'runEffort'>): boolean {
+  return form.workoutType === RUN_LABEL || form.runDistance !== '' || form.runDuration !== '' || form.runEffort !== '';
 }
 
 /** The first typed number Save must refuse (item 45) and the field it sits in, or null. */
@@ -132,7 +132,7 @@ export function formToPatch(date: string, form: LogForm, leaveOut: ReadonlySet<H
     workoutType: form.workoutType,
     runDistanceMi: parseNumberInput(form.runDistance),
     runDurationSec: parseDurationInput(form.runDuration),
-    runEffort: showsRun(form) ? ((form.runEffort || null) as RunEffort | null) : null,
+    runEffort: (form.runEffort || null) as RunEffort | null,
     // `finisher` is deliberately absent. The wheel owns that column and writes it the
     // moment it lands; including it here would write the screen's copy back over a
     // finisher spun on the Lifting screen since the screen was last read.

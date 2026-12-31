@@ -991,7 +991,7 @@ describe('queries round-trip on the migrated schema', () => {
     weight: null,
     waistInches: null,
     sleepQuality: null,
-  runEffort: null,
+    runEffort: null,
     lifeHappened: false,
     runDistanceMi: null,
     runDurationSec: null,

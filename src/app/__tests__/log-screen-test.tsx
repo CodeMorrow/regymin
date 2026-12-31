@@ -2100,6 +2100,27 @@ describe('how hard a run was', () => {
     expect(screen.getByLabelText('Save')).toBeTruthy();
   });
 
+  it('is not reloaded over on tab return while unsaved', async () => {
+    await renderLog();
+    await pickWorkout('Run');
+    await save();
+    await screen.findByLabelText('Saved');
+    await fireEvent.press(screen.getByLabelText('Hard run'));
+    const reads = mocked.getDailyEntry.mock.calls.length;
+    await act(async () => void mockFocus?.());
+
+    expect(mocked.getDailyEntry.mock.calls).toHaveLength(reads);
+  });
+
+  it('cannot be changed while a save is in flight', async () => {
+    mocked.upsertDailyEntry.mockReturnValue(new Promise(() => {}));
+    await renderLog();
+    await pickWorkout('Run');
+    await fireEvent.press(screen.getByLabelText('Save'));
+
+    expect(screen.getByLabelText('Hard run').props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
   it('is not asked on a day with no run', async () => {
     await renderLog();
 

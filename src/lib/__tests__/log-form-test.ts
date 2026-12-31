@@ -6,6 +6,7 @@ import {
   entryToForm,
   formToPatch,
   logFormProblem,
+  showsRun,
   healthFilledKeys,
   healthTotalsStillCounting,
   type HealthKey,
@@ -387,13 +388,10 @@ describe('how hard a run was', () => {
     expect(entryToForm(makeEntry(DATE), 'Run').runEffort).toBe('');
   });
 
-  it.each([
-    ['a day labelled Run', { workoutType: 'Run' }, 'Easy'],
-    ['a distance', { runDistance: '3' }, 'Easy'],
-    ['a time', { runDuration: '30' }, 'Easy'],
-    ['no run at all', {}, null],
-  ])('is kept with %s', (_, fields, stored) => {
-    const form = { ...entryToForm(makeEntry(DATE), 'Full Body'), runEffort: 'Easy', ...fields };
-    expect(formToPatch(DATE, form).runEffort).toBe(stored);
+  it('keeps a stored rating, and its card, on a day that has lost the run', () => {
+    // A run only Health knew of is not saved while the day is counting, so the rating can be all there is.
+    const form = entryToForm(makeEntry(DATE, { runEffort: 'Hard' }), 'Full Body');
+    expect(showsRun(form)).toBe(true);
+    expect(formToPatch(DATE, form).runEffort).toBe('Hard');
   });
 });
