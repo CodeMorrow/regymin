@@ -34,34 +34,36 @@ describe('formatTimeOfDay', () => {
 });
 
 describe('reminderTriggers', () => {
-  it('schedules nothing when both are off', () => {
-    expect(reminderTriggers({ dailyMin: null, weeklyMin: null })).toEqual([]);
+  it('schedules nothing when the weekly one is off', () => {
+    expect(reminderTriggers({ weeklyMin: null })).toEqual([]);
   });
 
   it('leaves the daily reminder to plannedDailyReminders, which knows about today', () => {
     // A repeating daily trigger cannot skip one day, so the daily reminder is planned a day at a time.
-    expect(reminderTriggers({ dailyMin: 19 * 60 + 30, weeklyMin: null })).toEqual([]);
+    // Passed as a variable, as the scheduler does with the saved times.
+    const times = { dailyMin: 19 * 60 + 30, weeklyMin: null };
+    expect(reminderTriggers(times)).toEqual([]);
   });
 
   it('schedules the weekly one on the day the review actually becomes available', () => {
     // The review reports the *previous* complete week, so it only exists once the week has
     // ended. Reminding on any other day points at a screen that says "not enough history".
-    const [trigger] = reminderTriggers({ dailyMin: null, weeklyMin: 9 * 60 });
+    const [trigger] = reminderTriggers({ weeklyMin: 9 * 60 });
     expect(trigger).toMatchObject({ kind: 'weekly', weekday: REVIEW_WEEKDAY, hour: 9, minute: 0 });
   });
 
   it('gives each trigger a stable identifier so it can be replaced rather than duplicated', () => {
     // Rescheduling happens on every save. Without stable ids the phone would accumulate a
     // new notification each time and fire a dozen at once.
-    const first = reminderTriggers({ dailyMin: 1170, weeklyMin: 540 });
-    const second = reminderTriggers({ dailyMin: 600, weeklyMin: 400 });
+    const first = reminderTriggers({ weeklyMin: 540 });
+    const second = reminderTriggers({ weeklyMin: 400 });
     expect(first.map((t) => t.id)).toEqual(second.map((t) => t.id));
     expect(first.map((t) => t.id)).toEqual(['regymin-weekly-review']);
   });
 
   it('refuses a time outside the day rather than scheduling something impossible', () => {
-    expect(reminderTriggers({ dailyMin: null, weeklyMin: 1440 })).toEqual([]);
-    expect(reminderTriggers({ dailyMin: null, weeklyMin: -30 })).toEqual([]);
+    expect(reminderTriggers({ weeklyMin: 1440 })).toEqual([]);
+    expect(reminderTriggers({ weeklyMin: -30 })).toEqual([]);
   });
 });
 

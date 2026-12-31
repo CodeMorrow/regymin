@@ -139,7 +139,7 @@ export function weeklyReminderContent(): { title: string; body: string } {
 }
 
 /** The repeating reminders. The daily one is not here: see `plannedDailyReminders`. */
-export function reminderTriggers({ weeklyMin }: { dailyMin?: TimeOfDay; weeklyMin: TimeOfDay }): ReminderTrigger[] {
+export function reminderTriggers({ weeklyMin }: { weeklyMin: TimeOfDay }): ReminderTrigger[] {
   const triggers: ReminderTrigger[] = [];
   if (isTimeOfDay(weeklyMin)) {
     triggers.push({
