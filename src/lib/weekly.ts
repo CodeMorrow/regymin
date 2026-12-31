@@ -190,20 +190,26 @@ export function totalLoad(
   };
 }
 
-/** 10% above the average run miles of the four weeks ending with `weekStart`. A logged week with no
- *  run counts as zero; an unmeasured or unlogged week is left out. Null with fewer than two weeks of
- *  distances. A guide only, never scored. */
-export function nextRunCeiling(entries: DailyEntry[], weekStart: string): number | null {
+/** 10% above the average run miles of the four weeks ending with `weekStart`. A week with no run,
+ *  logged or not, counts as zero once records (`recordsFrom` or a lift) have begun; a week with an
+ *  unmeasured run is left out. Null with fewer than two weeks of distances. A guide only, never scored. */
+export function nextRunCeiling(
+  entries: DailyEntry[],
+  weekStart: string,
+  liftDates: readonly string[],
+  recordsFrom: string | null
+): number | null {
   const totals: number[] = [];
   let measured = 0;
   for (let back = 0; back < RUN_RAMP_WEEKS; back++) {
     const start = toDateKey(subDays(parseISO(weekStart), back * 7));
     const total = weekRunMiles(entries, start);
-    const days = entriesInWeek(entries, start);
+    const end = weekEndOf(start);
+    const begun = (recordsFrom != null && recordsFrom <= end) || liftDates.some((date) => date <= end);
     if (total != null) {
       totals.push(total);
       measured++;
-    } else if (days.length > 0 && !days.some(isRun)) totals.push(0);
+    } else if (begun && !entriesInWeek(entries, start).some(isRun)) totals.push(0);
   }
   if (measured < MIN_RUN_RAMP_WEEKS) return null;
   return (totals.reduce((a, b) => a + b, 0) * 11) / (totals.length * 1000);

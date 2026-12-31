@@ -190,7 +190,7 @@ export function buildWeeklyReview(entries: DailyEntry[], inputs: WeeklyReviewInp
     lowSleepQualityDays,
     lifeHappenedDays: entriesInWeek(entries, week.weekStart).filter((e) => e.lifeHappened).length,
     runRamp: runRamp(entries, week.weekStart),
-    runCeiling: nextRunCeiling(entries, week.weekStart),
+    runCeiling: nextRunCeiling(entries, week.weekStart, inputs.liftDates ?? [], inputs.firstEntryDate),
     load: totalLoad(entries, week.weekStart, inputs.liftDates ?? [], inputs.firstEntryDate),
     nonNegotiables: nonNegotiables(
       entries,

@@ -234,3 +234,18 @@ it('says how far next week can go and stay gradual', async () => {
 
   expect(screen.getByText('Up to about 6.6 mi next week keeps the build gradual.')).toBeTruthy();
 });
+
+it('counts a week with nothing logged as zero for next week, as in the average', async () => {
+  for (const monday of ['2026-07-13', THIRD]) await log(monday, { runDistanceMi: 6 });
+  await open();
+
+  expect(screen.getByText('Up to about 3.3 mi next week keeps the build gradual.')).toBeTruthy();
+});
+
+it('takes a lift before the first entry as the start of records', async () => {
+  await lift('2026-07-13', 'Full Body');
+  for (const monday of [PRIOR, REVIEWED]) await log(monday, { runDistanceMi: 6 });
+  await open();
+
+  expect(screen.getByText('Up to about 3.3 mi next week keeps the build gradual.')).toBeTruthy();
+});
