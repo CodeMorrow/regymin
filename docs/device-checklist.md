@@ -54,6 +54,11 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] A failed read: harder to cause on purpose. If you ever see *Couldn't read ... from Health*, tap *Read Health
       again*; with something typed it should ask before discarding.
 
+- [ ] Today shows a *Water* card with today's total. iOS asks once to allow writing Water.
+- [ ] Log 12 oz: it appears in the Health app once, and the total goes up by 12. *Undo* removes it from both.
+- [ ] Save today on Log with a water figure, then log a drink: Log and History include it.
+- [ ] Deny writing Water in iOS Settings, then *Log water*: it says the water was not logged.
+
 ## Reminders
 
 - [ ] Turn the daily reminder on. iOS asks for notification permission once.

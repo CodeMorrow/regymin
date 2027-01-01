@@ -189,6 +189,17 @@ export async function upsertDailyEntry(db: SQLiteDatabase, entry: DailyEntryPatc
 }
 
 /**
+ * Moves a saved day's water by `oz`. A saved figure wins over Health on screen, so a drink logged
+ * after the day was saved has to be added to it. A day with none stays NULL (NULL + n) and is left to Health.
+ */
+export async function addToSavedWater(db: SQLiteDatabase, date: string, oz: number): Promise<void> {
+  await db.runAsync('UPDATE daily_entries SET water = MAX(0, ROUND(water + ?, 1)) WHERE date = ?', [
+    oz,
+    date,
+  ]);
+}
+
+/**
  * Removes a day entirely.
  *
  * A mis-tapped date used to be permanent short of resetting the whole app, and it counted

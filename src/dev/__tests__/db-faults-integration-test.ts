@@ -95,6 +95,7 @@ const WRITES: Record<string, (db: SQLiteDatabase) => Promise<unknown>> = {
       })
     ),
   resetAllData: (db) => queries.resetAllData(db),
+  addToSavedWater: (db) => queries.addToSavedWater(db, D, 1),
 };
 
 /** Exported functions that are not database queries and so are not failed by a fault. */
@@ -117,7 +118,7 @@ beforeEach(async () => {
   clearFaults();
   db = createTestDb();
   await migrateDbIfNeeded(db);
-  await queries.upsertDailyEntry(db, { ...makeEntry(D, { weight: 229.2, notes: 'felt strong' }) });
+  await queries.upsertDailyEntry(db, { ...makeEntry(D, { weight: 229.2, water: 40, notes: 'felt strong' }) });
   await queries.upsertLiftEntry(db, LIFT);
   // The patch goes on after the data is in, which is also how the app does it: the database
   // is opened and migrated, then faults are armed from a screen.

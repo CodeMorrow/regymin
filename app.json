@@ -45,7 +45,7 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "Regymin reads your weight, steps, sleep, runs and nutrition from Apple Health so you don't have to re-enter numbers your other apps already recorded.",
-          "NSHealthUpdateUsageDescription": false,
+          "NSHealthUpdateUsageDescription": "Regymin saves the water you log in the app to Apple Health.",
           "background": false
         }
       ],

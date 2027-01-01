@@ -31,6 +31,16 @@ describe('iOS entitlements', () => {
   });
 });
 
+describe('Health write access', () => {
+  it('ships the usage description: asking to write without one is an immediate crash', () => {
+    const plugins = config.expo.plugins as (string | [string, Record<string, unknown>])[];
+    const health = plugins.find((p) => Array.isArray(p) && p[0] === '@kingstinct/react-native-healthkit');
+    const description = (health as [string, Record<string, unknown>])[1].NSHealthUpdateUsageDescription;
+    expect(typeof description).toBe('string');
+    expect(description).toContain('water');
+  });
+});
+
 describe('the developer fault menu', () => {
   // The menu lets a build be told to fail. It belongs in the build you test on your own
   // phone and nowhere near the one you would ship, and the only thing deciding that is this

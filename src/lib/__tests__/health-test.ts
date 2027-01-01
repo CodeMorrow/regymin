@@ -39,10 +39,9 @@ describe('buildAuthRequest', () => {
     expect(Array.isArray(request.toRead)).toBe(true);
   });
 
-  it('asks for no write access at all', () => {
-    // We only read. Requesting share access without NSHealthUpdateUsageDescription --
-    // which we deliberately do not ship -- is itself an immediate crash.
-    expect(buildAuthRequest()).not.toHaveProperty('toShare');
+  it('asks to write water and nothing else', () => {
+    // A second writer makes duplicates, so the one exception is a drink confirmed by a tap.
+    expect(buildAuthRequest().toShare).toEqual(['HKQuantityTypeIdentifierDietaryWater']);
   });
 
   it('requests exactly the types the Log screen fills', () => {

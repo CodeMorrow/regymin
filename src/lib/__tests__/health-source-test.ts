@@ -20,6 +20,8 @@ interface FakeHealthKit {
   queryCategorySamples: jest.Mock;
   queryWorkoutSamples: jest.Mock;
   getRequestStatusForAuthorization: jest.Mock;
+  saveQuantitySample: jest.Mock;
+  deleteObjects: jest.Mock;
 }
 
 function fakeHealthKit(overrides: Partial<FakeHealthKit> = {}): FakeHealthKit {
@@ -31,6 +33,8 @@ function fakeHealthKit(overrides: Partial<FakeHealthKit> = {}): FakeHealthKit {
     queryWorkoutSamples: jest.fn(async () => []),
     // 2 is HKAuthorizationRequestStatus.unnecessary: already asked about every type.
     getRequestStatusForAuthorization: jest.fn(async () => 2),
+    saveQuantitySample: jest.fn(async () => ({ uuid: 'drink-1' })),
+    deleteObjects: jest.fn(async () => 1),
     ...overrides,
   };
 }
@@ -961,5 +965,96 @@ describe('injected faults', () => {
     arm('on');
 
     expect(source.isHealthAvailable()).toBe(true);
+  });
+});
+
+describe('writing water', () => {
+  const at = new Date('2026-03-10T09:30:00');
+
+  it('saves the ounces as one sample at that moment and hands back its id', async () => {
+    const { source, healthKit } = load();
+
+    expect(await source.saveWater(12, at)).toBe('drink-1');
+    expect((healthKit as FakeHealthKit).saveQuantitySample).toHaveBeenCalledWith(WATER, 'fl_oz_us', 12, at, at);
+  });
+
+  it('asks for access before the first write', async () => {
+    const healthKit = fakeHealthKit({ getRequestStatusForAuthorization: jest.fn(async () => 1) });
+    const { source } = load({ healthKit });
+
+    await source.saveWater(12, at);
+    expect(healthKit.requestAuthorization).toHaveBeenCalledWith(buildAuthRequest());
+    expect(healthKit.requestAuthorization.mock.invocationCallOrder[0]).toBeLessThan(
+      healthKit.saveQuantitySample.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('throws when Health does not take the sample', async () => {
+    const { source } = load({ healthKit: fakeHealthKit({ saveQuantitySample: jest.fn(async () => undefined) }) });
+
+    await expect(source.saveWater(12, at)).rejects.toThrow('Health did not save');
+  });
+
+  it('throws where there is no Health', async () => {
+    const { source } = load({ os: 'android' });
+
+    await expect(source.saveWater(12, at)).rejects.toThrow();
+    await expect(source.deleteWater('drink-1')).rejects.toThrow();
+  });
+
+  it('deletes only the sample it is given', async () => {
+    const { source, healthKit } = load();
+
+    await source.deleteWater('drink-1');
+    expect((healthKit as FakeHealthKit).deleteObjects).toHaveBeenCalledWith(WATER, { uuid: 'drink-1' });
+  });
+
+  it('throws when nothing was deleted', async () => {
+    const { source } = load({ healthKit: fakeHealthKit({ deleteObjects: jest.fn(async () => 0) }) });
+
+    await expect(source.deleteWater('drink-1')).rejects.toThrow();
+  });
+});
+
+describe('readWaterOz', () => {
+  it('totals that day of water and reads nothing else', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [WATER]: [
+          quantity({ quantity: 8.04, startDate: new Date('2026-03-10T08:00:00'), endDate: new Date('2026-03-10T08:00:00') }),
+          quantity({ quantity: 12, startDate: new Date('2026-03-10T11:00:00'), endDate: new Date('2026-03-10T11:00:00') }),
+        ],
+      }),
+    });
+    const { source } = load({ healthKit });
+
+    expect(await source.readWaterOz('2026-03-10')).toBe(20);
+    expect(healthKit.queryQuantitySamples).toHaveBeenCalledTimes(1);
+    expect(healthKit.queryQuantitySamples).toHaveBeenCalledWith(WATER, {
+      filter: { date: { startDate: new Date('2026-03-10T00:00:00'), endDate: new Date('2026-03-11T00:00:00') } },
+      limit: -1,
+      unit: 'fl_oz_us',
+    });
+  });
+
+  it('is null for a day with none', async () => {
+    expect(await load().source.readWaterOz('2026-03-10')).toBeNull();
+  });
+
+  it('does not call it none when access could not be checked', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const healthKit = fakeHealthKit({
+      getRequestStatusForAuthorization: jest.fn(async () => {
+        throw new Error('native');
+      }),
+    });
+
+    await expect(load({ healthKit }).source.readWaterOz('2026-03-10')).rejects.toThrow('could not be checked');
+  });
+
+  it('throws on a failed read, which is not the same as none', async () => {
+    const { source } = load({ healthKit: fakeHealthKit({ queryQuantitySamples: quantitiesBy({ [WATER]: new Error('locked') }) }) });
+
+    await expect(source.readWaterOz('2026-03-10')).rejects.toThrow();
   });
 });

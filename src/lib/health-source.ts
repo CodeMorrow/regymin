@@ -103,6 +103,22 @@ export async function requestHealthAccess(): Promise<boolean> {
   }
 }
 
+/** A HealthKit quantity sample as `sumQuantity` and `latestQuantity` read it. */
+function toSample(s: Awaited<ReturnType<HealthKitModule['queryQuantitySamples']>>[number]) {
+  return {
+    quantity: s.quantity,
+    date: new Date(s.endDate).toISOString(),
+    // The window and the source are what let sumQuantity tell a duplicate apart from a
+    // second walk. Without them a Watch and a phone recording the same steps are added.
+    start: new Date(s.startDate).toISOString(),
+    end: new Date(s.endDate).toISOString(),
+    source: s.sourceRevision?.source?.bundleIdentifier ?? 'unknown',
+    // productType is "Watch6,1" and the like. Checked by prefix rather than by name,
+    // which is user-editable and localised.
+    fromWatch: (s.sourceRevision?.productType ?? '').startsWith('Watch'),
+  };
+}
+
 /** Local midnight-to-midnight bounds for a YYYY-MM-DD date. */
 function dayBounds(date: string): { from: Date; to: Date } {
   const from = new Date(`${date}T00:00:00`);
@@ -195,18 +211,7 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
   const quantity = async (part: HealthPart, identifier: QuantityTypeIdentifier, unit: string) => {
     try {
       const samples = await hk.queryQuantitySamples(identifier, { ...options, unit });
-      return samples.map((s) => ({
-        quantity: s.quantity,
-        date: new Date(s.endDate).toISOString(),
-        // The window and the source are what let sumQuantity tell a duplicate apart from a
-        // second walk. Without them a Watch and a phone recording the same steps are added.
-        start: new Date(s.startDate).toISOString(),
-        end: new Date(s.endDate).toISOString(),
-        source: s.sourceRevision?.source?.bundleIdentifier ?? 'unknown',
-        // productType is "Watch6,1" and the like. Checked by prefix rather than by name,
-        // which is user-editable and localised.
-        fromWatch: (s.sourceRevision?.productType ?? '').startsWith('Watch'),
-      }));
+      return samples.map(toSample);
     } catch {
       failed.add(part);
       return [];
@@ -327,4 +332,39 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     runDurationSec: run.durationSec,
     ...(unreadable.length > 0 && { unreadable }),
   };
+}
+
+const WATER = 'HKQuantityTypeIdentifierDietaryWater';
+
+/** A day's water in Health, to a tenth; null for none. Throws when it cannot be read. */
+export async function readWaterOz(date: string): Promise<number | null> {
+  const hk = loadModule();
+  if (!hk) throw new Error('Health is not available');
+  const accessChecked = await ensureAccess(hk);
+  const { from, to } = dayBounds(date);
+  const samples = await hk.queryQuantitySamples(WATER, {
+    filter: { date: { startDate: from, endDate: to } },
+    limit: -1,
+    unit: 'fl_oz_us',
+  });
+  // After a check that failed, nothing cannot be told from a type iOS was never allowed to read.
+  if (!accessChecked && samples.length === 0) throw new Error('Health access could not be checked');
+  return tenths(sumQuantity(samples.map(toSample)));
+}
+
+/** Writes one drink and returns its id, for undo. Throws when Health does not take it. */
+export async function saveWater(oz: number, at: Date): Promise<string> {
+  const hk = loadModule();
+  if (!hk) throw new Error('Health is not available');
+  await ensureAccess(hk);
+  const saved = await hk.saveQuantitySample(WATER, 'fl_oz_us', oz, at, at);
+  if (!saved) throw new Error('Health did not save the sample');
+  return saved.uuid;
+}
+
+/** Removes a drink this app wrote. HealthKit lets an app delete only its own samples. */
+export async function deleteWater(uuid: string): Promise<void> {
+  const hk = loadModule();
+  if (!hk) throw new Error('Health is not available');
+  if ((await hk.deleteObjects(WATER, { uuid })) < 1) throw new Error('Health deleted nothing');
 }

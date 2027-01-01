@@ -102,8 +102,9 @@ reading, whole-database export for keeping, Firestore backup for surviving a los
 all three, because a backup you cannot read is a backup you cannot check. Restore is always
 explicit; nothing overwrites your device on its own.
 
-**Read Health, never write it.** Your scale, your watch and MyFitnessPal own that data. A
-second writer would create duplicates in the one place you cannot easily clean up.
+**Read Health; write only a drink you confirm.** Your scale, your watch and MyFitnessPal own
+their data, and a second writer would create duplicates in the one place you cannot easily clean
+up. The one exception is water logged by a tap in the app, which can be undone there.
 
 **Tests before the app is trusted.** TDD throughout, and mutation testing on anything that
 computes a number you would act on. The point was always to find the bugs before the data
