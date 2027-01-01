@@ -486,6 +486,16 @@ describe('Water', () => {
     expect(field(GOAL).props.value).toBe('80');
   });
 
+  it('falls back to the goal just saved when switched off over a bad one', async () => {
+    await setWaterSettings(mockDb, { goalOz: 80, reminders: true });
+    await show();
+    await type(GOAL, '95');
+    await tap('Save goal');
+    await type(GOAL, 'lots');
+    await turn(false);
+    expect(await water()).toEqual({ waterGoalOz: 95, waterReminders: false });
+  });
+
   it('cannot be switched on without Apple Health sync, and follows that switch', async () => {
     await show(false);
     expect(field('Water reminders').props.disabled).toBe(true);

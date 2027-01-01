@@ -36,14 +36,19 @@ export function WaterResponder() {
         const drink = await logDrink(db, actionIdentifier === HALF_ACTION ? roundMeasurement(asked / 2) : asked);
         setLastDrink(drink);
         if (drink.dayFailed) Alert.alert('Saved to Health only', STALE_DAY);
-        await rescheduleReminders(db);
       } catch (error) {
         console.error('Failed to log water from a reminder:', error);
         Alert.alert('Water not logged', NOT_LOGGED);
         return;
       }
-      // A launch lands on Today by itself. `navigate` reaches it from another tab; `dismissTo` does not.
-      if (!opened) router.navigate('/');
+      // A launch lands on Today by itself. Both calls: `dismissTo` closes a screen over the tabs but cannot
+      // change tab, and `navigate` alone would stack a second set of tabs on that screen.
+      if (!opened) {
+        router.dismissTo('/');
+        router.navigate('/');
+      }
+      // Not awaited: dozens of native calls, and it never throws.
+      void rescheduleReminders(db);
     };
 
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => void answer(response, false));

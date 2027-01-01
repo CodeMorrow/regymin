@@ -17,7 +17,7 @@ let mockDb: ReturnType<typeof createTestDb>;
 let mockListener: (response: unknown) => void;
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-router', () => ({
-  router: { navigate: jest.fn() },
+  router: { dismissTo: jest.fn(), navigate: jest.fn() },
   useFocusEffect: (callback: () => void | (() => void)) => jest.requireActual<typeof import('react')>('react').useEffect(callback, [callback]),
 }));
 jest.mock('expo-notifications', () => ({
@@ -146,4 +146,11 @@ it('clears the response before logging it, so a launch cut short cannot log it t
   expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
   const cleared = jest.mocked(Notifications.clearLastNotificationResponse).mock.invocationCallOrder[0];
   expect(cleared).toBeLessThan(jest.mocked(saveWater).mock.invocationCallOrder[0]);
+});
+
+it('comes to Today without waiting for the reminders to be replanned', async () => {
+  jest.mocked(rescheduleReminders).mockReturnValueOnce(new Promise(() => {}));
+  await open();
+  await press(answer('drank'));
+  expect(router.navigate).toHaveBeenCalledWith('/');
 });

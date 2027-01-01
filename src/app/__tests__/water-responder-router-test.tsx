@@ -1,5 +1,5 @@
 import { act, screen } from '@testing-library/react-native';
-import { router, Stack, Tabs, usePathname } from 'expo-router';
+import { router, Stack, Tabs, usePathname, useRootNavigationState } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
@@ -25,9 +25,16 @@ jest.mock('@/lib/water', () => ({
 }));
 jest.mock('@/lib/reminder-schedule', () => ({ rescheduleReminders: async () => {} }));
 
-/** The path the real router is on, as text. */
+/** The path the real router is on, and the screens stacked under it, as text. */
 function Path() {
-  return <Text>{`at ${usePathname()}`}</Text>;
+  const state = useRootNavigationState();
+  const routes = state?.routes[0]?.state?.routes ?? state?.routes ?? [];
+  return (
+    <>
+      <Text>{`at ${usePathname()}`}</Text>
+      <Text>{`stack ${routes.map((r) => r.name).join()}`}</Text>
+    </>
+  );
 }
 
 const page = (name: string) => function Page() {
@@ -61,4 +68,6 @@ it.each(['/log', '/exercise'])('comes to Today from %s', async (from) => {
     })
   );
   expect(screen.getByText('at /')).toBeTruthy();
+  // One set of tabs: a second one on top would hide whatever was unsaved in the first.
+  expect(screen.getByText('stack (tabs)')).toBeTruthy();
 });
