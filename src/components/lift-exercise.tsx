@@ -55,7 +55,8 @@ interface LiftExerciseProps {
   disabled: boolean;
   equipment: Equipment[];
   swapOpen: boolean;
-  onToggleSwap: () => void;
+  /** Absent where there is nothing to swap. */
+  onToggleSwap?: () => void;
   onSwap: (to: string | null) => void;
   onChange: (patch: Partial<ExerciseInput>) => void;
   onOpen: () => void;
@@ -128,13 +129,15 @@ export function LiftExercise({ exercise, input = BLANK_INPUT, previous, disabled
             {describePrevious(previous, metric)}
           </ThemedText>
           {props.swappedFrom ? (
-            // Says out loud that this is not a change to the programme: swaps vanish on the next load.
+            // Says out loud that this is not a change to the programme: it is for this session only.
             <ThemedText type="small" themeColor="textMuted">
               Just for today, in for {props.swappedFrom}
             </ThemedText>
           ) : null}
         </View>
-        {pill(props.swapOpen ? 'Cancel' : 'Swap', `Swap ${name} for something else`, props.onToggleSwap, disabled)}
+        {props.onToggleSwap
+          ? pill(props.swapOpen ? 'Cancel' : 'Swap', `Swap ${name} for something else`, props.onToggleSwap, disabled)
+          : null}
       </View>
 
       {props.swapOpen ? (

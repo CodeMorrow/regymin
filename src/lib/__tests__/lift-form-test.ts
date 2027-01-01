@@ -1,5 +1,5 @@
-import { exerciseByName } from '@/constants/exercises';
-import { BLANK_INPUT, liftRowFor, type ExerciseInput } from '@/lib/lift-form';
+import { exerciseByName, exercisesFor } from '@/constants/exercises';
+import { BLANK_INPUT, inputFor, liftRowFor, storedCut, storedSwaps, type ExerciseInput } from '@/lib/lift-form';
 
 const DATE = '2026-11-09';
 
@@ -145,5 +145,53 @@ describe('liftRowFor: the row it describes', () => {
   it('records no variation for Mobility or Core, which have none', () => {
     expect(rowFor({ reps: '5' }, { dayType: 'Mobility', variation: 'B' })).toMatchObject({ variation: null });
     expect(rowFor({ reps: '5' }, { dayType: 'Core', variation: 'B' })).toMatchObject({ variation: null });
+  });
+});
+
+describe('storedSwaps', () => {
+  const plan = exercisesFor('Full Body', 'A'); // RDL (DB) is the only hinge
+  const row = (exerciseName: string, variation: 'A' | 'B' | null = 'A') => ({ exerciseName, variation });
+
+  it('puts a saved swap in the unlogged slot of its movement pattern', () => {
+    expect(storedSwaps(plan, [row('Glute Bridge')], 'A')).toEqual({ 'RDL (DB)': 'Glute Bridge' });
+    expect(storedSwaps(plan, [row('Glute Bridge', null)], 'A')).toEqual({ 'RDL (DB)': 'Glute Bridge' });
+  });
+
+  it('leaves a row unplaced when its slot was logged too, or is already taken', () => {
+    expect(storedSwaps(plan, [row('Glute Bridge'), row('RDL (DB)')], 'A')).toEqual({});
+    expect(storedSwaps(plan, [row('Glute Bridge'), row('RDL (barbell)')], 'A')).toEqual({
+      'RDL (DB)': 'Glute Bridge',
+    });
+  });
+
+  it('never moves an exercise the plan already has', () => {
+    const twoHinges = [...plan, { name: 'Glute Bridge', targetSets: 3, targetReps: '10' }];
+    expect(storedSwaps(twoHinges, [row('RDL (DB)')], 'A')).toEqual({});
+  });
+
+  it('leaves another cut and an unknown name unplaced', () => {
+    expect(storedSwaps(plan, [row('Glute Bridge', 'B'), row('Old Lift')], 'A')).toEqual({});
+  });
+});
+
+describe('inputFor', () => {
+  const row = { date: DATE, dayType: 'Full Body' as const, exerciseName: 'X', variation: null };
+
+  it('fills the fields from a row, a band in the weight field', () => {
+    expect(inputFor({ ...row, weight: 55, loadLabel: null, reps: '8', assisted: true, rir: 0 })).toEqual({
+      weight: '55', reps: '8', assisted: true, rir: '0',
+    });
+    expect(inputFor({ ...row, weight: null, loadLabel: 'Green', reps: null, assisted: false, rir: null })).toEqual({
+      weight: 'Green', reps: '', assisted: false, rir: '',
+    });
+  });
+});
+
+describe('storedCut', () => {
+  it('keeps the current cut if anything was logged under it, else takes the logged one', () => {
+    expect(storedCut([], 'A')).toBe('A');
+    expect(storedCut([{ variation: null }], 'A')).toBe('A');
+    expect(storedCut([{ variation: null }, { variation: 'B' }], 'A')).toBe('B');
+    expect(storedCut([{ variation: 'B' }, { variation: 'A' }], 'A')).toBe('A');
   });
 });

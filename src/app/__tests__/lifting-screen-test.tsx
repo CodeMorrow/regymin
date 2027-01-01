@@ -477,6 +477,24 @@ describe('the Lifting screen', () => {
     });
   });
 
+  it("does not carry one day's saved rows or cut onto a day that cannot be read", async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mocked.listLiftEntriesForDate.mockResolvedValue([
+      { id: 1, date: mockToday, dayType: 'Full Body', exerciseName: 'Old Lift', variation: 'B', weight: null, loadLabel: null, reps: '8', assisted: false, rir: null },
+    ]);
+    await render(<LiftingScreen />);
+    await pick('Full Body');
+    await screen.findByLabelText('Choose session, Full Body B');
+    mocked.listLiftEntriesForDate.mockRejectedValue(new Error('database is locked'));
+
+    await pick('Previous day');
+    await screen.findByLabelText('Try again');
+
+    expect(screen.getByLabelText('Choose session, Full Body A')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/^(Warm-up|All exercises)/));
+    expect(screen.queryByText('Old Lift')).toBeNull();
+  });
+
   it('saves a session that has a swapped-in exercise', async () => {
     // The bug: `inputs` was keyed by the *scheduled* names, so a swapped-in exercise had no
     // entry until it was typed into, and the save destructured it directly. The throw rolled

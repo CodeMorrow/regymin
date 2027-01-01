@@ -5,6 +5,7 @@ import { Alert } from 'react-native';
 import LiftingScreen from '@/app/(tabs)/lifting';
 import LogScreen from '@/app/(tabs)/log';
 import type { ProgramName } from '@/constants/exercises';
+import { bumpDataGeneration } from '@/db/data-generation';
 import { createTestDb } from '@/db/__tests__/test-db';
 import { bumpDataGeneration } from '@/db/data-generation';
 import { getDailyEntry, serializeWrite, setFinisher, upsertDailyEntry } from '@/db/queries';
@@ -311,5 +312,218 @@ describe('Lifting', () => {
 
     expect(await screen.findByText(`Last: 55 lb × 8 (${formatDay(TODAY)})`)).toBeTruthy();
     expect(doneSets()).toBe(0);
+  });
+
+  describe('saved sets after a reload', () => {
+    const original = 'RDL (DB)';
+    const list = () => fireEvent.press(screen.getByLabelText(/^(Warm-up|All exercises)/));
+    const listed = (name: string) =>
+      screen.queryByLabelText(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, \\d`));
+    const swap = async (from: string, to: string) => {
+      await fireEvent.press(screen.getByLabelText(`Swap ${from} for something else`));
+      await fireEvent.press(screen.getByText(to));
+    };
+    const cut = (v: 'A' | 'B') => fireEvent.press(screen.getByLabelText(/^Choose session/))
+      .then(() => fireEvent.press(screen.getByLabelText(`Variation ${v}`)))
+      .then(() => fireEvent.press(screen.getByLabelText('Done')))
+      .then(ready);
+    const names = () => stored().map((row) => (row as { exercise_name: string }).exercise_name);
+    const reload = async () => {
+      await cleanup();
+      await open('Full Body');
+    };
+    const saveSwapped = async () => {
+      await open('Full Body');
+      await swap(original, 'Glute Bridge');
+      await tickOneSet();
+      await save();
+      await reload();
+    };
+
+    it('shows a saved swap in the place of the exercise it replaced', async () => {
+      await saveSwapped();
+
+      // Opens on the first exercise still to do, which the swapped one is not.
+      expect(screen.queryByLabelText(`${original}, how to do it`)).toBeNull();
+      expect(screen.queryByLabelText('Glute Bridge, how to do it')).toBeNull();
+      await list();
+      expect(listed(original)).toBeNull();
+      await fireEvent.press(listed('Glute Bridge')!);
+      expect(screen.getByText(`Just for today, in for ${original}`)).toBeTruthy();
+    });
+
+    it('keeps the saved sets on screen when the original is put back', async () => {
+      await saveSwapped();
+      await goTo('Glute Bridge');
+      await fireEvent.press(screen.getByLabelText('Swap Glute Bridge for something else'));
+      await fireEvent.press(screen.getByText('Put the original back'));
+
+      await list();
+      expect(listed(original)).toBeTruthy();
+      expect(listed('Glute Bridge')).toBeTruthy();
+    });
+
+    it('keeps saved sets on screen when their exercise is swapped away', async () => {
+      await open('Full Body');
+      await tickOneSet();
+      await save();
+      await swap(original, 'Glute Bridge');
+
+      await list();
+      expect(listed(original)).toBeTruthy();
+    });
+
+    it('shows a saved set under a name no program carries, and lets it be unticked', async () => {
+      await mockDb.runAsync(
+        "INSERT INTO lift_entries (date, day_type, exercise_name, reps, variation) VALUES (?, 'Full Body', 'Old Lift', '8,6', 'A')",
+        TODAY
+      );
+      await open('Full Body');
+      await list();
+      await fireEvent.press(screen.getByLabelText('Old Lift, 2 of 3 sets'));
+      expect(screen.getByText('3 sets of 8')).toBeTruthy();
+      expect(doneSets()).toBe(2);
+
+      await fireEvent.press(screen.getAllByLabelText(/, done$/)[1]);
+      await fireEvent.press(screen.getAllByLabelText(/, done$/)[0]);
+      await save();
+      expect(names()).toEqual([]);
+    });
+
+    it('reopens a session saved as B in B, though settings say A', async () => {
+      await open('Full Body');
+      await cut('B');
+      await tickOneSet();
+      await save();
+      await reload();
+
+      expect(screen.getByLabelText('Choose session, Full Body B')).toBeTruthy();
+      await save();
+      expect(rows('SELECT exercise_name, variation FROM lift_entries')).toEqual([
+        { exercise_name: 'RDL (barbell)', variation: 'B' },
+      ]);
+    });
+
+    it('still shows what was saved as B when A is then chosen', async () => {
+      await open('Full Body');
+      await cut('B');
+      await tickOneSet();
+      await save();
+      await cut('A');
+
+      await list();
+      expect(listed(original)).toBeTruthy();
+      expect(listed('RDL (barbell)')).toBeTruthy();
+    });
+
+    it('puts back a swap saved in a B session', async () => {
+      await open('Full Body');
+      await cut('B');
+      await swap('RDL (barbell)', 'Glute Bridge');
+      await tickOneSet();
+      await save();
+      await reload();
+
+      await list();
+      expect(listed('Glute Bridge')).toBeTruthy();
+      expect(listed('RDL (barbell)')).toBeNull();
+    });
+
+    it('leaves a saved swap alone when the cut already on screen is chosen', async () => {
+      await saveSwapped();
+      await cut('A');
+
+      await list();
+      expect(listed('Glute Bridge')).toBeTruthy();
+      expect(listed(original)).toBeNull();
+    });
+
+    it('leaves the recorded cut alone on sets the screen only lists', async () => {
+      await open('Full Body');
+      await cut('B');
+      await tickOneSet();
+      await save();
+      await cut('A');
+      await goTo(original);
+      await tickOneSet();
+      await save();
+
+      expect(rows('SELECT exercise_name, variation FROM lift_entries ORDER BY exercise_name')).toEqual([
+        { exercise_name: 'RDL (DB)', variation: 'A' },
+        { exercise_name: 'RDL (barbell)', variation: 'B' },
+      ]);
+    });
+
+    it('keeps what it cannot show in a listed row until that row is edited', async () => {
+      await mockDb.runAsync(
+        "INSERT INTO lift_entries (date, day_type, exercise_name, load_label, reps) VALUES (?, 'Full Body', 'Old Lift', 'Green', '8')",
+        TODAY
+      );
+      const old = () => rows('SELECT weight, load_label, reps, variation FROM lift_entries');
+      await open('Full Body');
+      await save();
+      expect(old()).toEqual([{ weight: null, load_label: 'Green', reps: '8', variation: null }]);
+
+      await goTo('Old Lift');
+      await fireEvent.press(screen.getByLabelText('Old Lift, set 1, one more'));
+      await save();
+      expect(old()).toEqual([{ weight: null, load_label: null, reps: '9', variation: null }]);
+    });
+
+    it('sizes a listed card from its sets', async () => {
+      await mockDb.runAsync(
+        "INSERT INTO lift_entries (date, day_type, exercise_name, weight, reps) VALUES (?, 'Full Body', 'Four', NULL, '12,12,12,12'), (?, 'Full Body', 'Loaded', 50, NULL)",
+        TODAY,
+        TODAY
+      );
+      await open('Full Body');
+      await list();
+
+      expect(listed('Four')?.props.accessibilityLabel).toBe('Four, 4 of 4 sets');
+      expect(screen.getByLabelText('Loaded, 3 sets of 8')).toBeTruthy();
+      await fireEvent.press(listed('Four')!);
+      expect(screen.getByText('4 sets of 12')).toBeTruthy();
+    });
+
+    it('offers no swap on a listed row', async () => {
+      await saveSwapped();
+      await goTo('Glute Bridge');
+      await fireEvent.press(screen.getByLabelText('Swap Glute Bridge for something else'));
+      await fireEvent.press(screen.getByText('Put the original back'));
+      await goTo('Glute Bridge');
+
+      expect(screen.queryByLabelText('Swap Glute Bridge for something else')).toBeNull();
+    });
+
+    it('stays on the cut it was on when every set is unticked and saved', async () => {
+      await open('Full Body');
+      await cut('B');
+      await tickOneSet();
+      await save();
+      await reload();
+
+      await goTo('RDL (barbell)');
+      await fireEvent.press(screen.getAllByLabelText(/, done$/)[0]);
+      await save();
+
+      expect(names()).toEqual([]);
+      expect(screen.getByLabelText('Choose session, Full Body B')).toBeTruthy();
+    });
+
+    it('takes the cut from the new rows after a restore', async () => {
+      await open('Full Body');
+      await cut('B');
+      await tickOneSet();
+      await save();
+      await reload();
+
+      await act(async () => {
+        await mockDb.runAsync('DELETE FROM lift_entries');
+        bumpDataGeneration();
+      });
+      await ready();
+
+      expect(screen.getByLabelText('Choose session, Full Body A')).toBeTruthy();
+    });
   });
 });
