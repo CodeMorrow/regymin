@@ -1,4 +1,4 @@
-import { exerciseByName, hasVariations, type ProgramName, type Variation } from '@/constants/exercises';
+import { exerciseByName, hasVariations, type ProgramEntry, type ProgramName, type Variation } from '@/constants/exercises';
 import type { LiftEntry } from '@/db/schema';
 import { parseIntInput, parseNumberInput } from '@/lib/calculations';
 
@@ -45,4 +45,34 @@ export function liftRowFor(args: {
     // set went to failure, which the estimate reads as a maximal effort.
     rir: parseIntInput(rir),
   };
+}
+
+/**
+ * Puts saved swaps back from a day's stored rows: swaps are not stored, but their sets are, under a
+ * name the cut does not list. One logged under this cut takes the place of the first unlogged
+ * exercise of its movement pattern. Anything else stays unplaced and is listed after the session.
+ */
+export function storedSwaps(
+  exercises: readonly ProgramEntry[],
+  rows: readonly Pick<LiftEntry, 'exerciseName' | 'variation'>[],
+  variation: Variation
+): Record<string, string> {
+  const logged = new Set(rows.map((row) => row.exerciseName));
+  const swaps: Record<string, string> = {};
+  for (const row of rows) {
+    if (exercises.some((ex) => ex.name === row.exerciseName)) continue;
+    const pattern = exerciseByName(row.exerciseName)?.pattern;
+    if (!pattern || (row.variation != null && row.variation !== variation)) continue;
+    const slot = exercises.find(
+      (ex) => !logged.has(ex.name) && !swaps[ex.name] && exerciseByName(ex.name)?.pattern === pattern
+    );
+    if (slot) swaps[slot.name] = row.exerciseName;
+  }
+  return swaps;
+}
+
+/** The cut to show a stored day in: `current` if anything was logged under it, else the cut it was logged under. */
+export function storedCut(rows: readonly Pick<LiftEntry, 'variation'>[], current: Variation): Variation {
+  if (rows.some((row) => row.variation === current)) return current;
+  return rows.find((row) => row.variation)?.variation ?? current;
 }

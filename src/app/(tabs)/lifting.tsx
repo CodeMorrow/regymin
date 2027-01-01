@@ -53,7 +53,7 @@ import { DEFAULT_TRAINING_DAYS, programForDate } from '@/lib/calculations';
 import { formatDay } from '@/lib/dates';
 import { linkedDay } from '@/lib/linked-day';
 import { setRows, strongerThanLast } from '@/lib/set-rows';
-import { BLANK_INPUT, liftRowFor, type ExerciseInput } from '@/lib/lift-form';
+import { BLANK_INPUT, liftRowFor, storedCut, storedSwaps, type ExerciseInput } from '@/lib/lift-form';
 
 type ExerciseInputs = Record<string, ExerciseInput>;
 
@@ -128,7 +128,13 @@ export default function LiftingScreen() {
    *  is what stops the load effect from reverting a tap -- it used to set the variation
    *  while depending on it, so choosing B re-ran the effect, which read A back out. */
   const [variationOverride, setVariationOverride] = useState<Variation | null>(null);
-  const variation = variationOverride ?? variationFor(dayType, savedVariations);
+  /** The rows in the database for this date and program. Every one stays on screen. */
+  const [savedRows, setSavedRows] = useState<{ key: string; rows: Omit<LiftEntry, 'id'>[] }>({ key: '', rows: [] });
+  const sessionKey = `${date}|${dayType}`;
+  const settingsCut = variationFor(dayType, savedVariations);
+  // A session saved under another cut reopens in it, unless you have since picked one.
+  const variation =
+    variationOverride ?? (savedRows.key === sessionKey ? storedCut(savedRows.rows, settingsCut) : settingsCut);
   const [equipment, setEquipment] = useState<Equipment[]>([]);
   /** True once anything on screen has been typed and not yet saved. Only used to ask before
    *  throwing it away. */
@@ -139,15 +145,14 @@ export default function LiftingScreen() {
   useLayoutEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
-  /** Per-session substitutions, keyed by the exercise they replace. Deliberately not
-   *  persisted: swapping a lift because the rack is busy is a fact about today, not a
-   *  change to your program. */
+  /** Per-session substitutions, keyed by the exercise they replace. Not persisted as such: swapping
+   *  a lift because the rack is busy is a fact about today, not a change to your program. A saved
+   *  one is read back from its sets. */
   const [swapped, setSwapped] = useState<Record<string, string>>({});
   const [swapFor, setSwapFor] = useState<string | null>(null);
   // A cut or a swap belongs to the session you were on: this date and this program. Carrying "B"
   // onto another day or program would silently pick a cut you never chose for it. Reset during
   // render, as state that follows a value.
-  const sessionKey = `${date}|${dayType}`;
   const [cutFor, setCutFor] = useState(sessionKey);
   if (cutFor !== sessionKey) {
     setCutFor(sessionKey);
@@ -177,16 +182,27 @@ export default function LiftingScreen() {
   // The session as it will actually be performed: the variation's list, lightened if this
   // is a deload week, with any substitution made for today applied in place so the order
   // is unchanged.
-  const session = useMemo(
-    () =>
-      (deload.isDeloadWeek
+  const session = useMemo(() => {
+    const planned = (
+      deload.isDeloadWeek
         ? deloadedExercises(dayType, exercisesFor(dayType, variation))
         : exercisesFor(dayType, variation)
-      ).map((entry) =>
-        swapped[entry.name] ? { ...entry, name: swapped[entry.name], swappedFrom: entry.name } : entry
-      ),
-    [dayType, variation, swapped, deload.isDeloadWeek]
-  );
+    ).map((entry) =>
+      swapped[entry.name] ? { ...entry, name: swapped[entry.name], swappedFrom: entry.name } : entry
+    );
+    // Sets already saved are never hidden: one the plan no longer names goes on the end.
+    const unplaced = (savedRows.key === sessionKey ? savedRows.rows : []).filter(
+      (row) => !planned.some((entry) => entry.name === row.exerciseName)
+    );
+    return [
+      ...planned,
+      ...unplaced.map((row) => ({
+        name: row.exerciseName,
+        targetSets: setRows(row.reps ?? '', 0, null, '').length || 1,
+        targetReps: row.reps?.split(',')[0] ?? '',
+      })),
+    ];
+  }, [dayType, variation, swapped, deload.isDeloadWeek, savedRows, sessionKey]);
 
 
   // Settings on focus. Safe to reload here, unlike the sets below: changing your kit or
@@ -238,6 +254,10 @@ export default function LiftingScreen() {
         );
         if (cancelled) return;
         setLiftDates(allLiftDates);
+        // If these rows were saved under another cut, `variation` follows them and this runs again.
+        const swaps = storedSwaps(exercisesFor(dayType, variation), existing, variation);
+        setSwapped(swaps);
+        setSavedRows({ key: `${date}|${dayType}`, rows: existing });
         const base = emptyInputsFor(dayType, variation);
         for (const entry of existing) {
           base[entry.exerciseName] = {
@@ -252,7 +272,7 @@ export default function LiftingScreen() {
         }
         setInputs(base);
         // Opens where you left off: the first exercise with nothing logged.
-        setCurrent(Math.max(0, exercisesFor(dayType, variation).findIndex((ex) => !base[ex.name].reps)));
+        setCurrent(Math.max(0, exercisesFor(dayType, variation).findIndex((ex) => !base[swaps[ex.name] ?? ex.name]?.reps)));
         setView('one');
         setWheel(null);
         setDirty(false);
@@ -412,15 +432,20 @@ export default function LiftingScreen() {
         // writing the form captured at tap would replace the rows it just brought in (item 48).
         const wrote = await serializeWrite(async () => {
           if (getDataGeneration() !== generationAtTap) return false;
+          const rows: Omit<LiftEntry, 'id'>[] = [];
           await db.withTransactionAsync(async () => {
             for (const ex of session) {
               // `inputs` is keyed by the *scheduled* names, and a swapped-in exercise has no
               // key until it is typed into; liftRowFor reads that as blank.
               const row = liftRowFor({ date, dayType, variation, exerciseName: ex.name, input: inputs[ex.name] });
-              if (row) await upsertLiftEntry(db, row);
-              else await deleteLiftEntry(db, date, ex.name, dayType);
+              if (row) {
+                rows.push(row);
+                await upsertLiftEntry(db, row);
+              } else await deleteLiftEntry(db, date, ex.name, dayType);
             }
           });
+          // Keeps what was just written on screen if it is swapped away before a reload.
+          setSavedRows({ key: sessionKey, rows });
           return true;
         });
         if (!wrote) {
@@ -497,6 +522,7 @@ export default function LiftingScreen() {
         onProgram={(next) => confirmDiscard(() => setChosenProgram(next))}
         variation={variation}
         onVariation={(v) =>
+          v !== variation &&
           confirmDiscard(() => {
             // For this session only -- Settings still holds the cut you are running.
             setVariationOverride(v);
