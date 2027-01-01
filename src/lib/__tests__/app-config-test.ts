@@ -57,7 +57,7 @@ describe('the developer fault menu', () => {
     expect(profiles.production.env?.EXPO_PUBLIC_FAULT_MENU).toBe('0');
   });
 
-  it.each(['.env', '.env.production', '.env.local'])('keeps %s out of git, and so out of an EAS upload', (file) => {
+  it.each(['.env', '.env.production', '.env.local', '.env.production.local'])('keeps %s out of git, and so out of an EAS upload', (file) => {
     // Throws when git would not ignore the file.
     expect(() => execFileSync('git', ['check-ignore', '--no-index', '-q', file])).not.toThrow();
   });
