@@ -1,4 +1,4 @@
-import type { LiftEntry } from '@/db/schema';
+import type { DailyEntry, LiftEntry } from '@/db/schema';
 import {
   buildDailyEntriesCsv,
   buildLiftEntriesCsv,
@@ -194,7 +194,7 @@ describe('buildDailyEntriesCsv', () => {
       );
       expect(daily[1]).toBe(`2026-08-10,,,,,,,,,,'+Run,no,,,,'-Core,"'=HYPERLINK(""x"")"`);
       const lifts = lines(buildLiftEntriesCsv([makeLift({ exerciseName: '=cmd', dayType: '@x', loadLabel: '-red' })]));
-      expect(lifts[1]).toContain(",'@x,'=cmd,");
+      expect(lifts[1]).toContain(",'@x,,'=cmd,");
       expect(lifts[1]).toContain(",'-red,");
     });
 
@@ -244,7 +244,7 @@ describe('buildLiftEntriesCsv', () => {
   });
 
   it('writes every column in header order', () => {
-    expect(lines(buildLiftEntriesCsv([makeLift()]))[1]).toBe('2026-08-10,Upper 1,Bench Press,185,,"8,8,7,6",no,');
+    expect(lines(buildLiftEntriesCsv([makeLift()]))[1]).toBe('2026-08-10,Upper 1,,Bench Press,185,,"8,8,7,6",no,');
   });
 
   it('has one header per column it writes', () => {
@@ -257,7 +257,7 @@ describe('buildLiftEntriesCsv', () => {
 
   it('leaves an unlogged weight or reps empty', () => {
     expect(lines(buildLiftEntriesCsv([makeLift({ weight: null, reps: null })]))[1]).toBe(
-      '2026-08-10,Upper 1,Bench Press,,,,no,'
+      '2026-08-10,Upper 1,,Bench Press,,,,no,'
     );
   });
 
@@ -266,7 +266,7 @@ describe('buildLiftEntriesCsv', () => {
       buildLiftEntriesCsv([makeLift({ weight: null, loadLabel: 'Green', reps: '15,15', assisted: true })])
     );
     expect(rows[0].split(',')).toEqual(expect.arrayContaining(['Band', 'Assisted']));
-    expect(rows[1]).toBe('2026-08-10,Upper 1,Bench Press,,Green,"15,15",yes,');
+    expect(rows[1]).toBe('2026-08-10,Upper 1,,Bench Press,,Green,"15,15",yes,');
   });
 
   it('sorts by date, then exercise within a date', () => {
@@ -277,10 +277,10 @@ describe('buildLiftEntriesCsv', () => {
         makeLift({ id: 3, date: '2026-08-10', exerciseName: 'Bench Press' }),
       ])
     ).slice(1);
-    expect(rows.map((r) => r.split(',').slice(0, 3).join(' '))).toEqual([
-      '2026-08-08 Upper 1 Squat',
-      '2026-08-10 Upper 1 Bench Press',
-      '2026-08-10 Upper 1 Row',
+    expect(rows.map((r) => r.split(',').slice(0, 4).join(' '))).toEqual([
+      '2026-08-08 Upper 1  Squat',
+      '2026-08-10 Upper 1  Bench Press',
+      '2026-08-10 Upper 1  Row',
     ]);
   });
 
@@ -357,4 +357,56 @@ it('writes how hard a run was beside its time', () => {
   const at = head.split(',').indexOf('Run effort');
   expect(head.split(',')[at - 1]).toContain('Run');
   expect(row.split(',')[at]).toBe('Hard');
+});
+
+describe('every field has a column', () => {
+  // Typed by the entry itself, so a new field stops the typecheck here until it is given a header.
+  const DAILY: Record<keyof DailyEntry, string> = {
+    date: 'Date',
+    weight: 'Weight (lb)',
+    waistInches: 'Waist (in)',
+    calories: 'Calories',
+    protein: 'Protein (g)',
+    water: 'Water (oz)',
+    sleepHours: 'Sleep (hours)',
+    sleepQuality: 'Sleep quality (1-5)',
+    steps: 'Steps',
+    energyRating: 'Energy (1-5)',
+    workoutType: 'Workout',
+    lifeHappened: 'Life happened',
+    runDistanceMi: 'Run (mi)',
+    runDurationSec: 'Run time (s)',
+    runEffort: 'Run effort',
+    finisher: 'Finisher',
+    notes: 'Notes',
+  };
+  /** Null for the row id, which is the database's own and not part of the log. */
+  const LIFT: Record<keyof LiftEntry, string | null> = {
+    id: null,
+    date: 'Date',
+    dayType: 'Day type',
+    variation: 'Variation',
+    exerciseName: 'Exercise',
+    weight: 'Weight (lb)',
+    loadLabel: 'Band',
+    reps: 'Reps',
+    assisted: 'Assisted',
+    rir: 'Reps in reserve',
+  };
+
+  it('in the daily file', () => {
+    expect(Object.keys(makeEntry('2026-08-10')).map((k) => DAILY[k as keyof DailyEntry])).not.toContain(undefined);
+    expect([...DAILY_HEADERS].sort()).toEqual(Object.values(DAILY).sort());
+  });
+
+  it('in the lifts file', () => {
+    expect(Object.keys(makeLift()).map((k) => LIFT[k as keyof LiftEntry])).not.toContain(undefined);
+    expect([...LIFT_HEADERS].sort()).toEqual(Object.values(LIFT).filter((h) => h != null).sort());
+  });
+
+  it('writes the variation beside the day type, blank for sets from before variations', () => {
+    const rows = lines(buildLiftEntriesCsv([makeLift({ variation: 'B', reps: '8' }), makeLift({ date: '2026-08-11' })]));
+    expect(rows[1]).toBe('2026-08-10,Upper 1,B,Bench Press,185,,8,no,');
+    expect(rows[2]).toContain('2026-08-11,Upper 1,,Bench Press,');
+  });
 });
