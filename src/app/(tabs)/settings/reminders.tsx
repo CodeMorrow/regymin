@@ -76,12 +76,15 @@ export default function RemindersScreen() {
     const readFrom = readGeneration();
     setIsApplying(true);
     try {
-      const turningOn = times.dailyMin != null || times.weeklyMin != null;
+      // Asked only when a reminder goes from off to on: a blocked phone must not stop one being switched off.
+      const turningOn =
+        (dailyReminder == null && times.dailyMin != null) || (weeklyReminder == null && times.weeklyMin != null);
       if (turningOn && !(await ensureReminderPermission())) {
         setReminderNote(REMINDERS_BLOCKED_NOTE);
         return;
       }
-      setReminderNote(null);
+      const stillOn = times.dailyMin != null || times.weeklyMin != null || waterOn;
+      setReminderNote(stillOn && !(await getReminderPermission()) ? REMINDERS_BLOCKED_NOTE : null);
       if (!(await write(() => setReminderTimes(db, times), readFrom))) return;
       // Shown only once written: showing it first left a switch that said on over a database that
       // said off, and the next Save then wrote the unsaved time over it.
