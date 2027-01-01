@@ -7,7 +7,6 @@ import LogScreen from '@/app/(tabs)/log';
 import type { ProgramName } from '@/constants/exercises';
 import { bumpDataGeneration } from '@/db/data-generation';
 import { createTestDb } from '@/db/__tests__/test-db';
-import { bumpDataGeneration } from '@/db/data-generation';
 import { getDailyEntry, serializeWrite, setFinisher, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { formatDay, toDateKey } from '@/lib/calculations';
