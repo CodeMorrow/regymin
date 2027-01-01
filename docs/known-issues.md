@@ -57,6 +57,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | The Lifting screen did not use up the date/program link it followed, so the same link could not be followed again; it clears it as the Log screen does | #47 |
 | — | On the Lifting screen, stepping the date or following a History link threw away sets you had typed without asking (the Log screen asks); both ask now, once at a time, and a link that names nothing real does not ask | #47 |
 | — | On the Settings screen the cloud Restore could run while a Save was writing, a reminder switch showed a time before it was written (a failed write left the switch on and the database off), and Save never told the phone about the reminders; the card now stands still during a Save, the switch changes only once written, and every Save syncs the schedule | #45 |
+| — | With notifications blocked and both reminders on, neither would switch off: permission was asked whenever either time was set, and the refusal wrote nothing. It is asked only when a reminder goes from off to on, and the blocked note stays while anything is still on. Not tried on a device | #52 |
 | — | CI could not be started by hand; `workflow_dispatch` added. A docblock for `plannedSessionDays` sat detached above `WEEKDAY_NAMES`; moved back to its function. `expo-device` and `expo-system-ui` (no use anywhere) removed | #48 |
 | 18, reminders | The daily "Log today" reminder fired even on a logged day, reminders were never reconciled at launch (a device-to-device restore brought the settings back without the notifications), and the iOS-blocked note lasted one screen; the daily reminder is planned a day at a time for 45 days with today's dropped once today has an entry, `ReminderKeeper` reconciles at launch and on foreground (never prompting), and Settings says reminders are blocked every time it loads | #46 |
 | 14 | A stalled cloud request left the backup card busy for good; requests now give up after 30 s | #29 |
@@ -177,6 +178,7 @@ Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86
 - **Weekly-suggestion choices.** Offsetting swings are classed by their net drift; a week needs at least three weigh-ins (`MIN_WEIGH_INS_PER_WEEK`) and the protective fast-loss rule sits behind that too.
 - **How the strength trend is read.** It compares only the first and last of the last five estimable sessions (at least three needed), with plus or minus 3% as the cut-off; assisted sets and sets above 12 reps are left out of the estimate. Whether that is the right sensitivity is a product choice, not a defect. The warning names only lifts done in the last 28 days (item 36, #88).
 - **CI.** Only Node 24 runs. It can now be started by hand (`workflow_dispatch`, #48); one master push (the #18 merge) never got a CI run for reasons not found.
+- **Health figures in two old commit messages** (audit 2027-01-01 finding 3). Accepted by the owner, 2027-01-01: no history rewrite. The figures are not repeated here.
 
 ## Open: code health
 
