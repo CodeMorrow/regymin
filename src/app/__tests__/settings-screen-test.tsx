@@ -74,6 +74,7 @@ jest.mock('@/db/queries', () => ({
   updateSettings: jest.fn(),
   resetAllData: jest.fn(),
   setReminderTimes: jest.fn(),
+  setWaterSettings: jest.fn(),
   setHealthSyncEnabled: jest.fn(),
   serializeWrite: jest.fn((task: () => Promise<unknown>) => task()),
 }));
@@ -665,6 +666,42 @@ describe('the Settings screen', () => {
 
       await waitFor(() => expect(screen.getByLabelText('Log today').props.value).toBe(false));
       expect(screen.getByText(/blocking notifications/)).toBeTruthy();
+    });
+
+    it('takes the note away when water reminders, the last ones on, go off', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, waterGoalOz: 90, waterReminders: true });
+      await renderReminders();
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+
+      await fireEvent(screen.getByLabelText('Water reminders'), 'valueChange', false);
+
+      await waitFor(() => expect(screen.queryByText(/blocking notifications/)).toBeNull());
+    });
+
+    it('keeps the note when water reminders go off and a timed one is still on', async () => {
+      mocked.getSettings.mockResolvedValue({
+        ...SETTINGS,
+        weeklyReminderMin: 9 * 60,
+        waterGoalOz: 90,
+        waterReminders: true,
+      });
+      await renderReminders();
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+
+      await fireEvent(screen.getByLabelText('Water reminders'), 'valueChange', false);
+
+      await waitFor(() => expect(screen.getByLabelText('Water reminders').props.value).toBe(false));
+      expect(screen.getByText(/blocking notifications/)).toBeTruthy();
+    });
+
+    it('says nothing about blocking after a change when iOS is delivering', async () => {
+      reminders.getReminderPermission.mockResolvedValue(true);
+      await renderReminders();
+
+      await fireEvent.press(screen.getByLabelText('Log today half an hour later'));
+
+      await waitFor(() => expect(schedule.rescheduleReminders).toHaveBeenCalled());
+      expect(screen.queryByText(/blocking notifications/)).toBeNull();
     });
 
     it('changes the time of a reminder already on without asking', async () => {

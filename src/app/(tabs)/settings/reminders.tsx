@@ -132,6 +132,7 @@ export default function RemindersScreen() {
       setGoalText(goalOz == null ? '' : String(goalOz));
       setSavedGoal(goalOz);
       setWaterOn(reminders);
+      if (!reminders && dailyReminder == null && weeklyReminder == null) setReminderNote(null);
       await rescheduleReminders(db);
     } catch (error) {
       console.error('Failed to save the water setting:', error);
