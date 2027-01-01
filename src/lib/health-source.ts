@@ -85,7 +85,7 @@ export function isHealthAvailable(): boolean {
 }
 
 /**
- * Prompts for read access.
+ * Prompts for access: the reads, and writing water.
  *
  * The boolean means "the prompt completed", NOT "you granted access". iOS deliberately
  * never reveals whether a *read* permission was denied -- a refused type simply returns no
@@ -133,7 +133,7 @@ const READ_ORDER: HealthPart[] = ['weight', 'steps', 'calories', 'protein', 'wat
 let accessCheck: Promise<boolean> | null = null;
 
 /**
- * Asks for read access if iOS has a type it has not been asked about, once per run of the app.
+ * Asks for access if iOS has a type it has not been asked about, once per run of the app.
  *
  * Needed because the prompt otherwise appears only when the Settings switch is turned on. Sync
  * that was turned on before a type was added to what is read would never be asked for it, and

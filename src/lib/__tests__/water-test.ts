@@ -116,3 +116,12 @@ it.each([
 ])('reads %j as a drink of %p oz', (text, oz) => {
   expect(drinkOz(text)).toBe(oz);
 });
+
+it.each([
+  [0, 30],
+  [23, 30],
+])('dates a drink at %i:%i by the local day', async (hour, minute) => {
+  await upsertDailyEntry(db, { date: DAY, water: 40 });
+  expect((await logDrink(db, 10, new Date(2026, 7, 14, hour, minute))).date).toBe(DAY);
+  expect(await saved()).toBe(50);
+});

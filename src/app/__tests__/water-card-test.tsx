@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
+import DashboardScreen from '@/app/(tabs)/index';
 import { WaterCard } from '@/components/water-card';
 import { createTestDb } from '@/db/__tests__/test-db';
 import { getDailyEntry, getSettings, setHealthSyncEnabled, upsertDailyEntry } from '@/db/queries';
@@ -11,6 +12,7 @@ import { deleteWater, isHealthAvailable, readWaterOz, saveWater } from '@/lib/he
 let mockDb: ReturnType<typeof createTestDb>;
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: jest.fn() }),
   useFocusEffect: (callback: () => void | (() => void)) => jest.requireActual<typeof import('react')>('react').useEffect(callback, [callback]),
 }));
 jest.mock('@/lib/health-source', () => ({
@@ -115,4 +117,58 @@ it('adds to the saved day and shows its figure', async () => {
   expect(await screen.findByText('52 oz today')).toBeTruthy();
   expect((await getDailyEntry(mockDb, DAY))?.water).toBe(52);
   expect((await getSettings(mockDb)).healthSyncEnabled).toBe(true);
+});
+
+it('claims nothing about the water until it has been read', async () => {
+  jest.mocked(readWaterOz).mockReturnValue(new Promise(() => {}));
+  await open();
+  expect(screen.getByText("Reading today's water…")).toBeTruthy();
+  expect(screen.queryByText('Nothing logged today')).toBeNull();
+});
+
+it("does not show yesterday's total as today's while today is read", async () => {
+  await open();
+  jest.mocked(readWaterOz).mockReturnValue(new Promise(() => {}));
+  await screen.rerender(<WaterCard today="2099-01-01" />);
+  await act(async () => {});
+  expect(screen.queryByText('20 oz today')).toBeNull();
+  expect(screen.getByText("Reading today's water…")).toBeTruthy();
+});
+
+it('offers a retry after a failed read', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  jest.mocked(readWaterOz).mockRejectedValueOnce(new Error('locked'));
+  await open();
+  await press('Try again');
+  expect(screen.getByText('20 oz today')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+it('says when the saved day did not get the drink, or did not lose it', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await upsertDailyEntry(mockDb, { date: DAY, water: 40 });
+  await open();
+
+  jest.spyOn(mockDb, 'runAsync').mockRejectedValueOnce(new Error('disk'));
+  await press('Log water');
+  expect(alert).toHaveBeenLastCalledWith('Saved to Health only', expect.stringContaining('that day'));
+
+  await press('Log water');
+  jest.spyOn(mockDb, 'runAsync').mockRejectedValueOnce(new Error('disk'));
+  await press('Undo');
+  expect(alert).toHaveBeenLastCalledWith('Removed from Health only', expect.stringContaining('that day'));
+});
+
+it('takes one drink for a double tap', async () => {
+  jest.mocked(saveWater).mockReturnValue(new Promise(() => {}));
+  await open();
+  await press('Log water');
+  await press('Log water');
+  expect(saveWater).toHaveBeenCalledTimes(1);
+});
+
+it('is on Today', async () => {
+  await render(<DashboardScreen />);
+  expect(await screen.findByText('20 oz today')).toBeTruthy();
 });
