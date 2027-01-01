@@ -1774,6 +1774,17 @@ describe('the copy from before an update', () => {
     await act(async () => jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find((b) => b.text === 'Reset')!.onPress!());
   };
 
+  it('cannot be exported while a Reset is running', async () => {
+    mockUpgradeCopy = { bytes: async () => new Uint8Array() };
+    mocked.resetAllData.mockReturnValueOnce(new Promise(() => {}));
+    await renderBackup();
+
+    await reset();
+    await fireEvent.press(screen.getByLabelText(EXPORT));
+
+    expect(exported()).not.toHaveBeenCalled();
+  });
+
   it('keeps the copy when the wipe fails', async () => {
     mockUpgradeCopy = { bytes: async () => new Uint8Array() };
     mocked.resetAllData.mockRejectedValueOnce(new Error('database is locked'));

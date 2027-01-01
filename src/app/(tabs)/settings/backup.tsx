@@ -253,7 +253,8 @@ export default function BackupScreen() {
             label="Export copy from before last update"
             variant="secondary"
             onPress={handleExportUpgradeCopy}
-            disabled={isExporting}
+            // Not during a Reset, which is about to delete it.
+            disabled={isExporting || isBusy}
           />
         ) : null}
         {/* Two files, not one: daily entries and lifts have different columns, and the
