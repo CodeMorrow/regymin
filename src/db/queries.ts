@@ -226,6 +226,8 @@ type SettingsRow = {
   weekly_reminder_min: number | null;
   training_time: string | null;
   training_place: string | null;
+  water_goal_oz: number | null;
+  water_reminders: number;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -246,6 +248,8 @@ function rowToSettings(row: SettingsRow): Settings {
     weeklyReminderMin: row.weekly_reminder_min,
     trainingTime: row.training_time,
     trainingPlace: row.training_place,
+    waterGoalOz: row.water_goal_oz,
+    waterReminders: row.water_reminders === 1,
   };
 }
 
@@ -268,6 +272,8 @@ export async function getSettings(db: SQLiteDatabase): Promise<Settings> {
       weeklyReminderMin: null,
       trainingTime: null,
       trainingPlace: null,
+      waterGoalOz: null,
+      waterReminders: false,
     };
   }
   return rowToSettings(row);
@@ -277,7 +283,8 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
   await db.runAsync(
     `UPDATE settings SET start_weight = ?, goal_weight = ?, height_inches = ?, age = ?, deficit_target = ?,
        health_sync_enabled = ?, training_days = ?, run_days = ?, equipment = ?, variations = ?,
-       daily_reminder_min = ?, weekly_reminder_min = ?, training_time = ?, training_place = ? WHERE id = 1`,
+       daily_reminder_min = ?, weekly_reminder_min = ?, training_time = ?, training_place = ?,
+       water_goal_oz = ?, water_reminders = ? WHERE id = 1`,
     [
       toSqlNumber(settings.startWeight),
       toSqlNumber(settings.goalWeight),
@@ -293,6 +300,8 @@ export async function updateSettings(db: SQLiteDatabase, settings: Omit<Settings
       toSqlNumber(settings.weeklyReminderMin),
       settings.trainingTime,
       settings.trainingPlace,
+      toSqlNumber(settings.waterGoalOz),
+      settings.waterReminders ? 1 : 0,
     ]
   );
 }
@@ -323,6 +332,17 @@ export async function setReminderTimes(
   await db.runAsync('UPDATE settings SET daily_reminder_min = ?, weekly_reminder_min = ? WHERE id = 1', [
     toSqlNumber(times.dailyMin),
     toSqlNumber(times.weeklyMin),
+  ]);
+}
+
+/** Writes just the water goal and its reminder switch; see `setReminderTimes`. */
+export async function setWaterSettings(
+  db: SQLiteDatabase,
+  water: { goalOz: number | null; reminders: boolean }
+): Promise<void> {
+  await db.runAsync('UPDATE settings SET water_goal_oz = ?, water_reminders = ? WHERE id = 1', [
+    toSqlNumber(water.goalOz),
+    water.reminders ? 1 : 0,
   ]);
 }
 
@@ -610,7 +630,8 @@ export async function resetAllData(db: SQLiteDatabase): Promise<void> {
         training_days = '${serializeWeekdays(DEFAULT_TRAINING_DAYS)}', run_days = '',
         equipment = '${serializeEquipment(ALL_EQUIPMENT)}', variations = '',
         daily_reminder_min = NULL, weekly_reminder_min = NULL,
-        training_time = NULL, training_place = NULL WHERE id = 1;
+        training_time = NULL, training_place = NULL,
+        water_goal_oz = NULL, water_reminders = 0 WHERE id = 1;
     `);
   });
   bumpDataGeneration();

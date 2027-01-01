@@ -32,6 +32,8 @@ function makeSettings(over: Partial<Settings> = {}): Omit<Settings, 'id'> {
     trainingTime: null,
     trainingPlace: null,
     healthSyncEnabled: true,
+    waterGoalOz: null,
+    waterReminders: false,
     ...over,
   };
   return rest;
@@ -644,5 +646,24 @@ describe('run effort in a backup', () => {
     const payload = parsed({ ...raw, dailyEntries: [{ ...first, runEffort: stored }] });
 
     expect(payload.dailyEntries[0].runEffort).toBe(read);
+  });
+});
+
+describe('water settings in a backup', () => {
+  const roundTrip = (over: Partial<Settings>) =>
+    parsed(JSON.parse(encodeBackup(build({ settings: makeSettings(over) })))).settings;
+
+  it('carries the goal and the switch', () => {
+    expect(roundTrip({ waterGoalOz: 96.5, waterReminders: true })).toMatchObject({ waterGoalOz: 96.5, waterReminders: true });
+  });
+
+  it('reads a backup from before they existed as no goal and reminders off', () => {
+    const { waterGoalOz: _goal, waterReminders: _on, ...old } = makeSettings();
+    const result = parsed({ ...build(), schemaVersion: 16, settings: old });
+    expect(result.settings).toMatchObject({ waterGoalOz: null, waterReminders: false });
+  });
+
+  it.each([0, -5, 301, 'lots'])('drops a goal of %p', (waterGoalOz) => {
+    expect(roundTrip({ waterGoalOz: waterGoalOz as number }).waterGoalOz).toBeNull();
   });
 });

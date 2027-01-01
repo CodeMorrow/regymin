@@ -39,6 +39,8 @@ const SETTINGS = {
   variations: {},
   dailyReminderMin: null,
   weeklyReminderMin: null,
+  waterGoalOz: null,
+  waterReminders: false,
   trainingTime: null,
   trainingPlace: null,
   healthSyncEnabled: false,
@@ -81,6 +83,7 @@ const WRITES: Record<string, (db: SQLiteDatabase) => Promise<unknown>> = {
   setFinisher: (db) => queries.setFinisher(db, D, 'Ember'),
   setReminderTimes: (db) => queries.setReminderTimes(db, { dailyMin: 600, weeklyMin: 600 }),
   setHealthSyncEnabled: (db) => queries.setHealthSyncEnabled(db, true),
+  setWaterSettings: (db) => queries.setWaterSettings(db, { goalOz: 90, reminders: true }),
   upsertLiftEntry: (db) => queries.upsertLiftEntry(db, { ...LIFT, exerciseName: 'Other', weight: 1 }),
   deleteLiftEntry: (db) => queries.deleteLiftEntry(db, D, 'Barbell Deadlift', LIFT.dayType),
   replaceAllData: (db) =>

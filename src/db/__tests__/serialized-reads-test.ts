@@ -56,6 +56,8 @@ async function pausedRestore() {
       variations: {},
       dailyReminderMin: 600,
       weeklyReminderMin: null,
+      waterGoalOz: null,
+      waterReminders: false,
       healthSyncEnabled: false,
       trainingTime: null,
       trainingPlace: null,

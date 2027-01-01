@@ -129,6 +129,10 @@ export interface Settings {
   /** Opt-in to reading Apple Health. Off until you turn it on, so the app never prompts
    *  for health permissions on first launch. */
   healthSyncEnabled: boolean;
+  /** Ounces to drink a day, or null for no goal. */
+  waterGoalOz: number | null;
+  /** The switch on its own, so turning reminders off keeps the goal. */
+  waterReminders: boolean;
 }
 
 /** A lift as backed up: everything except the local AUTOINCREMENT rowid, which is
@@ -149,7 +153,7 @@ export interface BackupPayload {
 /** Bump this and append a matching step to `MIGRATIONS` for every schema change.
  *  Steps run in sequence, each in its own transaction with the version it ends on, so a database
  *  created at any older version catches up by replaying only the steps it hasn't seen yet. */
-export const DATABASE_VERSION = 16;
+export const DATABASE_VERSION = 17;
 
 /**
  * Every step from one version to the next, indexed by the version it starts from.
@@ -364,6 +368,14 @@ export const MIGRATIONS: ((db: SQLiteDatabase) => Promise<void>)[] = [
   async (db) => {
     // Nullable with no default: a run you did not rate is unrated, not easy.
     await db.execAsync(`ALTER TABLE daily_entries ADD COLUMN run_effort TEXT;`);
+  },
+  // v16 -> v17
+  async (db) => {
+    // No goal and reminders off: nothing starts notifying until asked.
+    await db.execAsync(`
+    ALTER TABLE settings ADD COLUMN water_goal_oz REAL;
+    ALTER TABLE settings ADD COLUMN water_reminders INTEGER NOT NULL DEFAULT 0;
+    `);
   },
 ];
 
