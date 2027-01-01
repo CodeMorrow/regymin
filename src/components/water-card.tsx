@@ -1,0 +1,134 @@
+import { useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useState } from 'react';
+import { Alert, StyleSheet } from 'react-native';
+
+import { Button } from '@/components/button';
+import { Card } from '@/components/card';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedTextInput } from '@/components/themed-text-input';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { getSettings } from '@/db/queries';
+import { serializeRead } from '@/db/write-queue';
+import { useAsyncAction } from '@/hooks/use-async-action';
+import { useTheme } from '@/hooks/use-theme';
+import { isHealthAvailable } from '@/lib/health-source';
+import { drinkOz, logDrink, MAX_DRINK_OZ, undoDrink, waterTotal, type Drink } from '@/lib/water';
+
+const STALE_DAY = "Apple Health is up to date, but today's saved log is not. Check Water on the Log tab.";
+
+/** Today's water, with a way to log a drink into Apple Health. Absent without Health sync. */
+export function WaterCard({ today }: { today: string }) {
+  const db = useSQLiteContext();
+  const theme = useTheme();
+  const [shown, setShown] = useState(false);
+  const [total, setTotal] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [amount, setAmount] = useState('12');
+  const [last, setLast] = useState<Drink | null>(null);
+  const { isBusy, run } = useAsyncAction();
+
+  const load = useCallback(async () => {
+    try {
+      if (!isHealthAvailable()) return;
+      const { healthSyncEnabled } = await serializeRead(() => getSettings(db));
+      setShown(healthSyncEnabled);
+      if (!healthSyncEnabled) return;
+      setTotal(await waterTotal(db, today));
+      setFailed(false);
+    } catch (error) {
+      console.error("Failed to read today's water:", error);
+      setFailed(true);
+    }
+  }, [db, today]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  if (!shown) return null;
+
+  const log = () => {
+    const oz = drinkOz(amount);
+    if (oz == null) {
+      Alert.alert('Check the amount', `Enter between 0.1 and ${MAX_DRINK_OZ} oz.`);
+      return;
+    }
+    run(
+      async () => {
+        const drink = await logDrink(db, oz);
+        setLast(drink);
+        if (drink.dayFailed) Alert.alert('Saved to Health only', STALE_DAY);
+        await load();
+      },
+      'Water not logged',
+      'Apple Health did not take it. In iOS Settings > Privacy & Security > Health > Regymin, allow writing Water, then try again.'
+    );
+  };
+
+  const undo = (drink: Drink) =>
+    run(
+      async () => {
+        const { dayFailed } = await undoDrink(db, drink);
+        setLast(null);
+        if (dayFailed) Alert.alert('Removed from Health only', STALE_DAY);
+        await load();
+      },
+      'Not undone',
+      'The drink is still in Apple Health. Try again, or delete it in the Health app.'
+    );
+
+  return (
+    <Card style={styles.card}>
+      <ThemedText type="smallBold" themeColor="textSecondary">
+        Water
+      </ThemedText>
+      <ThemedText type="defaultBold">
+        {failed ? "Couldn't read today's water" : total == null ? 'Nothing logged today' : `${total} oz today`}
+      </ThemedText>
+      <ThemedView style={styles.row}>
+        <ThemedTextInput
+          value={amount}
+          onChangeText={setAmount}
+          keyboardType="decimal-pad"
+          inputMode="decimal"
+          returnKeyType="done"
+          accessibilityLabel="Drink size in ounces"
+          style={[styles.input, { borderColor: theme.border }]}
+        />
+        <ThemedText type="small" themeColor="textSecondary">
+          oz
+        </ThemedText>
+        <ThemedView style={styles.grow}>
+          <Button label="Log water" onPress={log} disabled={isBusy} />
+        </ThemedView>
+      </ThemedView>
+      {last ? (
+        <ThemedView style={styles.row}>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.grow}>
+            {`${last.oz} oz logged`}
+          </ThemedText>
+          <Button label="Undo" variant="secondary" onPress={() => undo(last)} disabled={isBusy} />
+        </ThemedView>
+      ) : null}
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { gap: Spacing.two },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, backgroundColor: 'transparent' },
+  grow: { flex: 1, backgroundColor: 'transparent' },
+  input: {
+    width: 88,
+    minHeight: 52,
+    borderWidth: 1,
+    borderRadius: Spacing.three,
+    textAlign: 'center',
+    fontSize: 22,
+    fontVariant: ['tabular-nums'],
+  },
+});

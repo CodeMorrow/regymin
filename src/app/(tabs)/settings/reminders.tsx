@@ -181,7 +181,8 @@ export default function RemindersScreen() {
           ) : null}
           <ThemedText type="small" themeColor="textSecondary">
             Fills blank fields on the Log screen from Health — weight, steps, sleep, runs, and
-            nutrition if MyFitnessPal writes it there. Anything you type yourself always wins.
+            nutrition if MyFitnessPal writes it there. Anything you type yourself always wins. The only
+            thing written to Health is water you log on Today.
           </ThemedText>
           <ThemedText type="small" themeColor="textMuted">
             iOS never tells an app whether health access was granted, so if values stay blank,

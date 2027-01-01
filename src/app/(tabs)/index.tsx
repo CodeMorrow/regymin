@@ -9,6 +9,7 @@ import { PlanCard } from '@/components/plan-card';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { WaterCard } from '@/components/water-card';
 import { WeightChart } from '@/components/weight-chart';
 import { Fonts, Spacing } from '@/constants/theme';
 import { CHART_WINDOW_DAYS, useDashboardData } from '@/hooks/use-dashboard-data';
@@ -190,6 +191,8 @@ export default function DashboardScreen() {
           </ThemedView>
         </Card>
       </Pressable>
+
+      <WaterCard today={today} />
 
       </>
       ) : null}
