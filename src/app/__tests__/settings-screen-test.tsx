@@ -1769,15 +1769,37 @@ describe('the copy from before an update', () => {
     expect(screen.queryByLabelText(EXPORT)).toBeNull();
   });
 
-  it('wipes nothing if the copy cannot be deleted', async () => {
+  const reset = async () => {
+    await fireEvent.press(screen.getByLabelText('Reset all data'));
+    await act(async () => jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find((b) => b.text === 'Reset')!.onPress!());
+  };
+
+  it('keeps the copy when the wipe fails', async () => {
+    mockUpgradeCopy = { bytes: async () => new Uint8Array() };
+    mocked.resetAllData.mockRejectedValueOnce(new Error('database is locked'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderBackup();
+
+    await reset();
+
+    await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith('Reset failed', expect.any(String)));
+    expect(mockDeleteCopies).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(EXPORT)).toBeTruthy();
+  });
+
+  it('says the data is gone but the copy is not, when the copy cannot be deleted', async () => {
+    mockUpgradeCopy = { bytes: async () => new Uint8Array() };
     mockDeleteCopies.mockImplementationOnce(() => {
       throw new Error('locked');
     });
     jest.spyOn(console, 'error').mockImplementation(() => {});
     await renderBackup();
-    await fireEvent.press(screen.getByLabelText('Reset all data'));
-    await act(async () => jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find((b) => b.text === 'Reset')!.onPress!());
-    await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith('Reset failed', expect.any(String)));
-    expect(mocked.resetAllData).not.toHaveBeenCalled();
+
+    await reset();
+
+    expect(await screen.findByText(/All data was reset, but the copy from before the last update/)).toBeTruthy();
+    expect(mocked.resetAllData).toHaveBeenCalled();
+    expect(reminders.clearReminders).toHaveBeenCalled();
+    expect(screen.getByLabelText(EXPORT)).toBeTruthy();
   });
 });
