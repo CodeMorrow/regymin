@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Pressable, StyleSheet, Switch, View } from 'react-native';
@@ -16,6 +16,7 @@ import { RUN_EFFORTS } from '@/db/schema';
 import { useTheme } from '@/hooks/use-theme';
 import { useFollowToday } from '@/hooks/use-follow-today';
 import { useToday } from '@/hooks/use-today';
+import { getDataGeneration, subscribeDataGeneration } from '@/db/data-generation';
 import {
   deleteDailyEntry,
   getDailyEntry,
@@ -166,6 +167,12 @@ export default function LogScreen() {
     // Anything changed after a save is not in the database, so the button stops saying it is.
     setSaved(false);
   };
+  // A restore or Reset replaced the day behind this screen: what was typed goes, and the focus
+  // reload below runs again. Layout, so it clears the flag before that reload reads it.
+  const dataGeneration = useSyncExternalStore(subscribeDataGeneration, getDataGeneration);
+  useLayoutEffect(() => {
+    dirtyRef.current = false;
+  }, [dataGeneration]);
   /** Editing makes a value yours; drop its "from Health" note. */
   const dropHealthNote = (key: HealthKey) =>
     setFromHealth((prev) => {
@@ -202,6 +209,8 @@ export default function LogScreen() {
 
   const load = useCallback(
     async (signal: { cancelled: boolean }) => {
+      // In the dependencies so a restore or Reset gives a new `load`.
+      void dataGeneration;
       setIsFetching(true);
       setLoadFailed(false);
       setUnreadable([]);
@@ -246,7 +255,7 @@ export default function LogScreen() {
         if (!signal.cancelled) setIsFetching(false);
       }
     },
-    [date, db]
+    [date, db, dataGeneration]
   );
 
   // On focus, not just on mount. The wheel writes a finisher from the Lifting screen, and
@@ -351,20 +360,38 @@ export default function LogScreen() {
     if (link && link !== date) changeDate(link);
   }, [dateParam, isSaving, isFetching, date, router, changeDate]);
 
+  /** Queues `write`, and drops it if a restore or Reset got in ahead of it: it was made from the
+   *  old data. The focus reload was skipped while writing, so read the day again. */
+  const unlessReplaced = async (generationAtTap: number, write: () => Promise<unknown>) => {
+    const wrote = await serializeWrite(async () => {
+      if (getDataGeneration() !== generationAtTap) return false;
+      await write();
+      return true;
+    });
+    if (!wrote) load({ cancelled: false });
+    return wrote;
+  };
+
   const handleClear = () => {
     Alert.alert('Clear this day?', 'Everything logged for this date is removed. This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Clear',
         style: 'destructive',
-        onPress: () =>
+        onPress: () => {
+          const generationAtTap = getDataGeneration();
           run(
             async () => {
               writingRef.current = true;
+              let wrote;
               try {
-                await serializeWrite(() => deleteDailyEntry(db, date));
+                wrote = await unlessReplaced(generationAtTap, () => deleteDailyEntry(db, date));
               } finally {
                 writingRef.current = false;
+              }
+              if (!wrote) {
+                Alert.alert('Not cleared', 'A restore or Reset replaced your data first, so this day was not cleared; the screen now shows the replaced data.');
+                return;
               }
               // Today has no entry again, so today's reminder comes back.
               if (date === today) rescheduleReminders(db).catch(() => {});
@@ -379,7 +406,8 @@ export default function LogScreen() {
             },
             'Could not clear the day',
             'This day could not be removed. Please try again.'
-          ),
+          );
+        },
       },
     ]);
   };
@@ -395,13 +423,19 @@ export default function LogScreen() {
       return;
     }
     const entry = formToPatch(date, form, stillCounting);
+    const generationAtTap = getDataGeneration();
     run(
       async () => {
         writingRef.current = true;
+        let wrote;
         try {
-          await serializeWrite(() => upsertDailyEntry(db, entry));
+          wrote = await unlessReplaced(generationAtTap, () => upsertDailyEntry(db, entry));
         } finally {
           writingRef.current = false;
+        }
+        if (!wrote) {
+          Alert.alert('Not saved', 'A restore or Reset replaced your data while saving, so this entry was not written; the screen now shows the replaced data.');
+          return;
         }
         // Today now has an entry, so today's reminder comes off. Not awaited: the save is done, and a
         // scheduling problem must not undo it.

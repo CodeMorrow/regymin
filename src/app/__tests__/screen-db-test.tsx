@@ -6,7 +6,8 @@ import LiftingScreen from '@/app/(tabs)/lifting';
 import LogScreen from '@/app/(tabs)/log';
 import type { ProgramName } from '@/constants/exercises';
 import { createTestDb } from '@/db/__tests__/test-db';
-import { getDailyEntry, setFinisher } from '@/db/queries';
+import { bumpDataGeneration } from '@/db/data-generation';
+import { getDailyEntry, serializeWrite, setFinisher, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { formatDay, toDateKey } from '@/lib/calculations';
 
@@ -123,6 +124,78 @@ describe('Log', () => {
     await waitFor(async () => expect(await day()).toBeNull());
     await reopen(<LogScreen />);
     expect(field('Weight in lb').props.value).toBe('');
+  });
+});
+
+describe('Log, across a restore or Reset', () => {
+  const open = async () => {
+    await render(<LogScreen />);
+    await ready();
+  };
+  const day = () => getDailyEntry(mockDb, TODAY);
+  /** What a restore does to this day: other rows, then the generation. */
+  const restore = async () => {
+    await upsertDailyEntry(mockDb, { date: TODAY, weight: 200, calories: 1800 });
+    bumpDataGeneration();
+  };
+  /** Holds the write queue with a restore at its head, so what is tapped now runs after it. */
+  const holdRestore = () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const done = serializeWrite(async () => {
+      await gate;
+      await restore();
+    });
+    return async () => {
+      await act(async () => {
+        release();
+        await done;
+      });
+      await ready();
+    };
+  };
+
+  it('drops typed input and shows the restored day', async () => {
+    await open();
+    await type('Weight in lb', '229');
+
+    await act(restore);
+    await ready();
+
+    expect(field('Weight in lb').props.value).toBe('200');
+    await save();
+    expect(await day()).toMatchObject({ weight: 200, calories: 1800 });
+  });
+
+  it('does not write a save tapped before the restore ran', async () => {
+    await open();
+    await type('Weight in lb', '229');
+    const finish = holdRestore();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    await finish();
+
+    expect(await day()).toMatchObject({ weight: 200, calories: 1800 });
+    expect(Alert.alert).toHaveBeenLastCalledWith('Not saved', expect.any(String));
+    expect(screen.queryByRole('button', { name: 'Saved' })).toBeNull();
+    expect(field('Weight in lb').props.value).toBe('200');
+  });
+
+  it('does not clear the restored day with a Clear confirmed before the restore ran', async () => {
+    await open();
+    await type('Weight in lb', '229');
+    await save();
+    await fireEvent.press(screen.getByLabelText(/^More/));
+    await fireEvent.press(screen.getByLabelText('Clear this day'));
+    const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)![2]!;
+    const finish = holdRestore();
+
+    await act(async () => buttons.find((b) => b.text === 'Clear')!.onPress!());
+    await finish();
+
+    expect(await day()).toMatchObject({ weight: 200, calories: 1800 });
+    expect(Alert.alert).toHaveBeenLastCalledWith('Not cleared', expect.any(String));
+    expect(field('Weight in lb').props.value).toBe('200');
   });
 });
 

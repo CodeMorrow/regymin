@@ -106,6 +106,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | A refused number that had come from Apple Health did not say so, and a refused waist could be named while hidden under More. Both are fixed; Save still refuses. Not tried on a device | #33 |
 | — | Today read an average at or under the goal weight as past it, so a goal above the starting weight said *past goal* on the way up, with no milestone. Such a goal is now climbed to. Not tried on a device | #36 |
 | — | The Water card could stay on *Reading today's water…* after an older day's read came back late, and showed a failed read of one day over another; only the newest read lands now, and a failure belongs to its day | #48 |
+| — | On Log, typed and unsaved input survived a restore or Reset, and Save wrote the whole old form over the restored day; a Save or Clear still queued behind one did the same. The form is now dropped and reloaded, and a queued write refuses and says so. Not tried on a device | #49 |
 
 ## Open: defects and risks
 
