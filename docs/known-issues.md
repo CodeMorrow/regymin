@@ -179,6 +179,7 @@ Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86
 - **How the strength trend is read.** It compares only the first and last of the last five estimable sessions (at least three needed), with plus or minus 3% as the cut-off; assisted sets and sets above 12 reps are left out of the estimate. Whether that is the right sensitivity is a product choice, not a defect. The warning names only lifts done in the last 28 days (item 36, #88).
 - **CI.** Only Node 24 runs. It can now be started by hand (`workflow_dispatch`, #48); one master push (the #18 merge) never got a CI run for reasons not found.
 - **Health figures in two old commit messages** (audit 2027-01-01 finding 3). Accepted by the owner, 2027-01-01: no history rewrite. The figures are not repeated here.
+- **Repository settings** (audit 2027-01-01 finding 6). Secret scanning and push protection were turned on, 2027-01-01, and read back as enabled. Its one alert is the Firebase web API key in `app.json`, public by design (item 21). `main` is still unprotected, left as it is.
 
 ## Open: code health
 
