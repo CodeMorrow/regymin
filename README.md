@@ -80,7 +80,7 @@ The two tables are joined by name, so a typo in either gives an exercise with no
 
 Protein, calories and training are scored for the reviewed week as a pass/fail list, using the same 5-of-7 bar as the suggestion engine. Training is all-or-nothing against the sessions you scheduled. An item shows `—`, not a cross, when it cannot be scored (no height or age, so no targets): unscoreable is not failed.
 
-When the reviewed week's run miles are more than 30% above the average of the four weeks before it, the review says so in one line. Weeks without a known distance are left out of the average (at least two are needed), and nothing is said if a run that week has no distance. It reports only; the calorie suggestion does not read it.
+When the reviewed week's run miles are more than 30% above the average of the four weeks before it, the review says so in one line. A week with no run, logged or not, counts as 0 once your records have begun; a week with an unmeasured run is left out; at least two earlier weeks need a distance, and nothing is said if a run that week has no distance. It reports only; the calorie suggestion does not read it.
 
 A *Total load* card counts the reviewed week's lift days, runs, miles, hard runs and finishers, with the average of the four weeks before under each. It gives no score or verdict. Miles is a dash when a run has no distance, and hard runs when a run is not rated; an average is a dash when any of its four weeks is, or when your records do not reach back four weeks. A week in which nothing was logged counts as zero in the average. It reads saved days only.
 

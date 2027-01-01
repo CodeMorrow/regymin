@@ -111,23 +111,49 @@ function weekRunMiles(entries: DailyEntry[], weekStart: string): number | null {
   return total > 0 ? Math.round(total * 100) : null;
 }
 
+/** Run miles, in hundredths, of the `RUN_RAMP_WEEKS` weeks ending `skip` weeks before `weekStart`.
+ *  A week with no run, logged or not, counts as zero once records (`recordsFrom` or a lift) have
+ *  begun; a week with an unmeasured run is left out. `measured` counts the weeks with a distance. */
+function recentRunWeeks(
+  entries: DailyEntry[],
+  weekStart: string,
+  skip: number,
+  liftDates: readonly string[],
+  recordsFrom: string | null
+): { totals: number[]; measured: number } {
+  const totals: number[] = [];
+  let measured = 0;
+  for (let back = skip; back < skip + RUN_RAMP_WEEKS; back++) {
+    const start = toDateKey(subDays(parseISO(weekStart), back * 7));
+    const total = weekRunMiles(entries, start);
+    const end = weekEndOf(start);
+    const begun = (recordsFrom != null && recordsFrom <= end) || liftDates.some((date) => date <= end);
+    if (total != null) {
+      totals.push(total);
+      measured++;
+    } else if (begun && !entriesInWeek(entries, start).some(isRun)) totals.push(0);
+  }
+  return { totals, measured };
+}
+
 /** The week's miles beside the average of the four weeks before, only when it is more than 30%
- *  above it. Weeks without a known distance are left out, never counted as zero. */
-export function runRamp(entries: DailyEntry[], weekStart: string): { miles: number; average: number } | null {
+ *  above it. Null with fewer than two of those weeks having a distance. */
+export function runRamp(
+  entries: DailyEntry[],
+  weekStart: string,
+  liftDates: readonly string[],
+  recordsFrom: string | null
+): { miles: number; average: number } | null {
   const miles = weekRunMiles(entries, weekStart);
   if (miles == null) return null;
 
-  const earlier: number[] = [];
-  for (let back = 1; back <= RUN_RAMP_WEEKS; back++) {
-    const total = weekRunMiles(entries, toDateKey(subDays(parseISO(weekStart), back * 7)));
-    if (total != null) earlier.push(total);
-  }
-  if (earlier.length < MIN_RUN_RAMP_WEEKS) return null;
+  const { totals, measured } = recentRunWeeks(entries, weekStart, 1, liftDates, recordsFrom);
+  if (measured < MIN_RUN_RAMP_WEEKS) return null;
 
-  const sum = earlier.reduce((a, b) => a + b, 0);
+  const sum = totals.reduce((a, b) => a + b, 0);
   // Whole numbers on both sides, so float noise cannot decide exactly 30%.
-  if (miles * earlier.length * 10 <= sum * 13) return null;
-  return { miles: miles / 100, average: sum / earlier.length / 100 };
+  if (miles * totals.length * 10 <= sum * 13) return null;
+  return { miles: miles / 100, average: sum / totals.length / 100 };
 }
 
 const LOAD_WEEKS = 4;
@@ -190,27 +216,15 @@ export function totalLoad(
   };
 }
 
-/** 10% above the average run miles of the four weeks ending with `weekStart`. A week with no run,
- *  logged or not, counts as zero once records (`recordsFrom` or a lift) have begun; a week with an
- *  unmeasured run is left out. Null with fewer than two weeks of distances. A guide only, never scored. */
+/** 10% above the average run miles of the four weeks ending with `weekStart` (see
+ *  `recentRunWeeks`). Null with fewer than two weeks of distances. A guide only, never scored. */
 export function nextRunCeiling(
   entries: DailyEntry[],
   weekStart: string,
   liftDates: readonly string[],
   recordsFrom: string | null
 ): number | null {
-  const totals: number[] = [];
-  let measured = 0;
-  for (let back = 0; back < RUN_RAMP_WEEKS; back++) {
-    const start = toDateKey(subDays(parseISO(weekStart), back * 7));
-    const total = weekRunMiles(entries, start);
-    const end = weekEndOf(start);
-    const begun = (recordsFrom != null && recordsFrom <= end) || liftDates.some((date) => date <= end);
-    if (total != null) {
-      totals.push(total);
-      measured++;
-    } else if (begun && !entriesInWeek(entries, start).some(isRun)) totals.push(0);
-  }
+  const { totals, measured } = recentRunWeeks(entries, weekStart, 0, liftDates, recordsFrom);
   if (measured < MIN_RUN_RAMP_WEEKS) return null;
   return (totals.reduce((a, b) => a + b, 0) * 11) / (totals.length * 1000);
 }
