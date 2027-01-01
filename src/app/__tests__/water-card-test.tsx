@@ -172,3 +172,44 @@ it('is on Today', async () => {
   await render(<DashboardScreen />);
   expect(await screen.findByText('20 oz today')).toBeTruthy();
 });
+
+const deferred = () => {
+  let resolve!: (oz: number) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<number>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+};
+
+it('keeps today on screen when the read of the old day comes back late', async () => {
+  const old = deferred();
+  jest.mocked(readWaterOz).mockReturnValueOnce(old.promise);
+  await open();
+  await screen.rerender(<WaterCard today="2099-01-01" />);
+  await act(async () => {});
+  await act(async () => old.resolve(5));
+  expect(screen.getByText('20 oz today')).toBeTruthy();
+});
+
+it("does not lay the old day's failed read over today", async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  const old = deferred();
+  jest.mocked(readWaterOz).mockReturnValueOnce(old.promise);
+  await open();
+  await screen.rerender(<WaterCard today="2099-01-01" />);
+  await act(async () => {});
+  await act(async () => old.reject(new Error('locked')));
+  expect(screen.getByText('20 oz today')).toBeTruthy();
+});
+
+it("does not call today unreadable on yesterday's failure", async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  jest.mocked(readWaterOz).mockRejectedValueOnce(new Error('locked'));
+  await open();
+  jest.mocked(readWaterOz).mockReturnValue(new Promise(() => {}));
+  await screen.rerender(<WaterCard today="2099-01-01" />);
+  await act(async () => {});
+  expect(screen.getByText("Reading today's water…")).toBeTruthy();
+});

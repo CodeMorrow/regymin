@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -23,25 +23,26 @@ export function WaterCard({ today }: { today: string }) {
   const db = useSQLiteContext();
   const theme = useTheme();
   const [shown, setShown] = useState(false);
-  /** Kept with its day, so neither an unfinished read nor yesterday's total is shown as today's. */
-  const [read, setRead] = useState<{ day: string; total: number | null } | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** Kept with its day, so neither an unfinished read nor yesterday's result is shown as today's. */
+  const [read, setRead] = useState<{ day: string; total: number | null; failed?: boolean } | null>(null);
+  /** Only the newest read may land: an older day's can come back after it. */
+  const newest = useRef(0);
   const [amount, setAmount] = useState('12');
   const [last, setLast] = useState<Drink | null>(null);
   const { isBusy, run } = useAsyncAction();
 
   const load = useCallback(async () => {
+    const mine = ++newest.current;
     try {
       if (!isHealthAvailable()) return;
       const { healthSyncEnabled } = await serializeRead(() => getSettings(db));
       setShown(healthSyncEnabled);
       if (!healthSyncEnabled) return;
       const total = await waterTotal(db, today);
-      setRead({ day: today, total });
-      setFailed(false);
+      if (mine === newest.current) setRead({ day: today, total });
     } catch (error) {
       console.error("Failed to read today's water:", error);
-      setFailed(true);
+      if (mine === newest.current) setRead({ day: today, total: null, failed: true });
     }
   }, [db, today]);
 
@@ -52,6 +53,7 @@ export function WaterCard({ today }: { today: string }) {
   );
 
   if (!shown) return null;
+  const failed = read?.day === today && read.failed;
 
   const log = () => {
     const oz = drinkOz(amount);
@@ -89,10 +91,10 @@ export function WaterCard({ today }: { today: string }) {
         Water
       </ThemedText>
       <ThemedText type="defaultBold">
-        {failed
-          ? "Couldn't read today's water"
-          : read?.day !== today
-            ? "Reading today's water…"
+        {read?.day !== today
+          ? "Reading today's water…"
+          : failed
+            ? "Couldn't read today's water"
             : read.total == null
               ? 'Nothing logged today'
               : `${read.total} oz today`}
