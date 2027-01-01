@@ -14,6 +14,7 @@ import { serializeRead } from '@/db/write-queue';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
 import { isHealthAvailable } from '@/lib/health-source';
+import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { drinkOz, logDrink, MAX_DRINK_OZ, undoDrink, waterTotal, type Drink } from '@/lib/water';
 
 const STALE_DAY = "Apple Health is up to date, but that day's saved log is not. Check its Water on the Log tab.";
@@ -25,6 +26,7 @@ export function WaterCard({ today }: { today: string }) {
   const [shown, setShown] = useState(false);
   /** Kept with its day, so neither an unfinished read nor yesterday's result is shown as today's. */
   const [read, setRead] = useState<{ day: string; total: number | null; failed?: boolean } | null>(null);
+  const [goal, setGoal] = useState<number | null>(null);
   /** Only the newest read may land: an older day's can come back after it. */
   const newest = useRef(0);
   const [amount, setAmount] = useState('12');
@@ -35,8 +37,9 @@ export function WaterCard({ today }: { today: string }) {
     const mine = ++newest.current;
     try {
       if (!isHealthAvailable()) return;
-      const { healthSyncEnabled } = await serializeRead(() => getSettings(db));
+      const { healthSyncEnabled, waterGoalOz } = await serializeRead(() => getSettings(db));
       setShown(healthSyncEnabled);
+      setGoal(waterGoalOz);
       if (!healthSyncEnabled) return;
       const total = await waterTotal(db, today);
       if (mine === newest.current) setRead({ day: today, total });
@@ -67,6 +70,7 @@ export function WaterCard({ today }: { today: string }) {
         setLast(drink);
         if (drink.dayFailed) Alert.alert('Saved to Health only', STALE_DAY);
         await load();
+        await rescheduleReminders(db);
       },
       'Water not logged',
       'Apple Health did not take it. In iOS Settings > Privacy & Security > Health > Regymin, allow writing Water, then try again.'
@@ -80,6 +84,7 @@ export function WaterCard({ today }: { today: string }) {
         setLast(null);
         if (dayFailed) Alert.alert('Removed from Health only', STALE_DAY);
         await load();
+        await rescheduleReminders(db);
       },
       'Not undone',
       'The drink is still in Apple Health. Try again, or delete it in the Health app.'
@@ -96,8 +101,10 @@ export function WaterCard({ today }: { today: string }) {
           : failed
             ? "Couldn't read today's water"
             : read.total == null
-              ? 'Nothing logged today'
-              : `${read.total} oz today`}
+              ? `Nothing logged today${goal == null ? '' : `. Goal ${goal} oz.`}`
+              : goal == null
+                ? `${read.total} oz today`
+                : `${read.total} of ${goal} oz today`}
       </ThemedText>
       {failed ? <Button label="Try again" variant="secondary" onPress={load} /> : null}
       <ThemedView style={styles.row}>
