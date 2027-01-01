@@ -1776,13 +1776,17 @@ describe('the copy from before an update', () => {
 
   it('cannot be exported while a Reset is running', async () => {
     mockUpgradeCopy = { bytes: async () => new Uint8Array() };
-    mocked.resetAllData.mockReturnValueOnce(new Promise(() => {}));
+    let finish!: () => void;
+    mocked.resetAllData.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
     await renderBackup();
 
-    await reset();
+    await fireEvent.press(screen.getByLabelText('Reset all data'));
+    // Not awaited: the Reset stays in flight for the press below.
+    await act(async () => void jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find((x) => x.text === 'Reset')!.onPress!());
     await fireEvent.press(screen.getByLabelText(EXPORT));
 
     expect(exported()).not.toHaveBeenCalled();
+    await act(async () => finish());
   });
 
   it('keeps the copy when the wipe fails', async () => {
