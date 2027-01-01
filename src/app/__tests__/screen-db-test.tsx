@@ -297,8 +297,8 @@ describe('Lifting', () => {
       );
       await open('Full Body');
       await list();
-      await fireEvent.press(screen.getByLabelText('Old Lift, 2 of 2 sets'));
-      expect(screen.getByText('2 sets of 8')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Old Lift, 2 of 3 sets'));
+      expect(screen.getByText('3 sets of 8')).toBeTruthy();
       expect(doneSets()).toBe(2);
 
       await fireEvent.press(screen.getAllByLabelText(/, done$/)[1]);
@@ -353,6 +353,78 @@ describe('Lifting', () => {
       await list();
       expect(listed('Glute Bridge')).toBeTruthy();
       expect(listed(original)).toBeNull();
+    });
+
+    it('leaves the recorded cut alone on sets the screen only lists', async () => {
+      await open('Full Body');
+      await cut('B');
+      await tickOneSet();
+      await save();
+      await cut('A');
+      await goTo(original);
+      await tickOneSet();
+      await save();
+
+      expect(rows('SELECT exercise_name, variation FROM lift_entries ORDER BY exercise_name')).toEqual([
+        { exercise_name: 'RDL (DB)', variation: 'A' },
+        { exercise_name: 'RDL (barbell)', variation: 'B' },
+      ]);
+    });
+
+    it('keeps what it cannot show in a listed row until that row is edited', async () => {
+      await mockDb.runAsync(
+        "INSERT INTO lift_entries (date, day_type, exercise_name, load_label, reps) VALUES (?, 'Full Body', 'Old Lift', 'Green', '8')",
+        TODAY
+      );
+      const old = () => rows('SELECT weight, load_label, reps, variation FROM lift_entries');
+      await open('Full Body');
+      await save();
+      expect(old()).toEqual([{ weight: null, load_label: 'Green', reps: '8', variation: null }]);
+
+      await goTo('Old Lift');
+      await fireEvent.press(screen.getByLabelText('Old Lift, set 1, one more'));
+      await save();
+      expect(old()).toEqual([{ weight: null, load_label: null, reps: '9', variation: null }]);
+    });
+
+    it('sizes a listed card from its sets', async () => {
+      await mockDb.runAsync(
+        "INSERT INTO lift_entries (date, day_type, exercise_name, weight, reps) VALUES (?, 'Full Body', 'Four', NULL, '12,12,12,12'), (?, 'Full Body', 'Loaded', 50, NULL)",
+        TODAY,
+        TODAY
+      );
+      await open('Full Body');
+      await list();
+
+      expect(listed('Four')?.props.accessibilityLabel).toBe('Four, 4 of 4 sets');
+      expect(screen.getByLabelText('Loaded, 3 sets of 8')).toBeTruthy();
+      await fireEvent.press(listed('Four')!);
+      expect(screen.getByText('4 sets of 12')).toBeTruthy();
+    });
+
+    it('offers no swap on a listed row', async () => {
+      await saveSwapped();
+      await goTo('Glute Bridge');
+      await fireEvent.press(screen.getByLabelText('Swap Glute Bridge for something else'));
+      await fireEvent.press(screen.getByText('Put the original back'));
+      await goTo('Glute Bridge');
+
+      expect(screen.queryByLabelText('Swap Glute Bridge for something else')).toBeNull();
+    });
+
+    it('stays on the cut it was on when every set is unticked and saved', async () => {
+      await open('Full Body');
+      await cut('B');
+      await tickOneSet();
+      await save();
+      await reload();
+
+      await goTo('RDL (barbell)');
+      await fireEvent.press(screen.getAllByLabelText(/, done$/)[0]);
+      await save();
+
+      expect(names()).toEqual([]);
+      expect(screen.getByLabelText('Choose session, Full Body B')).toBeTruthy();
     });
 
     it('takes the cut from the new rows after a restore', async () => {

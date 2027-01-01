@@ -25,6 +25,7 @@ import {
   exerciseByName,
   PROGRAMS,
   SELECTABLE_PROGRAMS,
+  type ProgramEntry,
   type ProgramName,
   type ScheduledProgram,
 } from '@/constants/exercises';
@@ -53,9 +54,12 @@ import { DEFAULT_TRAINING_DAYS, programForDate } from '@/lib/calculations';
 import { formatDay } from '@/lib/dates';
 import { linkedDay } from '@/lib/linked-day';
 import { setRows, strongerThanLast } from '@/lib/set-rows';
-import { BLANK_INPUT, liftRowFor, storedCut, storedSwaps, type ExerciseInput } from '@/lib/lift-form';
+import { BLANK_INPUT, inputFor, liftRowFor, storedCut, storedSwaps, type ExerciseInput } from '@/lib/lift-form';
 
 type ExerciseInputs = Record<string, ExerciseInput>;
+
+/** One card: from the plan, maybe standing in for another; or a saved row the plan no longer names. */
+type SessionEntry = ProgramEntry & { swappedFrom?: string; stored?: Omit<LiftEntry, 'id'> };
 
 /** Whether a routing parameter names a program this screen can actually show. Retired
  *  names still sit in old lift rows, and History can link to one. */
@@ -182,7 +186,7 @@ export default function LiftingScreen() {
   // The session as it will actually be performed: the variation's list, lightened if this
   // is a deload week, with any substitution made for today applied in place so the order
   // is unchanged.
-  const session = useMemo(() => {
+  const session = useMemo((): SessionEntry[] => {
     const planned = (
       deload.isDeloadWeek
         ? deloadedExercises(dayType, exercisesFor(dayType, variation))
@@ -198,8 +202,10 @@ export default function LiftingScreen() {
       ...planned,
       ...unplaced.map((row) => ({
         name: row.exerciseName,
-        targetSets: setRows(row.reps ?? '', 0, null, '').length || 1,
-        targetReps: row.reps?.split(',')[0] ?? '',
+        // The plan has no target for it, so: room for the usual three sets, or all that were logged.
+        targetSets: Math.max(3, setRows(row.reps ?? '', 0, null, '').length),
+        targetReps: row.reps?.split(',')[0] ?? '8',
+        stored: row,
       })),
     ];
   }, [dayType, variation, swapped, deload.isDeloadWeek, savedRows, sessionKey]);
@@ -260,15 +266,7 @@ export default function LiftingScreen() {
         setSavedRows({ key: `${date}|${dayType}`, rows: existing });
         const base = emptyInputsFor(dayType, variation);
         for (const entry of existing) {
-          base[entry.exerciseName] = {
-            // One field on screen: a numeric weight and a band label are the same input,
-            // and which one it is comes from the exercise, not the stored row.
-            weight: entry.weight?.toString() ?? entry.loadLabel ?? '',
-            reps: entry.reps ?? '',
-            assisted: entry.assisted,
-            // Empty string is "not rated", which is not the same chip as 0.
-            rir: entry.rir?.toString() ?? '',
-          };
+          base[entry.exerciseName] = inputFor(entry);
         }
         setInputs(base);
         // Opens where you left off: the first exercise with nothing logged.
@@ -437,7 +435,17 @@ export default function LiftingScreen() {
             for (const ex of session) {
               // `inputs` is keyed by the *scheduled* names, and a swapped-in exercise has no
               // key until it is typed into; liftRowFor reads that as blank.
-              const row = liftRowFor({ date, dayType, variation, exerciseName: ex.name, input: inputs[ex.name] });
+              const input = inputs[ex.name];
+              let row = liftRowFor({ date, dayType, variation, exerciseName: ex.name, input });
+              if (ex.stored) {
+                // Only listed, not part of this plan: left as recorded unless edited, and keeps its cut.
+                const was = inputFor(ex.stored);
+                if (input && (Object.keys(was) as (keyof ExerciseInput)[]).every((key) => input[key] === was[key])) {
+                  rows.push(ex.stored);
+                  continue;
+                }
+                if (row) row = { ...row, variation: ex.stored.variation };
+              }
               if (row) {
                 rows.push(row);
                 await upsertLiftEntry(db, row);
@@ -446,6 +454,8 @@ export default function LiftingScreen() {
           });
           // Keeps what was just written on screen if it is swapped away before a reload.
           setSavedRows({ key: sessionKey, rows });
+          // With nothing left to read the cut from, stay on the one on screen.
+          if (storedCut(rows, settingsCut) !== variation) setVariationOverride(variation);
           return true;
         });
         if (!wrote) {
@@ -565,18 +575,21 @@ export default function LiftingScreen() {
           <LiftExercise
             key={exercise.name}
             exercise={exercise}
-            swappedFrom={'swappedFrom' in exercise ? String(exercise.swappedFrom) : undefined}
+            swappedFrom={exercise.swappedFrom}
             input={inputs[exercise.name]}
             previous={previous[exercise.name]}
             isDeload={!!plan && hasVariations(dayType)}
             disabled={isSaving || isLoading}
             equipment={equipment}
             swapOpen={swapFor === exercise.name}
-            onToggleSwap={() => setSwapFor(swapFor === exercise.name ? null : exercise.name)}
+            // A listed exercise has no place in the plan to swap.
+            onToggleSwap={
+              exercise.stored ? undefined : () => setSwapFor(swapFor === exercise.name ? null : exercise.name)
+            }
             onSwap={(to) => {
               // Keyed by the *scheduled* name, so swapping twice replaces rather than stacks
               // and "undo" can simply delete the key.
-              const from = 'swappedFrom' in exercise ? String(exercise.swappedFrom) : exercise.name;
+              const from = exercise.swappedFrom ?? exercise.name;
               setSwapped((prev) => {
                 const nextSwaps = { ...prev };
                 if (to === null) delete nextSwaps[from];

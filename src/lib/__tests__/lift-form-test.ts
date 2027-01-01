@@ -1,5 +1,5 @@
 import { exerciseByName, exercisesFor } from '@/constants/exercises';
-import { BLANK_INPUT, liftRowFor, storedCut, storedSwaps, type ExerciseInput } from '@/lib/lift-form';
+import { BLANK_INPUT, inputFor, liftRowFor, storedCut, storedSwaps, type ExerciseInput } from '@/lib/lift-form';
 
 const DATE = '2026-11-09';
 
@@ -171,6 +171,19 @@ describe('storedSwaps', () => {
 
   it('leaves another cut and an unknown name unplaced', () => {
     expect(storedSwaps(plan, [row('Glute Bridge', 'B'), row('Old Lift')], 'A')).toEqual({});
+  });
+});
+
+describe('inputFor', () => {
+  const row = { date: DATE, dayType: 'Full Body' as const, exerciseName: 'X', variation: null };
+
+  it('fills the fields from a row, a band in the weight field', () => {
+    expect(inputFor({ ...row, weight: 55, loadLabel: null, reps: '8', assisted: true, rir: 0 })).toEqual({
+      weight: '55', reps: '8', assisted: true, rir: '0',
+    });
+    expect(inputFor({ ...row, weight: null, loadLabel: 'Green', reps: null, assisted: false, rir: null })).toEqual({
+      weight: 'Green', reps: '', assisted: false, rir: '',
+    });
   });
 });
 

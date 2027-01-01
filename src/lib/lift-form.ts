@@ -9,6 +9,19 @@ export type ExerciseInput = { weight: string; reps: string; assisted: boolean; r
  *  cannot disagree about what "empty" is. */
 export const BLANK_INPUT: ExerciseInput = { weight: '', reps: '', assisted: false, rir: '' };
 
+/** A stored row as the screen's fields show it. */
+export function inputFor(row: Omit<LiftEntry, 'id'>): ExerciseInput {
+  return {
+    // One field on screen: a numeric weight and a band label are the same input,
+    // and which one it is comes from the exercise, not the stored row.
+    weight: row.weight?.toString() ?? row.loadLabel ?? '',
+    reps: row.reps ?? '',
+    assisted: row.assisted,
+    // Empty string is "not rated", which is not the same chip as 0.
+    rir: row.rir?.toString() ?? '',
+  };
+}
+
 /**
  * The row Save writes for one exercise, or null when it has nothing logged and its row
  * should be deleted.
