@@ -467,6 +467,25 @@ describe('Water', () => {
     expect(field(GOAL).props.value).toBe('120');
   });
 
+  it('saves a new goal with reminders already on, whatever iOS says about notifications', async () => {
+    await setWaterSettings(mockDb, { goalOz: 80, reminders: true });
+    await show();
+    jest.mocked(ensureReminderPermission).mockResolvedValue(false);
+    await type(GOAL, '95');
+    await tap('Save goal');
+    expect(await water()).toEqual({ waterGoalOz: 95, waterReminders: true });
+    jest.mocked(ensureReminderPermission).mockResolvedValue(true);
+  });
+
+  it('can be switched off over a typed goal that is not one, keeping the stored goal', async () => {
+    await setWaterSettings(mockDb, { goalOz: 80, reminders: true });
+    await show();
+    await type(GOAL, 'lots');
+    await turn(false);
+    expect(await water()).toEqual({ waterGoalOz: 80, waterReminders: false });
+    expect(field(GOAL).props.value).toBe('80');
+  });
+
   it('cannot be switched on without Apple Health sync, and follows that switch', async () => {
     await show(false);
     expect(field('Water reminders').props.disabled).toBe(true);

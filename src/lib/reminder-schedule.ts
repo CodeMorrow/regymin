@@ -56,7 +56,8 @@ async function waterNow({ settings, entry, entryRead }: Day, today: string): Pro
   if (!entryRead) return { goal, drunk: null };
   try {
     // The saved figure wins over Health, as on the screen (`waterTotal`).
-    return { goal, drunk: entry?.water ?? (await readWaterOz(today)) ?? 0 };
+    // Nothing recorded stays null: iOS answers a read it was not allowed with nothing, so it is not "0 oz".
+    return { goal, drunk: entry?.water ?? (await readWaterOz(today)) };
   } catch (error) {
     console.error("Could not read today's water for the reminders:", error);
     return { goal, drunk: null };

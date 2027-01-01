@@ -47,6 +47,7 @@ export default function RemindersScreen() {
   const [isSavingHealth, setIsSavingHealth] = useState(false);
   const [healthNote, setHealthNote] = useState<string | null>(null);
   const [goalText, setGoalText] = useState('');
+  const [savedGoal, setSavedGoal] = useState<number | null>(null);
   const [waterOn, setWaterOn] = useState(false);
   const [waterNote, setWaterNote] = useState<string | null>(null);
   const apply = useCallback((s: Settings) => {
@@ -54,6 +55,7 @@ export default function RemindersScreen() {
     setDailyReminder(s.dailyReminderMin);
     setWeeklyReminder(s.weeklyReminderMin);
     setGoalText(s.waterGoalOz == null ? '' : String(s.waterGoalOz));
+    setSavedGoal(s.waterGoalOz);
     setWaterOn(s.waterReminders);
     // The note follows what iOS will actually do, every time the screen loads. Never prompting.
     if (s.dailyReminderMin != null || s.weeklyReminderMin != null || s.waterReminders) {
@@ -101,9 +103,12 @@ export default function RemindersScreen() {
   const applyWater = async (on: boolean) => {
     const readFrom = readGeneration();
     const blank = goalText.trim() === '';
-    const goalOz = blank ? null : goalFrom(Number(withDecimalPoint(goalText)));
+    let goalOz = blank ? null : goalFrom(Number(withDecimalPoint(goalText)));
+    const turningOff = waterOn && !on;
     setWaterNote(null);
-    if (!blank && goalOz == null) {
+    // Switching off never depends on what is in the field: the stored goal stands in for a bad one.
+    if (!blank && goalOz == null && turningOff) goalOz = savedGoal;
+    else if (!blank && goalOz == null) {
       setWaterNote(`Enter a goal of up to ${MAX_WATER_GOAL_OZ} oz.`);
       return;
     }
@@ -114,13 +119,15 @@ export default function RemindersScreen() {
     const reminders = on && goalOz != null;
     setIsApplying(true);
     try {
-      if (reminders && !(await ensureReminderPermission())) {
+      // Asked only when turning on: a blocked phone must not stop a new goal being saved.
+      if (reminders && !waterOn && !(await ensureReminderPermission())) {
         setWaterNote(REMINDERS_BLOCKED_NOTE);
         return;
       }
       if (!(await write(() => setWaterSettings(db, { goalOz, reminders }), readFrom))) return;
       form.settled();
       setGoalText(goalOz == null ? '' : String(goalOz));
+      setSavedGoal(goalOz);
       setWaterOn(reminders);
       await rescheduleReminders(db);
     } catch (error) {

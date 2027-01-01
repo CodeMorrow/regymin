@@ -36,13 +36,14 @@ export function WaterResponder() {
         const drink = await logDrink(db, actionIdentifier === HALF_ACTION ? roundMeasurement(asked / 2) : asked);
         setLastDrink(drink);
         if (drink.dayFailed) Alert.alert('Saved to Health only', STALE_DAY);
-        // A launch lands on Today by itself.
-        if (!opened) router.dismissTo('/');
         await rescheduleReminders(db);
       } catch (error) {
         console.error('Failed to log water from a reminder:', error);
         Alert.alert('Water not logged', NOT_LOGGED);
+        return;
       }
+      // A launch lands on Today by itself. `navigate` reaches it from another tab; `dismissTo` does not.
+      if (!opened) router.navigate('/');
     };
 
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => void answer(response, false));

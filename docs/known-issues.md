@@ -148,7 +148,7 @@ None open.
 
 **53. A half-typed Log day can overwrite a logged drink.** Log keeps unsaved input across tab switches, so if its Water field was already filled, then a drink is logged on Today, then Save is pressed, the saved day gets the older figure. Health still has the drink. Also, the Water card left open across midnight shows the old day's total until the app is next brought forward. *Read; not reproduced.*
 
-**55. Water reminders only know what the app has seen.** Their text, and the cancel at the goal, update when Regymin runs (a launch, coming forward, a button, a drink or a save). Water another app logs is not counted until then; a button on an old notification still logs the amount it names, as of the tap; three days without opening the app and they stop. Only the latest drink can be undone, and that offer is gone once the app is closed. Not tried on a device: the buttons, opening from a closed app, and the Watch. *By design; unverified.*
+**55. Water reminders only know what the app has seen.** Their text, and the cancel at the goal, update when Regymin runs (a launch, coming forward, a button, a drink or a save). Water another app logs is not counted until then; a button on an old notification still logs the amount it names, as of the tap; three days without opening the app and they stop. A day with nothing recorded quotes no total. If today's water cannot be read when the app runs, reminders already cancelled at the goal come back. Only the latest drink can be undone, and that offer is gone once the app is closed. Not tried on a device: the buttons, opening from a closed app, and the Watch. *By design; unverified.*
 
 ### Test gaps
 

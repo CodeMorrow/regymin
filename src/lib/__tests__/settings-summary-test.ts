@@ -16,7 +16,9 @@ describe('the Settings menu summaries', () => {
   });
 
   it('names water reminders among them', () => {
-    expect(reminderSummary(settings({ dailyReminderMin: null, weeklyReminderMin: null, waterReminders: true, waterGoalOz: 90 }))).toBe('Water 90 oz');
+    expect(reminderSummary(settings({ dailyReminderMin: null, weeklyReminderMin: null, waterReminders: true, waterGoalOz: 90, healthSyncEnabled: true }))).toBe('Water 90 oz');
+    // None are scheduled without Health, so none are listed.
+    expect(reminderSummary(settings({ dailyReminderMin: null, weeklyReminderMin: null, waterReminders: true, waterGoalOz: 90, healthSyncEnabled: false }))).toBe('Off');
     expect(reminderSummary(settings({ dailyReminderMin: null, weeklyReminderMin: null, waterReminders: false, waterGoalOz: 90 }))).toBe('Off');
   });
 

@@ -17,7 +17,7 @@ let mockDb: ReturnType<typeof createTestDb>;
 let mockListener: (response: unknown) => void;
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('expo-router', () => ({
-  router: { dismissTo: jest.fn() },
+  router: { navigate: jest.fn() },
   useFocusEffect: (callback: () => void | (() => void)) => jest.requireActual<typeof import('react')>('react').useEffect(callback, [callback]),
 }));
 jest.mock('expo-notifications', () => ({
@@ -78,7 +78,7 @@ it('logs what the button named, shows it with Undo, replans, and comes to Today'
   expect(screen.getByText('55 oz today')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
   expect(rescheduleReminders).toHaveBeenCalled();
-  expect(router.dismissTo).toHaveBeenCalledWith('/');
+  expect(router.navigate).toHaveBeenCalledWith('/');
   expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
 });
 
@@ -94,7 +94,7 @@ it('takes the button that opened the app, without navigating, and only once', as
   await press(answer('drank'));
 
   expect(saveWater).toHaveBeenCalledTimes(1);
-  expect(router.dismissTo).not.toHaveBeenCalled();
+  expect(router.navigate).not.toHaveBeenCalled();
   expect(screen.getByText('15 oz logged')).toBeTruthy();
 });
 
@@ -137,4 +137,13 @@ it('says when the saved day did not get the drink', async () => {
   jest.spyOn(mockDb, 'runAsync').mockRejectedValueOnce(new Error('disk'));
   await press(answer('drank'));
   expect(alert).toHaveBeenLastCalledWith('Saved to Health only', expect.stringContaining('that day'));
+});
+
+it('clears the response before logging it, so a launch cut short cannot log it twice', async () => {
+  jest.mocked(saveWater).mockReturnValue(new Promise(() => {}));
+  await open();
+  await press(answer('drank'));
+  expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
+  const cleared = jest.mocked(Notifications.clearLastNotificationResponse).mock.invocationCallOrder[0];
+  expect(cleared).toBeLessThan(jest.mocked(saveWater).mock.invocationCallOrder[0]);
 });

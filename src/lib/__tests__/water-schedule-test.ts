@@ -54,10 +54,10 @@ it("quotes today's total, from Health or from the saved day", async () => {
   expect(today()[0].content.body).toBe('Drink about 4 oz. 64 of 100 oz so far.');
 });
 
-it('counts a day with nothing in it as none drunk', async () => {
+it('quotes no total for a day with nothing recorded, which is not the same as none drunk', async () => {
   jest.mocked(readWaterOz).mockResolvedValue(null);
   await rescheduleReminders(db);
-  expect(today()[0].content.body).toBe('Drink about 11 oz. 0 of 100 oz so far.');
+  expect(today()[0].content.body).toBe("Drink about 11 oz. Today's goal is 100 oz.");
 });
 
 it('quotes no total when the water cannot be read', async () => {
