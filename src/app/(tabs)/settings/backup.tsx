@@ -48,7 +48,7 @@ export default function BackupScreen() {
     try {
       const restored = await serializeRead(() => getSettings(db));
       const times = { dailyMin: restored.dailyReminderMin, weeklyMin: restored.weeklyReminderMin };
-      const turningOn = times.dailyMin != null || times.weeklyMin != null;
+      const turningOn = times.dailyMin != null || times.weeklyMin != null || restored.waterReminders;
       const permitted = !turningOn || (await ensureReminderPermission());
       await rescheduleReminders(db, times);
       setReminderNote(permitted ? null : REMINDERS_BLOCKED_NOTE);

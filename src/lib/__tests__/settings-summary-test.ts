@@ -15,6 +15,13 @@ describe('the Settings menu summaries', () => {
     expect(reminderSummary(settings({ dailyReminderMin: 20 * 60, weeklyReminderMin: null }))).toMatch(/^Log today 8:00/);
   });
 
+  it('names water reminders among them', () => {
+    expect(reminderSummary(settings({ dailyReminderMin: null, weeklyReminderMin: null, waterReminders: true, waterGoalOz: 90, healthSyncEnabled: true }))).toBe('Water 90 oz');
+    // None are scheduled without Health, so none are listed.
+    expect(reminderSummary(settings({ dailyReminderMin: null, weeklyReminderMin: null, waterReminders: true, waterGoalOz: 90, healthSyncEnabled: false }))).toBe('Off');
+    expect(reminderSummary(settings({ dailyReminderMin: null, weeklyReminderMin: null, waterReminders: false, waterGoalOz: 90 }))).toBe('Off');
+  });
+
   // Just after and just before local midnight: the UTC date differs on one side of UTC or the other.
   it('dates the last backup by the local day, and names the screen when there is none', () => {
     for (const at of [new Date(2026, 11, 17, 0, 30), new Date(2026, 11, 17, 23, 30)]) {

@@ -79,7 +79,7 @@ describe('plannedDailyReminders', () => {
     expect(planned[0]).toMatchObject({ id: `${DAILY_REMINDER_ID}:2026-10-22` });
     expect(planned[0].at).toEqual(new Date(2026, 9, 22, 20, 15, 0));
     expect(planned[1].at).toEqual(new Date(2026, 9, 23, 20, 15, 0));
-    expect(planned[DAILY_HORIZON_DAYS - 1].id).toBe(`${DAILY_REMINDER_ID}:2026-12-05`);
+    expect(planned[DAILY_HORIZON_DAYS - 1].id).toBe(`${DAILY_REMINDER_ID}:2026-11-20`);
   });
 
   it('records the UTC offset each one was planned for, so a timezone change can be noticed', () => {

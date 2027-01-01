@@ -7,15 +7,17 @@ import { Card } from '@/components/card';
 import { LoadFailure } from '@/components/load-failure';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
+import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { setHealthSyncEnabled as persistHealthSyncEnabled, setReminderTimes } from '@/db/queries';
+import { setHealthSyncEnabled as persistHealthSyncEnabled, setReminderTimes, setWaterSettings } from '@/db/queries';
 import type { Settings } from '@/db/schema';
 import { useSettings } from '@/hooks/use-settings';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { describeHealthCheck } from '@/lib/health';
 import { isHealthAvailable, readHealthDay, requestHealthAccess } from '@/lib/health-source';
+import { withDecimalPoint } from '@/lib/measure';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { ensureReminderPermission, getReminderPermission } from '@/lib/reminder-source';
 import {
@@ -24,6 +26,7 @@ import {
   REMINDERS_BLOCKED_NOTE,
   formatTimeOfDay,
 } from '@/lib/reminders';
+import { goalFrom, MAX_WATER_GOAL_OZ, SUGGESTED_WATER_GOAL_OZ } from '@/lib/water-goal';
 
 export default function RemindersScreen() {
   const db = useSQLiteContext();
@@ -43,12 +46,19 @@ export default function RemindersScreen() {
   const [isApplying, setIsApplying] = useState(false);
   const [isSavingHealth, setIsSavingHealth] = useState(false);
   const [healthNote, setHealthNote] = useState<string | null>(null);
+  const [goalText, setGoalText] = useState('');
+  const [savedGoal, setSavedGoal] = useState<number | null>(null);
+  const [waterOn, setWaterOn] = useState(false);
+  const [waterNote, setWaterNote] = useState<string | null>(null);
   const apply = useCallback((s: Settings) => {
     setHealthSyncEnabled(s.healthSyncEnabled);
     setDailyReminder(s.dailyReminderMin);
     setWeeklyReminder(s.weeklyReminderMin);
-        // The note follows what iOS will actually do, every time the screen loads. Never prompting.
-    if (s.dailyReminderMin != null || s.weeklyReminderMin != null) {
+    setGoalText(s.waterGoalOz == null ? '' : String(s.waterGoalOz));
+    setSavedGoal(s.waterGoalOz);
+    setWaterOn(s.waterReminders);
+    // The note follows what iOS will actually do, every time the screen loads. Never prompting.
+    if (s.dailyReminderMin != null || s.weeklyReminderMin != null || s.waterReminders) {
       getReminderPermission().then((permitted) => setReminderNote(permitted ? null : REMINDERS_BLOCKED_NOTE));
     }
   }, []);
@@ -89,6 +99,45 @@ export default function RemindersScreen() {
     }
   };
 
+  /** Stores the typed goal with the switch at `on`; a blank goal takes the reminders with it. */
+  const applyWater = async (on: boolean) => {
+    const readFrom = readGeneration();
+    const blank = goalText.trim() === '';
+    let goalOz = blank ? null : goalFrom(Number(withDecimalPoint(goalText)));
+    const turningOff = waterOn && !on;
+    setWaterNote(null);
+    // Switching off never depends on what is in the field: the stored goal stands in for a bad one.
+    if (!blank && goalOz == null && turningOff) goalOz = savedGoal;
+    else if (!blank && goalOz == null) {
+      setWaterNote(`Enter a goal of up to ${MAX_WATER_GOAL_OZ} oz.`);
+      return;
+    }
+    if (on && blank && !waterOn) {
+      setWaterNote('Type a daily goal first.');
+      return;
+    }
+    const reminders = on && goalOz != null;
+    setIsApplying(true);
+    try {
+      // Asked only when turning on: a blocked phone must not stop a new goal being saved.
+      if (reminders && !waterOn && !(await ensureReminderPermission())) {
+        setWaterNote(REMINDERS_BLOCKED_NOTE);
+        return;
+      }
+      if (!(await write(() => setWaterSettings(db, { goalOz, reminders }), readFrom))) return;
+      form.settled();
+      setGoalText(goalOz == null ? '' : String(goalOz));
+      setSavedGoal(goalOz);
+      setWaterOn(reminders);
+      await rescheduleReminders(db);
+    } catch (error) {
+      console.error('Failed to save the water setting:', error);
+      setWaterNote('That setting could not be saved. Please try again.');
+    } finally {
+      setIsApplying(false);
+    }
+  };
+
   const applyHealthSync = async (next: boolean) => {
     setIsSavingHealth(true);
     setHealthCheck(null);
@@ -96,6 +145,8 @@ export default function RemindersScreen() {
     try {
       if (!(await write(() => persistHealthSyncEnabled(db, next)))) return;
       setHealthSyncEnabled(next);
+      // Water reminders need Health, so they come and go with this switch.
+      await rescheduleReminders(db);
     } catch (error) {
       console.error('Failed to save the Health setting:', error);
       setHealthNote('That setting could not be saved. Please try again.');
@@ -112,7 +163,7 @@ export default function RemindersScreen() {
   // Coming back from iOS Settings, where notifications may just have been turned on or off, does not refocus
   // this tab, so the "blocked" note is checked again whenever the app comes forward. Only that note is touched.
   useEffect(() => {
-    if (dailyReminder == null && weeklyReminder == null) return;
+    if (dailyReminder == null && weeklyReminder == null && !waterOn) return;
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       getReminderPermission().then((permitted) =>
@@ -120,7 +171,7 @@ export default function RemindersScreen() {
       );
     });
     return () => subscription.remove();
-  }, [dailyReminder, weeklyReminder]);
+  }, [dailyReminder, weeklyReminder, waterOn]);
 
   return (
     <Screen topInset={false}>
@@ -162,6 +213,68 @@ export default function RemindersScreen() {
         </ThemedText>
       </Card>
 
+      {(healthAvailable || waterOn) && (
+        <Card style={styles.splitCard}>
+          <ThemedText type="sectionTitle" themeColor="textSecondary">
+            Water
+          </ThemedText>
+          <ThemedView style={styles.reminderRow}>
+            <ThemedTextInput
+              value={goalText}
+              onChangeText={(text) => {
+                form.edited();
+                setGoalText(text);
+              }}
+              editable={!isLoading}
+              placeholder={String(SUGGESTED_WATER_GOAL_OZ)}
+              placeholderTextColor={theme.textMuted}
+              keyboardType="decimal-pad"
+              inputMode="decimal"
+              returnKeyType="done"
+              accessibilityLabel="Daily water goal in ounces"
+              style={[styles.goalInput, { borderColor: theme.border }]}
+            />
+            <ThemedText type="small" themeColor="textSecondary" style={styles.reminderLabel}>
+              oz a day
+            </ThemedText>
+            <Button label="Save goal" variant="secondary" onPress={() => applyWater(waterOn)} disabled={isLoading || isApplying} />
+          </ThemedView>
+          <ThemedText type="small" themeColor="textMuted">
+            {`A starting point is ${SUGGESTED_WATER_GOAL_OZ} oz of drinks a day for a man, about 74 for a woman. Not a medical target.`}
+          </ThemedText>
+          <ThemedView style={styles.reminderRow}>
+            <ThemedView style={styles.reminderLabel}>
+              <ThemedText type="defaultBold">Water reminders</ThemedText>
+              <ThemedText type="small" themeColor="textMuted">
+                8:00 AM to 8:00 PM, every 1.5 hours
+              </ThemedText>
+            </ThemedView>
+            <Switch
+              accessibilityLabel="Water reminders"
+              value={waterOn}
+              onValueChange={applyWater}
+              // Off stays reachable without Health; on does not, since a drink is logged there.
+              disabled={isLoading || isApplying || (!healthSyncEnabled && !waterOn)}
+              trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+            />
+          </ThemedView>
+          {!healthSyncEnabled ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              Turn on Apple Health below to use water reminders.
+            </ThemedText>
+          ) : null}
+          {waterNote ? (
+            <ThemedText type="small" themeColor="danger">
+              {waterNote}
+            </ThemedText>
+          ) : null}
+          <ThemedText type="small" themeColor="textMuted">
+            Press and hold a reminder to log it. They stop once the goal is reached, and run out after
+            three days without opening the app.
+          </ThemedText>
+        </Card>
+      )}
+
       {(healthAvailable || healthSyncEnabled) && (
         <Card style={styles.healthCard}>
           <ThemedView style={styles.healthRow}>
@@ -182,7 +295,7 @@ export default function RemindersScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             Fills blank fields on the Log screen from Health — weight, steps, sleep, runs, and
             nutrition if MyFitnessPal writes it there. Anything you type yourself always wins. The only
-            thing written to Health is water you log on Today.
+            thing written to Health is water you log.
           </ThemedText>
           <ThemedText type="small" themeColor="textMuted">
             iOS never tells an app whether health access was granted, so if values stay blank,
@@ -305,6 +418,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
     backgroundColor: 'transparent',
+  },
+  goalInput: {
+    width: 88,
+    minHeight: 52,
+    borderWidth: 1,
+    borderRadius: Spacing.three,
+    textAlign: 'center',
+    fontSize: 22,
+    fontVariant: ['tabular-nums'],
   },
   stepper: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.one },
   healthRow: {

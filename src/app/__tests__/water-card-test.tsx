@@ -4,10 +4,12 @@ import { Alert } from 'react-native';
 import DashboardScreen from '@/app/(tabs)/index';
 import { WaterCard } from '@/components/water-card';
 import { createTestDb } from '@/db/__tests__/test-db';
-import { getDailyEntry, getSettings, setHealthSyncEnabled, upsertDailyEntry } from '@/db/queries';
+import { getDailyEntry, getSettings, setHealthSyncEnabled, setWaterSettings, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { toDateKey } from '@/lib/dates';
+import { setLastDrink } from '@/lib/water';
 import { deleteWater, isHealthAvailable, readWaterOz, saveWater } from '@/lib/health-source';
+import { rescheduleReminders } from '@/lib/reminder-schedule';
 
 let mockDb: ReturnType<typeof createTestDb>;
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
@@ -22,6 +24,8 @@ jest.mock('@/lib/health-source', () => ({
   readWaterOz: jest.fn(),
 }));
 
+jest.mock('@/lib/reminder-schedule', () => ({ rescheduleReminders: jest.fn(async () => {}) }));
+
 const DAY = toDateKey(new Date());
 /** What Health holds: the fake total moves when a drink is saved or deleted. */
 let inHealth: number;
@@ -31,6 +35,8 @@ beforeEach(async () => {
   await migrateDbIfNeeded(mockDb);
   await setHealthSyncEnabled(mockDb, true);
   inHealth = 20;
+  setLastDrink(null);
+  jest.mocked(rescheduleReminders).mockClear();
   jest.mocked(isHealthAvailable).mockReturnValue(true);
   jest.mocked(readWaterOz).mockReset().mockImplementation(async () => inHealth);
   jest.mocked(saveWater).mockReset().mockImplementation(async (oz) => {
@@ -171,4 +177,64 @@ it('takes one drink for a double tap', async () => {
 it('is on Today', async () => {
   await render(<DashboardScreen />);
   expect(await screen.findByText('20 oz today')).toBeTruthy();
+});
+
+const deferred = () => {
+  let resolve!: (oz: number) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<number>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+};
+
+it('keeps today on screen when the read of the old day comes back late', async () => {
+  const old = deferred();
+  jest.mocked(readWaterOz).mockReturnValueOnce(old.promise);
+  await open();
+  await screen.rerender(<WaterCard today="2099-01-01" />);
+  await act(async () => {});
+  await act(async () => old.resolve(5));
+  expect(screen.getByText('20 oz today')).toBeTruthy();
+});
+
+it("does not lay the old day's failed read over today", async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  const old = deferred();
+  jest.mocked(readWaterOz).mockReturnValueOnce(old.promise);
+  await open();
+  await screen.rerender(<WaterCard today="2099-01-01" />);
+  await act(async () => {});
+  await act(async () => old.reject(new Error('locked')));
+  expect(screen.getByText('20 oz today')).toBeTruthy();
+});
+
+it("does not call today unreadable on yesterday's failure", async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  jest.mocked(readWaterOz).mockRejectedValueOnce(new Error('locked'));
+  await open();
+  jest.mocked(readWaterOz).mockReturnValue(new Promise(() => {}));
+  await screen.rerender(<WaterCard today="2099-01-01" />);
+  await act(async () => {});
+  expect(screen.getByText("Reading today's water…")).toBeTruthy();
+});
+
+it('shows the total against the goal, without calling an unread or empty day zero', async () => {
+  await setWaterSettings(mockDb, { goalOz: 100, reminders: false });
+  await open();
+  expect(screen.getByText('20 of 100 oz today')).toBeTruthy();
+
+  jest.mocked(readWaterOz).mockResolvedValue(null);
+  await screen.rerender(<WaterCard today="2099-01-01" />);
+  await act(async () => {});
+  expect(screen.getByText('Nothing logged today. Goal 100 oz.')).toBeTruthy();
+});
+
+it('replans the reminders after a drink and after its undo', async () => {
+  await open();
+  await press('Log water');
+  expect(rescheduleReminders).toHaveBeenCalledTimes(1);
+  await press('Undo');
+  expect(rescheduleReminders).toHaveBeenCalledTimes(2);
 });

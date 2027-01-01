@@ -17,6 +17,7 @@ import {
   updateSettings,
   upsertDailyEntry,
   upsertLiftEntry,
+  setWaterSettings,
 } from '@/db/queries';
 import { DATABASE_VERSION, MIGRATIONS, initDatabase, migrateDbIfNeeded } from '@/db/schema';
 import { saveUpgradeCopy } from '@/lib/upgrade-copy';
@@ -30,7 +31,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { columnsOf, createTestDb, seedV1Schema, seedV2Schema, seedV3Schema, seedV4Schema, seedV5Schema, seedV6Schema, seedV7Schema, seedV8Schema, seedV9Schema, seedV10Schema, seedV11Schema, seedV12Schema, seedV13Schema, userVersion } from './test-db';
 
-const CURRENT_VERSION = 16;
+const CURRENT_VERSION = 17;
 
 jest.mock('@/lib/upgrade-copy', () => ({ saveUpgradeCopy: jest.fn(async () => {}) }));
 
@@ -88,6 +89,8 @@ const HEAD_SCHEMA: Record<string, [name: string, type: string, notNull: number, 
     ['training_place', 'TEXT', 0, null, 0],
     ['training_time', 'TEXT', 0, null, 0],
     ['variations', 'TEXT', 1, "''", 0],
+    ['water_goal_oz', 'REAL', 0, null, 0],
+    ['water_reminders', 'INTEGER', 1, '0', 0],
     ['weekly_reminder_min', 'INTEGER', 0, null, 0],
   ],
 };
@@ -794,6 +797,8 @@ describe('migrateDbIfNeeded — upgrade from v11', () => {
       ...(await getSettings(db)),
       dailyReminderMin: 20 * 60,
       weeklyReminderMin: 9 * 60,
+      waterGoalOz: null,
+      waterReminders: false,
       trainingTime: null,
       trainingPlace: null,
     });
@@ -1113,6 +1118,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: null,
       weeklyReminderMin: null,
+      waterGoalOz: null,
+      waterReminders: false,
       trainingTime: null,
       trainingPlace: null,
       healthSyncEnabled: false,
@@ -1148,6 +1155,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: null,
       weeklyReminderMin: null,
+      waterGoalOz: null,
+      waterReminders: false,
       trainingTime: null,
       trainingPlace: null,
       healthSyncEnabled: true,
@@ -1170,6 +1179,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: null,
       weeklyReminderMin: null,
+      waterGoalOz: null,
+      waterReminders: false,
       trainingTime: null,
       trainingPlace: null,
       healthSyncEnabled: false,
@@ -1187,6 +1198,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: null,
       weeklyReminderMin: null,
+      waterGoalOz: null,
+      waterReminders: false,
       trainingTime: null,
       trainingPlace: null,
       healthSyncEnabled: false,
@@ -1466,6 +1479,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: 20 * 60,
       weeklyReminderMin: 9 * 60,
+      waterGoalOz: null,
+      waterReminders: false,
       trainingTime: '6pm',
       trainingPlace: 'the garage',
       healthSyncEnabled: true,
@@ -1554,6 +1569,8 @@ describe('queries round-trip on the migrated schema', () => {
       variations: {},
       dailyReminderMin: null,
       weeklyReminderMin: null,
+      waterGoalOz: null,
+      waterReminders: false,
       trainingTime: null,
       trainingPlace: null,
       healthSyncEnabled: true,
@@ -1753,4 +1770,29 @@ it('stores how hard a run was, and reads an unrated run as null', async () => {
 
   expect((await getDailyEntry(db, '2026-08-10'))?.runEffort).toBe('Hard');
   expect((await getDailyEntry(db, '2026-08-11'))?.runEffort).toBeNull();
+});
+
+describe('migrateDbIfNeeded — upgrade from v16', () => {
+  it('adds no water goal and leaves water reminders off', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    const settings = await getSettings(db);
+    expect(settings.waterGoalOz).toBeNull();
+    expect(settings.waterReminders).toBe(false);
+  });
+
+  it('round-trips the goal and the switch, through either writer, and Reset clears them', async () => {
+    const db = createTestDb();
+    await migrateDbIfNeeded(db);
+    await setWaterSettings(db, { goalOz: 90.5, reminders: true });
+    expect(await getSettings(db)).toMatchObject({ waterGoalOz: 90.5, waterReminders: true });
+
+    await updateSettings(db, { ...(await getSettings(db)), waterGoalOz: 80, waterReminders: false });
+    expect(await getSettings(db)).toMatchObject({ waterGoalOz: 80, waterReminders: false });
+
+    await updateSettings(db, { ...(await getSettings(db)), waterReminders: true });
+    expect((await getSettings(db)).waterReminders).toBe(true);
+    await resetAllData(db);
+    expect(await getSettings(db)).toMatchObject({ waterGoalOz: null, waterReminders: false });
+  });
 });

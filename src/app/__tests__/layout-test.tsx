@@ -57,6 +57,10 @@ function loadLayout({ dev, flag }: { dev: boolean; flag?: string }) {
     const { Text: Label } = jest.requireActual<typeof import('react-native')>('react-native');
     return { ReminderKeeper: () => <Label>the reminder keeper</Label> };
   });
+  jest.doMock('@/components/water-responder', () => {
+    const { Text: Label } = jest.requireActual<typeof import('react-native')>('react-native');
+    return { WaterResponder: () => <Label>the water responder</Label> };
+  });
   jest.doMock('@/db/schema', () => ({ DB_NAME: 'regymin.db', initDatabase: jest.fn() }));
   jest.doMock('@/dev/fault-ui', () => {
     const { Text: Label } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -164,3 +168,9 @@ describe('a build without the menu, which is what production is', () => {
 
 // Keeps the otherwise-unused import honest for the type checker.
 void Text;
+
+it('listens for the water buttons', async () => {
+  const { Layout } = loadLayout({ dev: false });
+  await render(<Layout />);
+  expect(screen.getByText('the water responder')).toBeTruthy();
+});

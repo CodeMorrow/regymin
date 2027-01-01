@@ -3,6 +3,7 @@ import type { BackupLift, BackupPayload, DailyEntry, LiftEntry, RunEffort, Setti
 import { ALL_EQUIPMENT, VARIATIONS, parseEquipment, parseVariations, type Variation } from '@/constants/exercises';
 import { linkedDay } from '@/lib/linked-day';
 import { DEFAULT_TRAINING_DAYS, toFiniteOrNull } from '@/lib/calculations';
+import { goalFrom } from '@/lib/water-goal';
 
 /**
  * The shape of a cloud backup, and the rules for reading one back.
@@ -306,6 +307,8 @@ function settingsFields(row: Record<string, unknown>): Omit<Settings, 'id'> {
     trainingTime: nullableString(row.trainingTime),
     trainingPlace: nullableString(row.trainingPlace),
     healthSyncEnabled: bool(row.healthSyncEnabled),
+    waterGoalOz: goalFrom(num(row.waterGoalOz)),
+    waterReminders: bool(row.waterReminders),
   };
 }
 

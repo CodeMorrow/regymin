@@ -31,6 +31,8 @@ const SETTINGS: Settings = {
   variations: {},
   dailyReminderMin: null,
   weeklyReminderMin: null,
+  waterGoalOz: null,
+  waterReminders: false,
   trainingTime: null,
   trainingPlace: null,
   healthSyncEnabled: true,

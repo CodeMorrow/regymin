@@ -25,11 +25,12 @@ export function variationSummary({ variations }: Settings): string {
 
 export const equipmentSummary = ({ equipment }: Settings) => `${equipment.length} of ${EQUIPMENT.length}`;
 
-export function reminderSummary({ dailyReminderMin, weeklyReminderMin }: Settings): string {
+export function reminderSummary({ dailyReminderMin, weeklyReminderMin, waterReminders, waterGoalOz, healthSyncEnabled }: Settings): string {
   return (
     [
       dailyReminderMin != null ? `Log today ${formatTimeOfDay(dailyReminderMin)}` : null,
       weeklyReminderMin != null ? `Weekly review ${formatTimeOfDay(weeklyReminderMin)}` : null,
+      waterReminders && healthSyncEnabled && waterGoalOz != null ? `Water ${waterGoalOz} oz` : null,
     ]
       .filter(Boolean)
       .join(', ') || 'Off'
