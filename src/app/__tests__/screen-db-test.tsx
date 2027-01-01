@@ -10,6 +10,7 @@ import { bumpDataGeneration } from '@/db/data-generation';
 import { getDailyEntry, serializeWrite, setFinisher, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { formatDay, toDateKey } from '@/lib/calculations';
+import { rescheduleReminders } from '@/lib/reminder-schedule';
 
 /**
  * The Log and Lifting screens over a real, migrated database.
@@ -171,6 +172,7 @@ describe('Log, across a restore or Reset', () => {
     await open();
     await type('Weight in lb', '229');
     const finish = holdRestore();
+    jest.mocked(rescheduleReminders).mockClear();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
     await finish();
@@ -178,10 +180,11 @@ describe('Log, across a restore or Reset', () => {
     expect(await day()).toMatchObject({ weight: 200, calories: 1800 });
     expect(Alert.alert).toHaveBeenLastCalledWith('Not saved', expect.any(String));
     expect(screen.queryByRole('button', { name: 'Saved' })).toBeNull();
+    expect(rescheduleReminders).not.toHaveBeenCalled();
     expect(field('Weight in lb').props.value).toBe('200');
   });
 
-  it('does not clear the restored day with a Clear confirmed before the restore ran', async () => {
+  it.each(['before', 'after'])('does not clear the restored day: Clear asked before a restore, confirmed %s it ran', async (when) => {
     await open();
     await type('Weight in lb', '229');
     await save();
@@ -189,12 +192,19 @@ describe('Log, across a restore or Reset', () => {
     await fireEvent.press(screen.getByLabelText('Clear this day'));
     const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)![2]!;
     const finish = holdRestore();
+    jest.mocked(rescheduleReminders).mockClear();
 
-    await act(async () => buttons.find((b) => b.text === 'Clear')!.onPress!());
-    await finish();
+    if (when === 'after') await finish();
+    // Not returned to `act`: the tap's promise waits on the queue this test is holding.
+    await act(async () => {
+      buttons.find((b) => b.text === 'Clear')!.onPress!();
+    });
+    if (when === 'before') await finish();
+    else await ready();
 
     expect(await day()).toMatchObject({ weight: 200, calories: 1800 });
     expect(Alert.alert).toHaveBeenLastCalledWith('Not cleared', expect.any(String));
+    expect(rescheduleReminders).not.toHaveBeenCalled();
     expect(field('Weight in lb').props.value).toBe('200');
   });
 });

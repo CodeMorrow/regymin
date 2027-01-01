@@ -373,13 +373,14 @@ export default function LogScreen() {
   };
 
   const handleClear = () => {
+    // Taken when the question is asked: a restore can finish while it is still up.
+    const generationAtTap = getDataGeneration();
     Alert.alert('Clear this day?', 'Everything logged for this date is removed. This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Clear',
         style: 'destructive',
-        onPress: () => {
-          const generationAtTap = getDataGeneration();
+        onPress: () =>
           run(
             async () => {
               writingRef.current = true;
@@ -406,8 +407,7 @@ export default function LogScreen() {
             },
             'Could not clear the day',
             'This day could not be removed. Please try again.'
-          );
-        },
+          ),
       },
     ]);
   };
