@@ -669,6 +669,7 @@ describe('the Settings screen', () => {
     });
 
     it('takes the note away when water reminders, the last ones on, go off', async () => {
+      health.isHealthAvailable.mockReturnValue(true); // or the Water card leaves with the switch
       mocked.getSettings.mockResolvedValue({ ...SETTINGS, waterGoalOz: 90, waterReminders: true });
       await renderReminders();
       expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
@@ -678,10 +679,14 @@ describe('the Settings screen', () => {
       await waitFor(() => expect(screen.queryByText(/blocking notifications/)).toBeNull());
     });
 
-    it('keeps the note when water reminders go off and a timed one is still on', async () => {
+    it.each([
+      ['daily', { dailyReminderMin: 20 * 60 }],
+      ['weekly', { weeklyReminderMin: 9 * 60 }],
+    ])('keeps the note when water reminders go off and the %s one is still on', async (_, timed) => {
+      health.isHealthAvailable.mockReturnValue(true); // or the Water card leaves with the switch
       mocked.getSettings.mockResolvedValue({
         ...SETTINGS,
-        weeklyReminderMin: 9 * 60,
+        ...timed,
         waterGoalOz: 90,
         waterReminders: true,
       });
