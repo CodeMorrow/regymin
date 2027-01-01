@@ -406,6 +406,7 @@ describe('every field has a column', () => {
 
   it('writes the variation beside the day type, blank for sets from before variations', () => {
     const rows = lines(buildLiftEntriesCsv([makeLift({ variation: 'B', reps: '8' }), makeLift({ date: '2026-08-11' })]));
+    expect(rows[0]).toContain('Day type,Variation,Exercise');
     expect(rows[1]).toBe('2026-08-10,Upper 1,B,Bench Press,185,,8,no,');
     expect(rows[2]).toContain('2026-08-11,Upper 1,,Bench Press,');
   });
