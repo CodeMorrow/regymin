@@ -663,6 +663,10 @@ describe('water settings in a backup', () => {
     expect(result.settings).toMatchObject({ waterGoalOz: null, waterReminders: false });
   });
 
+  it('keeps a goal at the limit', () => {
+    expect(roundTrip({ waterGoalOz: 300 }).waterGoalOz).toBe(300);
+  });
+
   it.each([0, -5, 301, 'lots'])('drops a goal of %p', (waterGoalOz) => {
     expect(roundTrip({ waterGoalOz: waterGoalOz as number }).waterGoalOz).toBeNull();
   });

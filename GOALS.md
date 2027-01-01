@@ -123,6 +123,7 @@ on every push, so the gate does not depend on remembering to run it.
 | Reps left in the tank, per session | Job 3 — what makes the estimate mean something |
 | Deload week, every fifth | Job 3 — the lighter week arrives either way |
 | Daily and weekly reminders | All three. Nothing else is used if the app is not opened |
+| Water goal, reminders and one-tap logging | Job 1 — a drink is logged where it is asked for |
 | Days logged out of the last 30 | Job 1 — feedback on the habit everything else rests on |
 | When and where you train | Job 3 — deciding in advance is what makes a plan happen |
 | The route off assisted reps | Job 3 — a target with no way out of it is not a plan |

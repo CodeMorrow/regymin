@@ -1790,7 +1790,8 @@ describe('migrateDbIfNeeded — upgrade from v16', () => {
     await updateSettings(db, { ...(await getSettings(db)), waterGoalOz: 80, waterReminders: false });
     expect(await getSettings(db)).toMatchObject({ waterGoalOz: 80, waterReminders: false });
 
-    await setWaterSettings(db, { goalOz: 80, reminders: true });
+    await updateSettings(db, { ...(await getSettings(db)), waterReminders: true });
+    expect((await getSettings(db)).waterReminders).toBe(true);
     await resetAllData(db);
     expect(await getSettings(db)).toMatchObject({ waterGoalOz: null, waterReminders: false });
   });

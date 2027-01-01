@@ -81,7 +81,8 @@ export function WaterCard({ today }: { today: string }) {
         const drink = await logDrink(db, oz);
         setLastDrink(drink);
         if (drink.dayFailed) Alert.alert('Saved to Health only', STALE_DAY);
-        await rescheduleReminders(db);
+        // Not awaited: dozens of native calls, and it never throws.
+        void rescheduleReminders(db);
       },
       'Water not logged',
       NOT_LOGGED
@@ -94,7 +95,8 @@ export function WaterCard({ today }: { today: string }) {
         const { dayFailed } = await undoDrink(db, drink);
         setLastDrink(null);
         if (dayFailed) Alert.alert('Removed from Health only', STALE_DAY);
-        await rescheduleReminders(db);
+        // Not awaited: dozens of native calls, and it never throws.
+        void rescheduleReminders(db);
       },
       'Not undone',
       'The drink is still in Apple Health. Try again, or delete it in the Health app.'

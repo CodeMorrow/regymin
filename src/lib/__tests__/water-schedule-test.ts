@@ -92,3 +92,14 @@ it('keeps them when a time of the other reminders is passed in', async () => {
   await rescheduleReminders(db, { dailyMin: null, weeklyMin: null });
   expect(water()).toHaveLength(27);
 });
+
+it('quotes no total when the saved day cannot be read, rather than asking Health for a different one', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  const real = db.getFirstAsync.bind(db);
+  jest.spyOn(db, 'getFirstAsync').mockImplementation(async (sql, ...params) => {
+    if (String(sql).includes('daily_entries')) throw new Error('disk');
+    return real(sql, ...params);
+  });
+  await rescheduleReminders(db);
+  expect(today()[0].content.body).toBe("Drink about 11 oz. Today's goal is 100 oz.");
+});

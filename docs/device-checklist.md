@@ -58,6 +58,13 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] Log 12 oz: it appears in the Health app once, and the total goes up by 12. *Undo* removes it from both.
 - [ ] Save today on Log with a water figure, then log a drink: Log and History include it.
 - [ ] Deny writing Water in iOS Settings, then *Log water*: it says the water was not logged.
+- [ ] Type a water goal and turn on *Water reminders*: one arrives at the next 8:00 / 9:30 / … / 8:00 PM time.
+- [ ] Press and hold it: *Drank N oz* and *Drank half* are there. With the app closed, each opens it, the drink is in
+      Health once, and Today shows *Undo*. Again with the app in the background on another tab.
+- [ ] Close the app after a button and reopen it: the drink is not logged a second time.
+- [ ] Reach the goal: no more water reminders that day, and they are back the next.
+- [ ] See whether the buttons show on the Watch and what they do there.
+- [ ] Turn off the old water Shortcut, so nothing is logged twice.
 
 ## Reminders
 
