@@ -30,8 +30,8 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# env files: Expo loads them into a bundle, and EAS uploads what git does not ignore
+.env*
 
 # typescript
 *.tsbuildinfo
