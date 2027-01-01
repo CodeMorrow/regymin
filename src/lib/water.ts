@@ -7,6 +7,9 @@ import { deleteWater, readWaterOz, saveWater } from '@/lib/health-source';
 import { withDecimalPoint } from '@/lib/measure';
 
 export const MAX_DRINK_OZ = 128;
+export const STALE_DAY = "Apple Health is up to date, but that day's saved log is not. Check its Water on the Log tab.";
+export const NOT_LOGGED =
+  'Apple Health did not take it. In iOS Settings > Privacy & Security > Health > Regymin, allow writing Water, then try again.';
 
 export interface Drink {
   /** The Health sample, for undo. */
@@ -15,6 +18,22 @@ export interface Drink {
   date: string;
   /** Health has the drink but the saved day could not be updated. */
   dayFailed: boolean;
+}
+
+/** The drink Today offers to undo, whether the card or a notification button logged it. */
+let lastDrink: Drink | null = null;
+const listeners = new Set<() => void>();
+
+export const getLastDrink = () => lastDrink;
+
+export function setLastDrink(drink: Drink | null): void {
+  lastDrink = drink;
+  listeners.forEach((listener) => listener());
+}
+
+export function subscribeLastDrink(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 /** The typed amount in ounces, to a tenth, or null when it is not a drink. */

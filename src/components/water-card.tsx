@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -15,9 +15,19 @@ import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
 import { isHealthAvailable } from '@/lib/health-source';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
-import { drinkOz, logDrink, MAX_DRINK_OZ, undoDrink, waterTotal, type Drink } from '@/lib/water';
-
-const STALE_DAY = "Apple Health is up to date, but that day's saved log is not. Check its Water on the Log tab.";
+import {
+  drinkOz,
+  getLastDrink,
+  logDrink,
+  MAX_DRINK_OZ,
+  NOT_LOGGED,
+  setLastDrink,
+  STALE_DAY,
+  subscribeLastDrink,
+  undoDrink,
+  waterTotal,
+  type Drink,
+} from '@/lib/water';
 
 /** Today's water, with a way to log a drink into Apple Health. Absent without Health sync. */
 export function WaterCard({ today }: { today: string }) {
@@ -30,7 +40,7 @@ export function WaterCard({ today }: { today: string }) {
   /** Only the newest read may land: an older day's can come back after it. */
   const newest = useRef(0);
   const [amount, setAmount] = useState('12');
-  const [last, setLast] = useState<Drink | null>(null);
+  const last = useSyncExternalStore(subscribeLastDrink, getLastDrink);
   const { isBusy, run } = useAsyncAction();
 
   const load = useCallback(async () => {
@@ -49,10 +59,12 @@ export function WaterCard({ today }: { today: string }) {
     }
   }, [db, today]);
 
+  // `last` too: a notification button can log a drink while this is on screen.
   useFocusEffect(
     useCallback(() => {
+      void last;
       load();
-    }, [load])
+    }, [load, last])
   );
 
   if (!shown) return null;
@@ -67,13 +79,12 @@ export function WaterCard({ today }: { today: string }) {
     run(
       async () => {
         const drink = await logDrink(db, oz);
-        setLast(drink);
+        setLastDrink(drink);
         if (drink.dayFailed) Alert.alert('Saved to Health only', STALE_DAY);
-        await load();
         await rescheduleReminders(db);
       },
       'Water not logged',
-      'Apple Health did not take it. In iOS Settings > Privacy & Security > Health > Regymin, allow writing Water, then try again.'
+      NOT_LOGGED
     );
   };
 
@@ -81,9 +92,8 @@ export function WaterCard({ today }: { today: string }) {
     run(
       async () => {
         const { dayFailed } = await undoDrink(db, drink);
-        setLast(null);
+        setLastDrink(null);
         if (dayFailed) Alert.alert('Removed from Health only', STALE_DAY);
-        await load();
         await rescheduleReminders(db);
       },
       'Not undone',

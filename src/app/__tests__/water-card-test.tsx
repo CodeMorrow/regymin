@@ -7,6 +7,7 @@ import { createTestDb } from '@/db/__tests__/test-db';
 import { getDailyEntry, getSettings, setHealthSyncEnabled, setWaterSettings, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { toDateKey } from '@/lib/dates';
+import { setLastDrink } from '@/lib/water';
 import { deleteWater, isHealthAvailable, readWaterOz, saveWater } from '@/lib/health-source';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 
@@ -34,6 +35,7 @@ beforeEach(async () => {
   await migrateDbIfNeeded(mockDb);
   await setHealthSyncEnabled(mockDb, true);
   inHealth = 20;
+  setLastDrink(null);
   jest.mocked(rescheduleReminders).mockClear();
   jest.mocked(isHealthAvailable).mockReturnValue(true);
   jest.mocked(readWaterOz).mockReset().mockImplementation(async () => inHealth);
