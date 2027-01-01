@@ -1825,10 +1825,25 @@ describe('VoiceOver and touch targets on Settings (audit 2027-01-01)', () => {
     expect(announce).toHaveBeenCalledWith(expect.stringMatching(/blocking notifications/));
   });
 
+  it('speaks a water goal error and an export result (#8)', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    health.isHealthAvailable.mockReturnValue(true);
+    const view = await renderReminders();
+    await fireEvent.changeText(screen.getByLabelText('Daily water goal in ounces'), '99999');
+    await fireEvent.press(screen.getByLabelText('Save goal'));
+    expect(announce).toHaveBeenCalledWith(expect.stringMatching(/^Enter a goal of up to/));
+    await view.unmount();
+
+    await renderBackup();
+    await fireEvent.press(screen.getByLabelText('Export daily log'));
+    await waitFor(() => expect(announce).toHaveBeenCalledWith('Daily log exported.'));
+  });
+
   it('reads each target as one thing (#12)', async () => {
     mocked.listDailyEntries.mockResolvedValue([makeEntry('2026-08-10', { weight: 224 })]);
     await render(<MenuScreen />);
 
     expect(await screen.findByLabelText(/^Calories \d+$/)).toBeTruthy();
+  expect(screen.getByLabelText(/^Calories \d+$/).props.accessible).toBe(true);
   });
 });

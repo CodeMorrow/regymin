@@ -5,6 +5,7 @@ import { AccessibilityInfo, Alert, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { StatusText } from '@/components/status-text';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
@@ -111,17 +112,19 @@ export function WaterCard({ today }: { today: string }) {
       <ThemedText type="smallBold" themeColor="textSecondary" accessibilityRole="header">
         Water
       </ThemedText>
-      <ThemedText type="defaultBold">
-        {read?.day !== today
-          ? "Reading today's water…"
-          : failed
-            ? "Couldn't read today's water"
+      {failed ? (
+        <StatusText type="defaultBold">{"Couldn't read today's water"}</StatusText>
+      ) : (
+        <ThemedText type="defaultBold">
+          {read?.day !== today
+            ? "Reading today's water…"
             : read.total == null
               ? `Nothing logged today${goal == null ? '' : `. Goal ${goal} oz.`}`
               : goal == null
                 ? `${read.total} oz today`
                 : `${read.total} of ${goal} oz today`}
-      </ThemedText>
+        </ThemedText>
+      )}
       {failed ? <Button label="Try again" variant="secondary" onPress={load} /> : null}
       <ThemedView style={styles.row}>
         <ThemedTextInput

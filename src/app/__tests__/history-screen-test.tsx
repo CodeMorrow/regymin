@@ -425,5 +425,6 @@ it('reads each week stat as one thing (audit 2027-01-01 #12)', async () => {
   await fireEvent.press(screen.getByLabelText('Weekly'));
 
   expect(await screen.findByLabelText('Weight 228.4')).toBeTruthy();
+  expect(screen.getByLabelText('Weight 228.4').props.accessible).toBe(true);
   expect(screen.getByLabelText('Protein unknown')).toBeTruthy();
 });

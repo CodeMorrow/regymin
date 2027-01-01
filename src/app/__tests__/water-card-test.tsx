@@ -92,8 +92,11 @@ it('is not there where Health is not', async () => {
 it('says a failed read is a failed read, not nothing drunk', async () => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   jest.mocked(readWaterOz).mockRejectedValue(new Error('locked'));
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
   await open();
   expect(screen.getByText("Couldn't read today's water")).toBeTruthy();
+  expect(announce).toHaveBeenCalledWith("Couldn't read today's water");
+  expect(screen.getByRole('header', { name: 'Water' })).toBeTruthy();
 });
 
 it('refuses an amount that is not a drink', async () => {

@@ -341,7 +341,7 @@ describe('the dashboard', () => {
     mocked.getSettings.mockResolvedValue({ ...SETTINGS, trainingTime: '06:30', trainingPlace: 'the garage' });
     await renderDashboard();
 
-    expect(await screen.findByText('Your plan')).toBeTruthy();
+    expect(await screen.findByRole('header', { name: 'Your plan' })).toBeTruthy();
     expect(screen.getByText(/the garage/)).toBeTruthy();
   });
 

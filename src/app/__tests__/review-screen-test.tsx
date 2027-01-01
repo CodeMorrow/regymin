@@ -244,4 +244,5 @@ it('reads each grid stat as one thing, and a dash as unknown (audit 2027-01-01 #
   await render(<ReviewScreen />);
 
   expect(await screen.findByLabelText('Avg weight unknown')).toBeTruthy();
+  expect(screen.getByLabelText('Avg weight unknown').props.accessible).toBe(true);
 });
