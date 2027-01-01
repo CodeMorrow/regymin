@@ -420,7 +420,7 @@ describe('overlapping work', () => {
 
 describe('a reminder that fails to schedule', () => {
   it('does not strand the ones after it', async () => {
-    // Today's time can pass between planning and the native call, which the OS refuses; the other 45 must go on.
+    // Today's time can pass between planning and the native call, which the OS refuses; the rest must go on.
     const { source, notifications, pending } = load();
     notifications.scheduleNotificationAsync.mockRejectedValueOnce(new Error('trigger in the past'));
 
@@ -431,7 +431,7 @@ describe('a reminder that fails to schedule', () => {
 });
 
 describe('a window that crosses a daylight-saving change', () => {
-  // The offset differs between days inside the 45, so a reconcile that compared the wrong things would find a
+  // The offset differs between days inside the horizon, so a reconcile that compared the wrong things would find a
   // mismatch on every foreground and rewrite 46 notifications each time.
   const granted = (n: ReturnType<typeof load>['notifications']) =>
     n.getPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
@@ -564,7 +564,7 @@ describe('reconcileReminders', () => {
     const result = await reconcile(source, { dailyMin: DAILY, weeklyMin: null }, { now: new Date(2026, 9, 23, 12, 0, 0) });
 
     expect(result).toBe('synced');
-    expect(pending.map((p) => p.identifier)).toContain(dailyId('2026-12-06'));
+    expect(pending.map((p) => p.identifier)).toContain(dailyId('2026-11-21'));
     expect(pending.map((p) => p.identifier)).not.toContain(dailyId('2026-10-22'));
   });
 

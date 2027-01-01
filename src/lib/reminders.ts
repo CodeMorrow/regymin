@@ -16,6 +16,8 @@
  * module's spec enforces the difference rather than trusting me to remember it.
  */
 
+import { toDateKey } from '@/lib/dates';
+
 /** Minutes past midnight, or null for off. Null rather than a separate boolean, so the
  *  switch and the time cannot disagree about whether reminders are on. */
 export type TimeOfDay = number | null;
@@ -72,9 +74,10 @@ export const DAILY_REMINDER_ID = 'regymin-daily-log';
  *
  * A repeating daily trigger cannot skip a day, so "do not remind me about a day I have already
  * logged" needs one notification per day. The cost is that they run out: if the app is not opened for
- * this many days the reminders stop until it is. iOS keeps at most 64 pending, so this leaves room.
+ * this many days the reminders stop until it is. iOS keeps at most 64 pending: these, the weekly one and
+ * three days of water make 58.
  */
-export const DAILY_HORIZON_DAYS = 45;
+export const DAILY_HORIZON_DAYS = 30;
 
 /** `regymin-daily-log:2026-10-22`: the day it is for, so today's can be dropped on its own. */
 export function dailyReminderId(day: string): string {
@@ -116,12 +119,68 @@ export function plannedDailyReminders({
     // the instant, and the OS refuses a trigger in the past.
     if (at.getTime() - now.getTime() < 1000) continue;
     if (offset === 0 && todayLogged) continue;
-    const day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
-    planned.push({ id: dailyReminderId(day), at, offsetMin: -at.getTimezoneOffset(), ...dailyReminderContent() });
+    planned.push({ id: dailyReminderId(toDateKey(at)), at, offsetMin: -at.getTimezoneOffset(), ...dailyReminderContent() });
   }
   return planned;
 }
 export const WEEKLY_REMINDER_ID = 'regymin-weekly-review';
+
+export const WATER_REMINDER_ID = 'regymin-water';
+/** 8am to 8pm every 90 minutes. Fixed: a shorter gap would not fit under iOS's 64 pending. */
+export const WATER_TIMES = Array.from({ length: 9 }, (_, i) => 8 * 60 + 90 * i);
+/** Short, because the amounts go stale: only opening the app or answering one updates them. */
+export const WATER_HORIZON_DAYS = 3;
+/** So a missed morning does not ask for a huge drink. */
+export const WATER_CAP_OZ = 20;
+
+/** The two buttons on a water reminder. */
+export const DRANK_ACTION = 'drank';
+export const HALF_ACTION = 'half';
+
+/** iOS fixes button titles per category, so there is one per amount. No ':' or '-' allowed in the name. */
+export const waterCategory = (oz: number) => `water${oz}`;
+
+export interface PlannedWaterReminder extends PlannedReminder {
+  /** What it asks for, and what the "Drank" button logs. */
+  oz: number;
+}
+
+/**
+ * The water reminders to have pending: each time left today until the goal is reached, and all of the next
+ * days'. Each asks for what is left over the times left. `drunk` is today's total, null when it could not be
+ * read; a total is only quoted when it is known, and never for a day still to come.
+ */
+export function plannedWaterReminders({
+  goal,
+  drunk,
+  now,
+}: {
+  goal: number;
+  drunk: number | null;
+  now: Date;
+}): PlannedWaterReminder[] {
+  const planned: PlannedWaterReminder[] = [];
+  for (let offset = 0; offset < WATER_HORIZON_DAYS; offset++) {
+    const known = offset === 0 ? drunk : null;
+    const left = goal - (known ?? 0);
+    if (left <= 0) continue;
+    WATER_TIMES.forEach((minutes, i) => {
+      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, Math.floor(minutes / 60), minutes % 60);
+      if (at.getTime() - now.getTime() < 1000) return;
+      const oz = Math.min(WATER_CAP_OZ, Math.max(1, Math.round(left / (WATER_TIMES.length - i))));
+      const hhmm = `${String(at.getHours()).padStart(2, '0')}${String(at.getMinutes()).padStart(2, '0')}`;
+      planned.push({
+        id: `${WATER_REMINDER_ID}:${toDateKey(at)}:${hhmm}`,
+        at,
+        offsetMin: -at.getTimezoneOffset(),
+        oz,
+        title: 'Water',
+        body: `Drink about ${oz} oz. ${known == null ? `Today's goal is ${goal} oz.` : `${known} of ${goal} oz so far.`}`,
+      });
+    });
+  }
+  return planned;
+}
 
 /** What the evening prompt says. Names the thing waiting, never the thing missed. */
 export function dailyReminderContent(): { title: string; body: string } {

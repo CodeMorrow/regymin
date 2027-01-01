@@ -3,8 +3,13 @@ import * as Notifications from 'expo-notifications';
 import { takeFault } from '@/dev/faults';
 import {
   DAILY_REMINDER_ID,
+  DRANK_ACTION,
+  HALF_ACTION,
+  WATER_REMINDER_ID,
   WEEKLY_REMINDER_ID,
   plannedDailyReminders,
+  plannedWaterReminders,
+  waterCategory,
   reminderTriggers,
   type ReminderTrigger,
   type TimeOfDay,
@@ -74,22 +79,27 @@ export async function getReminderPermission(): Promise<boolean> {
 export interface ScheduleContext {
   now?: Date;
   todayLogged?: boolean;
+  /** Null or absent for no water reminders. `drunk` is today's total, null when unread. */
+  water?: { goal: number; drunk: number | null } | null;
 }
 
 type Times = { dailyMin: TimeOfDay; weeklyMin: TimeOfDay };
 
-/** An id this app scheduled: the weekly, the old repeating daily, or a dated daily. */
+/** An id this app scheduled: the weekly, the old repeating daily, a dated daily or a water one. */
 const isOurs = (id: string) =>
-  id === DAILY_REMINDER_ID || id === WEEKLY_REMINDER_ID || id.startsWith(`${DAILY_REMINDER_ID}:`);
+  id === DAILY_REMINDER_ID ||
+  id === WEEKLY_REMINDER_ID ||
+  id.startsWith(`${DAILY_REMINDER_ID}:`) ||
+  id.startsWith(`${WATER_REMINDER_ID}:`);
 
-/** Pending notifications of ours, with the UTC offset a daily one was planned for when it carries one. */
-async function pendingOurs(): Promise<{ id: string; offsetMin: number | null }[]> {
+/** Pending notifications of ours, with the UTC offset a dated one was planned for when it carries one. */
+async function pendingOurs(): Promise<{ id: string; offsetMin: number | null; body: string | null }[]> {
   const all = await Notifications.getAllScheduledNotificationsAsync();
   return all
     .filter((n) => isOurs(n.identifier))
     .map((n) => {
       const offset = (n.content?.data as { offsetMin?: unknown } | null | undefined)?.offsetMin;
-      return { id: n.identifier, offsetMin: typeof offset === 'number' ? offset : null };
+      return { id: n.identifier, offsetMin: typeof offset === 'number' ? offset : null, body: n.content?.body ?? null };
     });
 }
 
@@ -147,7 +157,7 @@ export async function syncRemindersUnlocked(
   ctx: ScheduleContext = {},
   piece: ReminderPiece = { abandoned: false }
 ): Promise<void> {
-  const { now = new Date(), todayLogged = false } = ctx;
+  const { now = new Date(), todayLogged = false, water } = ctx;
   try {
     const ours = await pendingOurs();
     // Woken after a later piece has taken over: what it listed is that piece's schedule now.
@@ -182,6 +192,31 @@ export async function syncRemindersUnlocked(
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: planned.at },
     });
   }
+  const drinks = water ? plannedWaterReminders({ ...water, now }) : [];
+  for (const oz of new Set(drinks.map((d) => d.oz))) {
+    if (piece.abandoned) return;
+    try {
+      await Notifications.setNotificationCategoryAsync(waterCategory(oz), [
+        // Opening the app: a background button is lost if iOS has closed it.
+        { identifier: DRANK_ACTION, buttonTitle: `Drank ${oz} oz`, options: { opensAppToForeground: true } },
+        { identifier: HALF_ACTION, buttonTitle: 'Drank half', options: { opensAppToForeground: true } },
+      ]);
+    } catch (error) {
+      console.error('Failed to set up the water buttons:', error);
+    }
+  }
+  for (const planned of drinks) {
+    await schedule({
+      identifier: planned.id,
+      content: {
+        title: planned.title,
+        body: planned.body,
+        categoryIdentifier: waterCategory(planned.oz),
+        data: { offsetMin: planned.offsetMin, oz: planned.oz },
+      },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: planned.at },
+    });
+  }
 }
 
 export function syncReminders(times: Times, ctx: ScheduleContext = {}): Promise<void> {
@@ -205,22 +240,27 @@ export async function reconcileRemindersUnlocked(
   piece?: ReminderPiece
 ): Promise<'ok' | 'synced' | 'blocked'> {
   try {
-    const { now = new Date(), todayLogged = false } = ctx;
-    const wantedOffsets = new Map<string, number | null>([
-      ...reminderTriggers(times).map((t) => [t.id, null] as const),
-      ...plannedDailyReminders({ dailyMin: times.dailyMin, now, todayLogged }).map((p) => [p.id, p.offsetMin] as const),
+    const { now = new Date(), todayLogged = false, water } = ctx;
+    // A water one's text moves with what has been drunk, so its body is compared too.
+    const wanted = new Map<string, { offsetMin: number | null; body: string | null }>([
+      ...reminderTriggers(times).map((t) => [t.id, { offsetMin: null, body: null }] as const),
+      ...plannedDailyReminders({ dailyMin: times.dailyMin, now, todayLogged }).map(
+        (p) => [p.id, { offsetMin: p.offsetMin, body: null }] as const
+      ),
+      ...(water ? plannedWaterReminders({ ...water, now }) : []).map((p) => [p.id, p] as const),
     ]);
-    const pending = new Map((await pendingOurs()).map((p) => [p.id, p.offsetMin] as const));
+    const pending = new Map((await pendingOurs()).map((p) => [p.id, p] as const));
     const same =
-      wantedOffsets.size === pending.size &&
-      [...wantedOffsets].every(([id, offset]) => {
-        if (!pending.has(id)) return false;
+      wanted.size === pending.size &&
+      [...wanted].every(([id, { offsetMin, body }]) => {
         const have = pending.get(id);
+        if (!have) return false;
         // A pending request with no offset (an older build's) is taken as matching, not rewritten forever.
-        return offset == null || have == null || have === offset;
+        if (offsetMin != null && have.offsetMin != null && have.offsetMin !== offsetMin) return false;
+        return body == null || have.body === body;
       });
     if (same) return 'ok';
-    if (wantedOffsets.size > 0 && !(await getReminderPermission())) return 'blocked';
+    if (wanted.size > 0 && !(await getReminderPermission())) return 'blocked';
     await syncRemindersUnlocked(times, ctx, piece);
     return 'synced';
   } catch (error) {
