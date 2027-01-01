@@ -16,14 +16,15 @@ import { useTheme } from '@/hooks/use-theme';
 import { isHealthAvailable } from '@/lib/health-source';
 import { drinkOz, logDrink, MAX_DRINK_OZ, undoDrink, waterTotal, type Drink } from '@/lib/water';
 
-const STALE_DAY = "Apple Health is up to date, but today's saved log is not. Check Water on the Log tab.";
+const STALE_DAY = "Apple Health is up to date, but that day's saved log is not. Check its Water on the Log tab.";
 
 /** Today's water, with a way to log a drink into Apple Health. Absent without Health sync. */
 export function WaterCard({ today }: { today: string }) {
   const db = useSQLiteContext();
   const theme = useTheme();
   const [shown, setShown] = useState(false);
-  const [total, setTotal] = useState<number | null>(null);
+  /** Kept with its day, so neither an unfinished read nor yesterday's total is shown as today's. */
+  const [read, setRead] = useState<{ day: string; total: number | null } | null>(null);
   const [failed, setFailed] = useState(false);
   const [amount, setAmount] = useState('12');
   const [last, setLast] = useState<Drink | null>(null);
@@ -35,7 +36,8 @@ export function WaterCard({ today }: { today: string }) {
       const { healthSyncEnabled } = await serializeRead(() => getSettings(db));
       setShown(healthSyncEnabled);
       if (!healthSyncEnabled) return;
-      setTotal(await waterTotal(db, today));
+      const total = await waterTotal(db, today);
+      setRead({ day: today, total });
       setFailed(false);
     } catch (error) {
       console.error("Failed to read today's water:", error);
@@ -87,8 +89,15 @@ export function WaterCard({ today }: { today: string }) {
         Water
       </ThemedText>
       <ThemedText type="defaultBold">
-        {failed ? "Couldn't read today's water" : total == null ? 'Nothing logged today' : `${total} oz today`}
+        {failed
+          ? "Couldn't read today's water"
+          : read?.day !== today
+            ? "Reading today's water…"
+            : read.total == null
+              ? 'Nothing logged today'
+              : `${read.total} oz today`}
       </ThemedText>
+      {failed ? <Button label="Try again" variant="secondary" onPress={load} /> : null}
       <ThemedView style={styles.row}>
         <ThemedTextInput
           value={amount}
