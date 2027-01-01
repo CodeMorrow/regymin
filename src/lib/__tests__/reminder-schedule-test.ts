@@ -74,12 +74,11 @@ describe('rescheduleReminders', () => {
     expect(source.reconcileRemindersUnlocked).toHaveBeenCalledWith(expect.anything(), { now: NOON, todayLogged: false }, PIECE);
   });
 
-  it('uses the times it is given, without reading the settings, for a change that is not yet saved', async () => {
-    const { schedule, queries, source } = load();
+  it('uses the times it is given over the saved ones, for a change that is not yet saved', async () => {
+    const { schedule, source } = load();
 
     await schedule.rescheduleReminders(DB, { dailyMin: 18 * 60, weeklyMin: null });
 
-    expect(queries.getSettings).not.toHaveBeenCalled();
     expect(source.syncRemindersUnlocked).toHaveBeenCalledWith({ dailyMin: 18 * 60, weeklyMin: null }, expect.anything(), PIECE);
   });
 
