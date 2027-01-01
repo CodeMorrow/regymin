@@ -21,9 +21,9 @@ it('says nothing at exactly 30% above, and speaks just past it', () => {
   expect(runRamp([...prior(5.9, 6.1), run(WEEK, 7.81)], WEEK, [], null)).not.toBeNull();
 });
 
-it('needs two earlier weeks with a run distance, and averages only those', () => {
+it('needs two earlier weeks with a run distance', () => {
   expect(runRamp([...prior(6), run(WEEK, 20)], WEEK, [], null)).toBeNull();
-  // The two weeks without a run are unknown, not zero miles.
+  // With no records date or lifts, the two weeks without a run predate records and are left out.
   expect(runRamp([...prior(6, 8), run(WEEK, 10)], WEEK, [], null)).toEqual({ miles: 10, average: 7 });
 });
 
