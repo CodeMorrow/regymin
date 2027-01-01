@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, AccessibilityInfo } from 'react-native';
 
 import DashboardScreen from '@/app/(tabs)/index';
 import { WaterCard } from '@/components/water-card';
@@ -237,4 +237,15 @@ it('replans the reminders after a drink and after its undo', async () => {
   expect(rescheduleReminders).toHaveBeenCalledTimes(1);
   await press('Undo');
   expect(rescheduleReminders).toHaveBeenCalledTimes(2);
+});
+
+it('speaks a logged drink, and a second of the same size (audit 2027-01-01 #8)', async () => {
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+  await open();
+  announce.mockClear();
+
+  await press('Log water');
+  await press('Log water');
+
+  expect(announce.mock.calls).toEqual([['12 oz logged'], ['12 oz logged']]);
 });

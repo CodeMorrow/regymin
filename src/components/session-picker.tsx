@@ -38,7 +38,9 @@ export function SessionPicker(props: SessionPickerProps) {
   return (
     <Modal visible={props.visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={props.onClose}>
       <ThemedView style={styles.sheet}>
-        <ThemedText type="subtitle">Choose a session</ThemedText>
+        <ThemedText type="subtitle" accessibilityRole="header">
+          Choose a session
+        </ThemedText>
         <DateStepper date={props.date} onChange={props.onDate} disabled={isSaving} />
         {label('Scheduled')}
         <SegmentedControl options={PROGRAMS} value={program} onChange={props.onProgram} wrap disabled={isSaving} />

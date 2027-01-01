@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, StyleSheet } from 'react-native';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { AccessibilityInfo, Alert, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
@@ -42,6 +42,10 @@ export function WaterCard({ today }: { today: string }) {
   const [amount, setAmount] = useState('12');
   const last = useSyncExternalStore(subscribeLastDrink, getLastDrink);
   const { isBusy, run } = useAsyncAction();
+  // By the drink, not the words: a second 12 oz is a second thing to hear.
+  useEffect(() => {
+    if (last) AccessibilityInfo.announceForAccessibility(`${last.oz} oz logged`);
+  }, [last]);
 
   const load = useCallback(async () => {
     const mine = ++newest.current;
@@ -104,7 +108,7 @@ export function WaterCard({ today }: { today: string }) {
 
   return (
     <Card style={styles.card}>
-      <ThemedText type="smallBold" themeColor="textSecondary">
+      <ThemedText type="smallBold" themeColor="textSecondary" accessibilityRole="header">
         Water
       </ThemedText>
       <ThemedText type="defaultBold">

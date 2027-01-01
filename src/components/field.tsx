@@ -31,7 +31,8 @@ export function Field({ label, unit, hint, style, boxStyle, ...rest }: FieldProp
     // Read-only cards (stats, chart) stay borderless: they group content rather than being
     // interactive components, so WCAG 1.4.11 does not apply to them the same way.
     <Card style={[styles.card, { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: theme.border }, boxStyle]}>
-      <ThemedText type="sectionTitle" themeColor="textSecondary">
+      {/* A field's label, not a heading: the input already carries it. */}
+      <ThemedText type="sectionTitle" themeColor="textSecondary" accessibilityRole="none">
         {label}
       </ThemedText>
       <ThemedView style={styles.valueRow}>

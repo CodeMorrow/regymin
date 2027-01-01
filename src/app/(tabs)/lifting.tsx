@@ -503,7 +503,8 @@ export default function LiftingScreen() {
             <Pressable
               onPress={() => setPicking(true)}
               accessibilityRole="button"
-              accessibilityLabel={`Choose session, ${title}`}>
+              accessibilityLabel={`Choose session, ${title}`}
+              style={styles.titleButton}>
               <ThemedText type="subtitle">
                 {title} <ThemedText themeColor="accent">▾</ThemedText>
               </ThemedText>
@@ -723,6 +724,7 @@ export default function LiftingScreen() {
 }
 
 const styles = StyleSheet.create({
+  titleButton: { minHeight: 44, justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   titles: { flex: 1 },
   pastDay: { gap: Spacing.two, backgroundColor: 'transparent' },

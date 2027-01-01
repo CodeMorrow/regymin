@@ -136,6 +136,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   equipmentChip: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.three,
     borderRadius: Spacing.three,

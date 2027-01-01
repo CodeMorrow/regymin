@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 
 import LiftingScreen from '@/app/(tabs)/lifting';
 import { WARM_UPS, exerciseByName, exercisesFor } from '@/constants/exercises';
@@ -621,7 +621,7 @@ describe('the Lifting screen', () => {
     await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy());
     await fireEvent.press(screen.getByText('Glute Bridge'));
     await fireEvent.press(screen.getByText('Put the original back'));
-    await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
+    await fireEvent.press(screen.getByLabelText(`Cancel swapping ${scheduled}`));
 
     expect(screen.getByText(scheduled)).toBeTruthy();
     expect(screen.getByText('Glute Bridge')).toBeTruthy(); // the list neither picked nor closed
@@ -641,7 +641,7 @@ describe('the Lifting screen', () => {
     await screen.findByLabelText('Try again');
     await fireEvent.press(screen.getByText('Glute Bridge'));
     await fireEvent.press(screen.getByText('Put the original back'));
-    await fireEvent.press(screen.getByLabelText(`Swap ${scheduled} for something else`));
+    await fireEvent.press(screen.getByLabelText(`Cancel swapping ${scheduled}`));
 
     expect(screen.getByText(scheduled)).toBeTruthy();
     expect(screen.getByText('Glute Bridge')).toBeTruthy();
@@ -1429,4 +1429,10 @@ describe('the last session under this program (item 30a)', () => {
 
     expect(screen.getByText('Last session unavailable')).toBeTruthy();
   });
+});
+
+it('gives the session title 44pt (audit 2027-01-01 #10)', async () => {
+  await renderLifting();
+
+  expect(StyleSheet.flatten(screen.getByLabelText(/^Choose session, /).props.style).minHeight).toBe(44);
 });

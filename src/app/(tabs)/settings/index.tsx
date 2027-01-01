@@ -97,7 +97,7 @@ export default function SettingsMenu() {
 
 function TargetStat({ label, value }: { label: string; value: string }) {
   return (
-    <ThemedView style={styles.targetStat}>
+    <ThemedView style={styles.targetStat} accessible accessibilityLabel={`${label} ${value}`}>
       <ThemedText type="defaultBold" numberOfLines={1}>
         {value}
       </ThemedText>

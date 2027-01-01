@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert, type AlertButton, AppState, type AppStateStatus } from 'react-native';
+import { Alert, type AlertButton, AppState, type AppStateStatus, StyleSheet, AccessibilityInfo } from 'react-native';
 
 import BackupScreen from '@/app/(tabs)/settings/backup';
 import BodyScreen from '@/app/(tabs)/settings/body';
@@ -8,7 +8,9 @@ import ProgramScreen from '@/app/(tabs)/settings/program';
 import RemindersScreen from '@/app/(tabs)/settings/reminders';
 import ScheduleScreen from '@/app/(tabs)/settings/schedule';
 import { getIsRestoring, bumpDataGeneration } from '@/db/data-generation';
+import * as screenLayout from '@/components/screen';
 import * as queries from '@/db/queries';
+import { makeEntry } from '@/lib/__tests__/fixtures';
 import { calculateTargets } from '@/lib/calculations';
 import * as cloudAuth from '@/lib/cloud-auth';
 import * as exportFile from '@/lib/export-file';
@@ -1779,5 +1781,54 @@ describe('the copy from before an update', () => {
     await act(async () => jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find((b) => b.text === 'Reset')!.onPress!());
     await waitFor(() => expect(Alert.alert).toHaveBeenLastCalledWith('Reset failed', expect.any(String)));
     expect(mocked.resetAllData).not.toHaveBeenCalled();
+  });
+});
+
+describe('VoiceOver and touch targets on Settings (audit 2027-01-01)', () => {
+  const size = (label: string) => StyleSheet.flatten(screen.getByLabelText(label).props.style);
+
+  it('lifts the water goal above the keyboard (#11)', async () => {
+    const drawn = jest.spyOn(screenLayout, 'Screen');
+    await renderReminders();
+
+    expect(drawn.mock.calls.at(-1)![0].avoidKeyboard).toBe(true);
+    drawn.mockRestore();
+  });
+
+  it('gives the reminder steppers 44pt both ways (#10)', async () => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+    await renderReminders();
+
+    for (const label of ['Log today half an hour earlier', 'Log today half an hour later']) {
+      expect(size(label)).toMatchObject({ minWidth: 44, minHeight: 44 });
+    }
+  });
+
+  it('gives the equipment chips 44pt (#10)', async () => {
+    await renderProgram();
+
+    expect(size('dumbbells').minHeight).toBe(44);
+  });
+
+  it('speaks a Health check result and a blocked note (#8)', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    health.isHealthAvailable.mockReturnValue(true);
+    health.readHealthDay.mockRejectedValue(new Error('no'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+    reminders.getReminderPermission.mockResolvedValue(false);
+    await renderReminders();
+
+    await fireEvent.press(screen.getByLabelText('Check Health now'));
+
+    await waitFor(() => expect(announce).toHaveBeenCalledWith('Health could not be read. Please try again.'));
+    expect(announce).toHaveBeenCalledWith(expect.stringMatching(/blocking notifications/));
+  });
+
+  it('reads each target as one thing (#12)', async () => {
+    mocked.listDailyEntries.mockResolvedValue([makeEntry('2026-08-10', { weight: 224 })]);
+    await render(<MenuScreen />);
+
+    expect(await screen.findByLabelText(/^Calories \d+$/)).toBeTruthy();
   });
 });

@@ -5,6 +5,7 @@ import { Alert, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { StatusText } from '@/components/status-text';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { isAppleSignInAvailable, lastBackupAt, signOut as signOutOfCloud, signedInUid } from '@/lib/cloud-auth';
@@ -249,9 +250,9 @@ export function CloudBackupCard({
       )}
 
       {note ? (
-        <ThemedText type="small" themeColor="accent">
+        <StatusText type="small" themeColor="accent">
           {note}
-        </ThemedText>
+        </StatusText>
       ) : null}
     </Card>
   );

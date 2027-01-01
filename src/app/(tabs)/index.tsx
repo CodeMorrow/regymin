@@ -89,7 +89,7 @@ export default function DashboardScreen() {
       : null;
 
   return (
-    <Screen>
+    <Screen avoidKeyboard>
       {loadFailed ? <LoadFailure what="your numbers" savingPaused={false} onRetry={reload} /> : null}
       <ThemedView>
         <ThemedText type="smallBold" themeColor="textSecondary">
@@ -255,7 +255,7 @@ export default function DashboardScreen() {
       {/* The plan, said back to you: only worth storing if it is visible where you look. */}
       {intention ? (
         <Card style={styles.stack}>
-          <ThemedText type="smallBold" themeColor="textSecondary">
+          <ThemedText type="smallBold" themeColor="textSecondary" accessibilityRole="header">
             Your plan
           </ThemedText>
           <ThemedText type="defaultBold">{intention}</ThemedText>

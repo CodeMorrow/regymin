@@ -3,6 +3,7 @@ import { addDays, startOfWeek, subDays } from 'date-fns';
 import { StyleSheet } from 'react-native';
 
 import DashboardScreen from '@/app/(tabs)/index';
+import * as screenLayout from '@/components/screen';
 import * as queries from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
 import type { StrengthSet } from '@/lib/strength';
@@ -659,3 +660,10 @@ describe('when the dashboard cannot be loaded', () => {
   });
 });
 
+it('lifts the water field above the keyboard (audit 2027-01-01 #11)', async () => {
+  const drawn = jest.spyOn(screenLayout, 'Screen');
+  await renderDashboard();
+
+  expect(drawn.mock.calls.at(-1)![0].avoidKeyboard).toBe(true);
+  drawn.mockRestore();
+});

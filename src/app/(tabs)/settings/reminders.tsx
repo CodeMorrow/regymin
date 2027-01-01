@@ -6,6 +6,7 @@ import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { LoadFailure } from '@/components/load-failure';
 import { Screen } from '@/components/screen';
+import { StatusText } from '@/components/status-text';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
@@ -174,7 +175,7 @@ export default function RemindersScreen() {
   }, [dailyReminder, weeklyReminder, waterOn]);
 
   return (
-    <Screen topInset={false}>
+    <Screen topInset={false} avoidKeyboard>
       {form.loadFailed ? <LoadFailure what="your settings" onRetry={form.retry} /> : null}
 
       <Card style={styles.splitCard}>
@@ -203,9 +204,9 @@ export default function RemindersScreen() {
           onChange={(next) => applyReminder({ dailyMin: dailyReminder, weeklyMin: next })}
         />
         {reminderNote ? (
-          <ThemedText type="small" themeColor="danger">
+          <StatusText type="small" themeColor="danger">
             {reminderNote}
-          </ThemedText>
+          </StatusText>
         ) : null}
         <ThemedText type="small" themeColor="textMuted">
           Applied as soon as you set them. No badge, no sound — a banner you see when you next
@@ -264,9 +265,9 @@ export default function RemindersScreen() {
             </ThemedText>
           ) : null}
           {waterNote ? (
-            <ThemedText type="small" themeColor="danger">
+            <StatusText type="small" themeColor="danger">
               {waterNote}
-            </ThemedText>
+            </StatusText>
           ) : null}
           <ThemedText type="small" themeColor="textMuted">
             Press and hold a reminder to log it. They stop once the goal is reached, and run out after
@@ -288,9 +289,9 @@ export default function RemindersScreen() {
             />
           </ThemedView>
           {healthNote ? (
-            <ThemedText type="small" themeColor="danger">
+            <StatusText type="small" themeColor="danger">
               {healthNote}
-            </ThemedText>
+            </StatusText>
           ) : null}
           <ThemedText type="small" themeColor="textSecondary">
             Fills blank fields on the Log screen from Health — weight, steps, sleep, runs, and
@@ -318,9 +319,9 @@ export default function RemindersScreen() {
             }}
           />
           {healthCheck ? (
-            <ThemedText type="small" themeColor="accent">
+            <StatusText type="small" themeColor="accent">
               {healthCheck}
-            </ThemedText>
+            </StatusText>
           ) : null}
         </Card>
       )}
@@ -428,7 +429,7 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontVariant: ['tabular-nums'],
   },
-  stepper: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.one },
+  stepper: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   healthRow: {
     flexDirection: 'row',
     alignItems: 'center',

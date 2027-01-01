@@ -207,7 +207,7 @@ function LoadStat({ label, value, average, miles }: { label: string; value: numb
 
 function GridStat({ label, value }: { label: string; value: string }) {
   return (
-    <ThemedView style={styles.gridStat}>
+    <ThemedView style={styles.gridStat} accessible accessibilityLabel={`${label} ${value === EMPTY ? 'unknown' : value}`}>
       <ThemedText type="subtitle" numberOfLines={1}>
         {value}
       </ThemedText>

@@ -6,6 +6,7 @@ import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { CloudBackupCard } from '@/components/cloud-backup-card';
 import { Screen } from '@/components/screen';
+import { StatusText } from '@/components/status-text';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { getIsRestoring, setIsRestoring, subscribeDataGeneration } from '@/db/data-generation';
@@ -198,9 +199,9 @@ export default function BackupScreen() {
     <Screen topInset={false}>
       <CloudBackupCard onRestored={handleRestored} onRestoring={setIsRestoring} disabled={isBusy || isRestoring} />
       {reminderNote ? (
-        <ThemedText type="small" themeColor="danger">
+        <StatusText type="small" themeColor="danger">
           {reminderNote}
-        </ThemedText>
+        </StatusText>
       ) : null}
 
       <Card style={styles.exportCard}>
@@ -249,9 +250,9 @@ export default function BackupScreen() {
         {/* Two files, not one: daily entries and lifts have different columns, and the
             share sheet takes a single file at a time. */}
         {exportNote ? (
-          <ThemedText type="small" themeColor="accent">
+          <StatusText type="small" themeColor="accent">
             {exportNote}
-          </ThemedText>
+          </StatusText>
         ) : null}
       </Card>
 
