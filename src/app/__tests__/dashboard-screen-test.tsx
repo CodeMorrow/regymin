@@ -673,12 +673,13 @@ it('lifts the water field above the keyboard (audit 2027-01-01 #11)', async () =
 describe('the last step reached', () => {
   it('is named with its date under the goal bar', async () => {
     const entries = weighedDays(14, 224);
-    mocked.listDailyEntries.mockResolvedValue(entries);
+    const atStart = Array.from({ length: 7 }, (_, i) => entry({ date: ago(20 - i), weight: 230 }));
+    mocked.listDailyEntries.mockResolvedValue([...atStart, ...entries]);
     mocked.listDailyEntriesInRange.mockResolvedValue(entries);
     mocked.getFirstEntryDate.mockResolvedValue(ago(13));
     await renderDashboard();
-    // Start 230: 225 was passed on the seventh day, the first with an average.
-    expect(await screen.findByText(`Last reached: 225 lb on ${formatDay(ago(7), { year: ago(7).slice(0, 4) !== ago(0).slice(0, 4) })}`)).toBeTruthy();
+    // Start 230: six days at 224 take the average to 225.
+    expect(await screen.findByText(`Last reached: 225 lb on ${formatDay(ago(8), { year: ago(8).slice(0, 4) !== ago(0).slice(0, 4) })}`)).toBeTruthy();
     expect(screen.getByLabelText(new RegExp('last reached 225 pounds on'))).toBeTruthy();
   });
 
@@ -694,10 +695,13 @@ describe('the last step reached', () => {
 });
 
 it('gives a step reached in an earlier year its year', async () => {
-  const entries = [...Array.from({ length: 14 }, (_, i) => entry({ date: ago(743 - i), weight: 224 })), ...weighedDays(14, 224)];
+  const old = (from: number, length: number, weight: number) => Array.from({ length }, (_, i) => entry({ date: ago(from - i), weight }));
+  const entries = [...old(750, 7, 230), ...old(743, 14, 224), ...weighedDays(14, 224)];
   mocked.listDailyEntries.mockResolvedValue(entries);
   mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(14, 224));
   mocked.getFirstEntryDate.mockResolvedValue(ago(743));
   await renderDashboard();
-  expect(await screen.findByText(new RegExp(`Last reached: 225 lb on .*, ${ago(737).slice(0, 4)}$`))).toBeTruthy();
+  const on = formatDay(ago(738), { year: true });
+  expect(await screen.findByText(`Last reached: 225 lb on ${on}`)).toBeTruthy();
+  expect(screen.getByLabelText(new RegExp(`last reached 225 pounds on ${on}`))).toBeTruthy();
 });

@@ -131,7 +131,9 @@ describe('the weekly review, as numbers', () => {
     settings = SETTINGS,
   } = {}) {
     mocked.getSettings.mockResolvedValue(settings);
-    mocked.listDailyEntries.mockResolvedValue([...prior, ...reviewed]);
+    // Steps count from the starting weight, so the history begins there.
+    const atStart = week((d) => entry({ date: weekDay(3, d), weight: 230 }));
+    mocked.listDailyEntries.mockResolvedValue([...atStart, ...prior, ...reviewed]);
     mocked.listDailyEntriesInRange.mockResolvedValue([...prior, ...reviewed]);
     mocked.getFirstEntryDate.mockResolvedValue(weekDay(2, 0));
     mocked.listLiftDatesInRange.mockResolvedValue(lifts);

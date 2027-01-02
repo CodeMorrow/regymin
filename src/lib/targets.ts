@@ -34,7 +34,8 @@ export function rolling7DayAvg(entries: DailyEntry[], forDate: string, firstEntr
 
 /**
  * The first day the 7-day average passed each step to the goal, in the order reached, counted since the
- * average was last at or behind the starting weight: earlier weights belong to an earlier goal. Worked out
+ * average was last at or behind the starting weight, and not at all if it never was: earlier weights
+ * belong to an earlier goal. Worked out
  * from history every time, so a step stays reached while only some weight comes back; judged by the tenth
  * on screen.
  */
@@ -49,7 +50,7 @@ export function reachedSteps(
   const first = sorted[0].date;
   const up = goal > start;
   const steps = stepWeights(goal, start);
-  let ahead = [...steps];
+  let ahead: number[] = [];
   let reached: { lb: number; date: string }[] = [];
   const window: DailyEntry[] = [];
   let next = 0;
