@@ -154,3 +154,13 @@ it('comes to Today without waiting for the reminders to be replanned', async () 
   await press(answer('drank'));
   expect(router.navigate).toHaveBeenCalledWith('/');
 });
+
+it('does not blame Apple Health when the settings cannot be read', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  await open();
+  jest.spyOn(mockDb, 'getFirstAsync').mockRejectedValue(new Error('disk'));
+  await press(answer('drank'));
+  expect(alert).toHaveBeenLastCalledWith('Water not logged', "Regymin couldn't read its settings, so nothing was logged. Log it on Today.");
+  expect(saveWater).not.toHaveBeenCalled();
+});

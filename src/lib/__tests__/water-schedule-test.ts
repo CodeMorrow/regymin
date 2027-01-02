@@ -103,3 +103,10 @@ it('quotes no total when the saved day cannot be read, rather than asking Health
   await rescheduleReminders(db);
   expect(today()[0].content.body).toBe("Drink about 11 oz. Today's goal is 100 oz.");
 });
+
+it('says whether every reminder was accepted', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  expect(await rescheduleReminders(db)).toBe(true);
+  jest.mocked(jest.requireMock<{ scheduleNotificationAsync: jest.Mock }>('expo-notifications').scheduleNotificationAsync).mockRejectedValueOnce(new Error('refused'));
+  expect(await rescheduleReminders(db)).toBe(false);
+});

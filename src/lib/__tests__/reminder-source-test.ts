@@ -261,7 +261,7 @@ describe('syncReminders', () => {
     const { source, notifications } = load([{ identifier: WEEKLY_REMINDER_ID }]);
     notifications.cancelScheduledNotificationAsync.mockRejectedValue(new Error('native'));
 
-    await expect(sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBeUndefined();
+    await expect(sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBe(false);
     expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
@@ -269,7 +269,7 @@ describe('syncReminders', () => {
     const { source, notifications } = load();
     notifications.getAllScheduledNotificationsAsync.mockRejectedValue(new Error('native'));
 
-    await expect(sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBeUndefined();
+    await expect(sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBe(false);
     expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
@@ -277,7 +277,7 @@ describe('syncReminders', () => {
     const { source, notifications } = load();
     notifications.scheduleNotificationAsync.mockRejectedValue(new Error('native'));
 
-    await expect(sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBeUndefined();
+    await expect(sync(source, { dailyMin: DAILY, weeklyMin: WEEKLY })).resolves.toBe(false);
   });
 });
 

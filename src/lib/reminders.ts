@@ -219,4 +219,4 @@ function isTimeOfDay(minutes: TimeOfDay): minutes is number {
   return minutes != null && Number.isInteger(minutes) && minutes >= 0 && minutes < MINUTES_PER_DAY;
 }
 
-export const REMINDERS_BLOCKED_NOTE = 'iOS is blocking notifications for Regymin. Turn them on in Settings → Notifications.';
+export const REMINDERS_BLOCKED_NOTE = 'iOS is blocking notifications for Regymin. Turn them on in iOS Settings > Notifications > Regymin.';

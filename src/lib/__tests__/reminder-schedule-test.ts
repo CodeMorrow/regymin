@@ -96,7 +96,7 @@ describe('rescheduleReminders', () => {
     const { schedule, queries, source } = load();
     queries.getSettings.mockRejectedValue(new Error('database is locked'));
 
-    await expect(schedule.rescheduleReminders(DB)).resolves.toBeUndefined();
+    await expect(schedule.rescheduleReminders(DB)).resolves.toBe(false);
 
     expect(source.syncRemindersUnlocked).not.toHaveBeenCalled();
   });

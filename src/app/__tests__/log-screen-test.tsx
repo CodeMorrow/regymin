@@ -168,7 +168,7 @@ beforeEach(() => {
   mocked.upsertDailyEntry.mockResolvedValue(undefined);
   mocked.deleteDailyEntry.mockResolvedValue(undefined);
   mockedHealth.readHealthDay.mockResolvedValue(NO_HEALTH);
-  schedule.rescheduleReminders.mockResolvedValue(undefined);
+  schedule.rescheduleReminders.mockResolvedValue(true);
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
 
@@ -1347,7 +1347,7 @@ describe('the Log screen', () => {
 
     await waitFor(() => expect(mocked.upsertDailyEntry).toHaveBeenCalled());
     expect(written()).toMatchObject({ lifeHappened: true });
-    expect(screen.getByText(/does not excuse the day/)).toBeTruthy();
+    expect(screen.getByText(/still counts in your adherence numbers/)).toBeTruthy();
   });
 });
 

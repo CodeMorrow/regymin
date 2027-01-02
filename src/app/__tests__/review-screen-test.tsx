@@ -280,7 +280,7 @@ describe('the weekly review, as numbers', () => {
     await renderReview({ reviewed: week((d) => reviewedDay(d, { lifeHappened: d < 2 })) });
 
     expect(screen.getByText(/2 days marked/)).toBeTruthy();
-    expect(screen.getByText(/context, not an excuse/)).toBeTruthy();
+    expect(screen.getByText(/this is context only/)).toBeTruthy();
   });
 
   it('says "1 day" for a single day', async () => {

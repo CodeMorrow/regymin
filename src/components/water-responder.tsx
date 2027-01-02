@@ -28,7 +28,15 @@ export function WaterResponder() {
         Notifications.clearLastNotificationResponse();
         const asked = drinkOz(String(notification.request.content.data?.oz));
         if (asked == null) return;
-        const { healthSyncEnabled } = await serializeRead(() => getSettings(db));
+        const settings = await serializeRead(() => getSettings(db)).catch((error) => {
+          console.error('Failed to read settings for a water reminder:', error);
+          return null;
+        });
+        if (!settings) {
+          Alert.alert('Water not logged', "Regymin couldn't read its settings, so nothing was logged. Log it on Today.");
+          return;
+        }
+        const { healthSyncEnabled } = settings;
         if (!healthSyncEnabled) {
           Alert.alert('Water not logged', 'Turn on Apple Health under Reminders and Health first.');
           return;

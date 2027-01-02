@@ -167,7 +167,7 @@ beforeEach(() => {
   mocked.setReminderTimes.mockResolvedValue(undefined);
   reminders.ensureReminderPermission.mockResolvedValue(true);
   reminders.getReminderPermission.mockResolvedValue(true);
-  schedule.rescheduleReminders.mockResolvedValue(undefined);
+  schedule.rescheduleReminders.mockResolvedValue(true);
   reminders.clearReminders.mockResolvedValue(undefined);
   mocked.setHealthSyncEnabled.mockResolvedValue(undefined);
   exporting.exportCsv.mockResolvedValue({ status: 'shared' });
@@ -465,6 +465,15 @@ describe('the Settings screen', () => {
 
       await view.unmount();
       expect(remove).toHaveBeenCalledTimes(2 + TODAY_HOOK);
+    });
+
+    it('says when the phone refused to schedule some reminders', async () => {
+      reminders.getReminderPermission.mockResolvedValue(true);
+      reminders.ensureReminderPermission.mockResolvedValue(true);
+      schedule.rescheduleReminders.mockResolvedValueOnce(false);
+      await renderReminders();
+      await fireEvent(screen.getByLabelText('Weekly review'), 'valueChange', true);
+      expect(await screen.findByText(/would not schedule some reminders/)).toBeTruthy();
     });
 
     it('puts the note back if they are turned off again, and ignores the app going to the background', async () => {
@@ -1761,8 +1770,8 @@ describe('restoring from a database file', () => {
     const [title, message, buttons] = await press();
 
     expect(title).toBe('Restore from this file?');
-    expect(message).toContain('The file holds 2 days and 1 lifts covering 2026-03-01 to 2026-03-04.');
-    expect(message).toContain('This phone holds 9 days and 4 lifts covering 2026-04-01 to 2026-04-09.');
+    expect(message).toContain('The file holds 2 days and 1 lifts covering Mar 1, 2026 to Mar 4, 2026.');
+    expect(message).toContain('This phone holds 9 days and 4 lifts covering Apr 1, 2026 to Apr 9, 2026.');
     expect(message).toContain('will be replaced');
     expect(buttons!.map((b) => [b.text, b.style])).toEqual([['Cancel', 'cancel'], ['Replace my data', 'destructive']]);
     expect(mockRestore).not.toHaveBeenCalled();

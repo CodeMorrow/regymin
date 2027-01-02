@@ -344,7 +344,8 @@ function errorForStatus(status: number, message: string): CloudError {
     return new CloudError('unavailable', 'The backup service is unavailable right now. Try again in a moment.');
   }
   // Not "Backup failed": this same path handles sign-in, and saying the backup failed when
-  // nothing was ever uploaded sends you looking in the wrong place. Google's own message
-  // is passed through -- it is the only thing here specific enough to act on.
-  return new CloudError('unknown', message ? `Firebase rejected the request: ${message}` : 'The request failed.');
+  // nothing was ever uploaded sends you looking in the wrong place. Google's own message is for
+  // whoever reads the log, not the screen.
+  if (message) console.error('Firebase rejected the request:', message);
+  return new CloudError('unknown', 'The backup service rejected the request.');
 }

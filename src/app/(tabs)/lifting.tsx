@@ -567,7 +567,7 @@ export default function LiftingScreen() {
                 key={ex.name}
                 style={[
                   styles.dot,
-                  { backgroundColor: i === index || doneSetsOf(ex.name) > 0 ? theme.accent : theme.backgroundSelected },
+                  { backgroundColor: i === index || doneSetsOf(ex.name) > 0 ? theme.accent : theme.border },
                   i !== index && doneSetsOf(ex.name) > 0 && styles.faded,
                 ]}
               />
