@@ -14,6 +14,7 @@ import { getSettings } from '@/db/queries';
 import { serializeRead } from '@/db/write-queue';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
+import { toDateKey } from '@/lib/dates';
 import { isHealthAvailable } from '@/lib/health-source';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 import {
@@ -24,6 +25,7 @@ import {
   NOT_LOGGED,
   setLastDrink,
   STALE_DAY,
+  subscribeDrinkMoves,
   subscribeLastDrink,
   undoDrink,
   waterTotal,
@@ -31,7 +33,16 @@ import {
 } from '@/lib/water';
 
 /** Today's water, with a way to log a drink into Apple Health. Absent without Health sync. */
-export function WaterCard({ today }: { today: string }) {
+export function WaterCard({ today: openedOn }: { today: string }) {
+  // `useToday` only moves on coming forward, so a card left open over midnight keeps its own clock too.
+  const [rolled, setRolled] = useState(openedOn);
+  const today = rolled > openedOn ? rolled : openedOn;
+  useEffect(() => {
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const timer = setTimeout(() => setRolled(toDateKey(new Date())), midnight.getTime() - now.getTime() + 1000);
+    return () => clearTimeout(timer);
+  }, [rolled]);
   const db = useSQLiteContext();
   const theme = useTheme();
   const [shown, setShown] = useState(false);
@@ -63,6 +74,9 @@ export function WaterCard({ today }: { today: string }) {
       if (mine === newest.current) setRead({ day: today, total: null, failed: true });
     }
   }, [db, today]);
+
+  // A drink that is not offered for undo still changes the total.
+  useEffect(() => subscribeDrinkMoves(() => void load()), [load]);
 
   // `last` too: a notification button can log a drink while this is on screen.
   useFocusEffect(
