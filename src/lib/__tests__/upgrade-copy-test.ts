@@ -26,7 +26,9 @@ jest.mock('expo-file-system', () => ({
     get exists() {
       return mockFiles.has(this.name);
     }
-    write(bytes: Uint8Array) {
+    // Like SDK 58: nothing is on disk until the promise settles.
+    async write(bytes: Uint8Array) {
+      await new Promise((resolve) => setImmediate(resolve));
       // A full disk leaves part of the file behind.
       mockFiles.set(this.name, mockWriteFails ? bytes.slice(0, 1) : bytes);
       if (mockWriteFails) throw new Error('disk full');

@@ -29,7 +29,8 @@ function load({ sharingAvailable = true, writeFails = false }: { sharingAvailabl
       name: string;
       uri: string;
       create = jest.fn(() => void calls.push('create'));
-      write = jest.fn(() => {
+      write = jest.fn(async () => {
+        await new Promise((resolve) => setImmediate(resolve));
         if (writeFails) throw new Error('disk full');
         calls.push('write');
       });
@@ -128,6 +129,13 @@ describe('exportDatabaseFile', () => {
     await source.exportDatabaseFile('regymin.db', bytes);
 
     expect(files[0].write).toHaveBeenCalledWith(bytes);
+  });
+
+  it('does not share a database it failed to write', async () => {
+    const { source, sharing } = load({ writeFails: true });
+
+    await expect(source.exportDatabaseFile('regymin.db', new Uint8Array([1]))).rejects.toThrow('disk full');
+    expect(sharing.shareAsync).not.toHaveBeenCalled();
   });
 
   it('lands in the cache, overwriting, like any other export', async () => {
