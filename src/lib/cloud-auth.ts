@@ -59,7 +59,9 @@ export async function isAppleSignInAvailable(): Promise<boolean> {
 async function readCredential(): Promise<StoredCredential | null> {
   try {
     const raw = await SecureStore.getItemAsync(CREDENTIAL_KEY);
-    return raw ? (JSON.parse(raw) as StoredCredential) : null;
+    const stored = raw ? (JSON.parse(raw) as Partial<StoredCredential> | null) : null;
+    // A value without these is no sign-in: refreshing with it would only be refused.
+    return typeof stored?.uid === 'string' && typeof stored.refreshToken === 'string' ? (stored as StoredCredential) : null;
   } catch {
     // A keychain read can fail on a restored-from-backup device. Treat it as signed out
     // rather than crashing the Settings screen.
@@ -68,7 +70,10 @@ async function readCredential(): Promise<StoredCredential | null> {
 }
 
 async function writeCredential(credential: StoredCredential): Promise<void> {
-  await SecureStore.setItemAsync(CREDENTIAL_KEY, JSON.stringify(credential));
+  // Not carried to another phone by a device backup; the new one signs in again.
+  await SecureStore.setItemAsync(CREDENTIAL_KEY, JSON.stringify(credential), {
+    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+  });
 }
 
 export async function signedInUid(): Promise<string | null> {
@@ -111,14 +116,19 @@ export async function signIn(config: FirebaseConfig): Promise<CloudSession> {
     identityToken: credential.identityToken,
     rawNonce,
   });
-  cached = session;
   // Signing in again to the same account keeps the last-backup time; another account's means nothing.
   const previous = await readCredential();
-  await writeCredential({
-    uid: session.uid,
-    refreshToken: session.refreshToken,
-    lastBackupAt: previous?.uid === session.uid ? previous.lastBackupAt : undefined,
-  });
+  try {
+    await writeCredential({
+      uid: session.uid,
+      refreshToken: session.refreshToken,
+      lastBackupAt: previous?.uid === session.uid ? previous.lastBackupAt : undefined,
+    });
+  } catch (error) {
+    console.error('Failed to save the sign-in:', error);
+    throw new CloudError('unavailable', "This phone couldn't save the sign-in. Try again.");
+  }
+  cached = session;
   return session;
 }
 
@@ -157,7 +167,9 @@ export async function signOut(): Promise<void> {
   cached = null;
   try {
     await SecureStore.deleteItemAsync(CREDENTIAL_KEY);
-  } catch {
-    // Nothing to do about a keychain delete that fails; the in-memory session is gone.
+  } catch (error) {
+    // The stored sign-in is still there, so saying "Signed out" would not be true.
+    console.error('Failed to delete the sign-in:', error);
+    throw new CloudError('unavailable', "Couldn't sign out on this phone. Try again.");
   }
 }

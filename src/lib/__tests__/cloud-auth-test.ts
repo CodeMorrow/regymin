@@ -51,7 +51,7 @@ function load({ os = 'ios', environment = 'standalone' }: { os?: string; environ
     refreshSession: jest.fn(async () => session()),
   };
 
-  jest.doMock('expo-secure-store', () => secureStore);
+  jest.doMock('expo-secure-store', () => ({ ...secureStore, WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'this-device' }));
   jest.doMock('expo-apple-authentication', () => apple);
   jest.doMock('expo-crypto', () => ({ ...crypto, CryptoDigestAlgorithm: { SHA256: 'SHA256' } }));
   jest.doMock('react-native', () => ({ Platform: { OS: os } }));
@@ -376,15 +376,39 @@ describe('signOut', () => {
     expect(await h.auth.currentSession(CONFIG)).toBeNull();
   });
 
-  it('does not throw when the keychain refuses the delete, and still forgets the session', async () => {
+  it('says so when the keychain refuses the delete, and still forgets the session', async () => {
     const h = load();
     await h.auth.signIn(CONFIG);
     h.secureStore.deleteItemAsync.mockRejectedValue(new Error('keychain'));
 
-    await expect(h.auth.signOut()).resolves.toBeUndefined();
+    await expect(h.auth.signOut()).rejects.toThrow("Couldn't sign out");
 
     // The cached session is gone, so the next request has to go back to the stored token.
     await h.auth.currentSession(CONFIG);
     expect(h.rest.refreshSession).toHaveBeenCalled();
+  });
+});
+
+describe('what is kept in the keychain', () => {
+  it('stays on this device', async () => {
+    const h = load();
+    await h.auth.signIn(CONFIG);
+    expect(h.secureStore.setItemAsync).toHaveBeenLastCalledWith(KEY, expect.any(String), { keychainAccessible: 'this-device' });
+  });
+
+  it('says so when it cannot be saved, and does not act signed in', async () => {
+    const h = load();
+    h.secureStore.setItemAsync.mockRejectedValue(new Error('keychain'));
+
+    await expect(h.auth.signIn(CONFIG)).rejects.toThrow("couldn't save the sign-in");
+    expect(await h.auth.currentSession(CONFIG)).toBeNull();
+  });
+
+  it.each([{}, { uid: 'uid-1' }, { uid: 1, refreshToken: 'r' }, null, 'text'])('reads %p as signed out', async (value) => {
+    const h = load();
+    seed(h, value as object);
+    expect(await h.auth.signedInUid()).toBeNull();
+    expect(await h.auth.currentSession(CONFIG)).toBeNull();
+    expect(h.rest.refreshSession).not.toHaveBeenCalled();
   });
 });

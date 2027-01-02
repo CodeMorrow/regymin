@@ -117,6 +117,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | There was no way to delete the cloud backup from the app (audit 2027-01-01 finding 4). The Cloud backup card now has *Delete cloud backup*, which asks first. After a timeout the delete may have landed although the card says the backup is still there. Not run against Firestore or tried on a device | #58 |
 | — | Large text sizes broke every tab: words split mid-way, numbers truncated to "2…" (audit 2027-01-01 finding 9, seen on a simulator). Text now grows to 1.4x at most, so someone who needs more does not get it. Not tried on a device; exercise, review and finisher screens and the water card were not looked at | #59 |
 | — | On Schedule, *When* was taller than *Where* (only it has a hint) and the "the garage" placeholder was cut off. The two are now stacked, each full width. Not looked at on a device | #60 |
+| Audit Low | Exports stayed in the cache after *Reset all data*; a sign-in that could not be saved, or a sign-out the Keychain refused, was not reported; the stored sign-in was not checked and could move to another phone with a device backup (it is now this-device-only, from the next sign-in after signing out); CI had no `permissions:` block; the README called every audit finding build tooling. The repo stays without a LICENSE, owner's call 2027-01-02 | #TBD |
 
 ## Open: defects and risks
 
@@ -188,9 +189,6 @@ Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86
 Copied from the audit, which read the code at `d4421ab`; **not re-checked since**. Each is *review*.
 
 **Data and privacy**
-- Exports stay in the app's cache, including after *Reset all data*.
-- The credential write after sign-in is unguarded, and sign-out swallows a Keychain failure.
-- The Keychain items use the default accessibility.
 - An older build opens a newer database without complaint (`schema.ts`). *unverified.*
 
 **Water and reminders**
@@ -207,14 +205,11 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - The `textMuted` on `backgroundSelected` colour pair is defined and unused.
 
 **Code and repository**
+- The Firebase token responses are not shape-checked (`cloud-auth.ts`, `firebase-rest.ts`).
 - The exercise screen builds its trend from 12 rows, Today from all (`queries.ts`). *unverified.*
 - Every Settings screen loads the whole history. There is no `exercise_name` index (no real cost at this size).
 - No error log can be read on the device.
 - Screen tests take today's date from the real clock.
-- The stored credential and token responses are not shape-checked (`cloud-auth.ts`; not re-checked even by the audit).
-- `ci.yml` has no `permissions:` block.
-- The README calls the dependency audit findings build tooling only, but item 52 has one in `expo-router`'s runtime tree, and its count is out of date (29 at the audit).
-- The public repo has no LICENSE (all rights reserved by default). Fine if intended.
 - Unused or test-only exports: the `hasWeightChartData` re-export, `bmi`, `metricLabel`, `metricPlaceholder`, `reconcileReminders`. `log.tsx`, `lifting.tsx` and `queries.ts` are over 500 lines.
 
 **Large text, still unchecked** (#59): the exercise, review and finisher screens, the water card, the Settings sub-screens other than Schedule and Program (Body uses the changed Log row), and the session sheet, which has no scroll view. Nothing has been tried on a device. *unverified.*

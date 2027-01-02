@@ -71,3 +71,10 @@ export async function exportDatabaseFile(fileName: string, bytes: Uint8Array): P
   file.write(bytes);
   return shareFile(file, { uti: 'public.data', mimeType: 'application/x-sqlite3' });
 }
+
+/** What an export or "Export copy from before last update" leaves behind, which holds health data. */
+const EXPORTED = /^regymin-.*\.(csv|db)$/;
+
+export function deleteExports() {
+  for (const item of Paths.cache.list()) if (item instanceof File && EXPORTED.test(item.name)) item.delete();
+}
