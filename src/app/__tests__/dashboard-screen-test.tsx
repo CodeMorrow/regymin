@@ -678,6 +678,7 @@ describe('the reminder prompt', () => {
     [{ dailyReminderMin: 480 }],
     [{ dailyReminderMin: 0 }],
     [{ weeklyReminderMin: 480 }],
+    [{ weeklyReminderMin: 0 }],
     [{ waterReminders: true, waterGoalOz: 100, healthSyncEnabled: true }],
   ])('shows for %p', async (over) => {
     mocked.getSettings.mockResolvedValue({ ...SETTINGS, ...over });
