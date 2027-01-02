@@ -339,6 +339,17 @@ describe('the Settings screen', () => {
     expect(written()).toMatchObject({ trainingTime: '6pm', trainingPlace: 'the garage' });
   });
 
+  it('stacks When and Where, each the full width', async () => {
+    // Side by side, only When had a hint (unequal cards) and "the garage" was cut off.
+    await renderSchedule();
+
+    for (const label of ['When', 'Where']) {
+      for (let node = screen.getByText(label).parent; node; node = node.parent) {
+        expect(StyleSheet.flatten(node.props.style)?.flexDirection).not.toBe('row');
+      }
+    }
+  });
+
   it('treats a plan of whitespace as no plan', async () => {
     // Null rather than a blank string, so the dashboard has one thing to check rather than
     // two, and never renders "Training: on ".

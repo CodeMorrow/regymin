@@ -7,7 +7,6 @@ import { Field } from '@/components/field';
 import { LoadFailure } from '@/components/load-failure';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { WeekdayPicker } from '@/components/weekday-picker';
 import { Spacing } from '@/constants/theme';
 import type { Settings } from '@/db/schema';
@@ -62,27 +61,21 @@ export default function ScheduleScreen() {
         {/* When and where, which the app has always known the days of and never asked the
             rest. Deciding both in advance is among the cheapest things in the behavioural
             literature, and it is two fields. */}
-        <ThemedView style={styles.intentionRow}>
-          <ThemedView style={styles.intentionCell}>
-            <Field
-              label="When"
-              value={trainingTime}
-              onChangeText={typed(setTrainingTime)}
-              placeholder="6pm"
-              hint="Whatever you would actually say"
-              editable={!isBusy && !isLoading}
-            />
-          </ThemedView>
-          <ThemedView style={styles.intentionCell}>
-            <Field
-              label="Where"
-              value={trainingPlace}
-              onChangeText={typed(setTrainingPlace)}
-              placeholder="the garage"
-              editable={!isBusy && !isLoading}
-            />
-          </ThemedView>
-        </ThemedView>
+        <Field
+          label="When"
+          value={trainingTime}
+          onChangeText={typed(setTrainingTime)}
+          placeholder="6pm"
+          hint="Whatever you would actually say"
+          editable={!isBusy && !isLoading}
+        />
+        <Field
+          label="Where"
+          value={trainingPlace}
+          onChangeText={typed(setTrainingPlace)}
+          placeholder="the garage"
+          editable={!isBusy && !isLoading}
+        />
       </Card>
 
       <Card style={styles.splitCard}>
@@ -122,11 +115,4 @@ export default function ScheduleScreen() {
 
 const styles = StyleSheet.create({
   splitCard: { gap: Spacing.two },
-  intentionRow: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    backgroundColor: 'transparent',
-  },
-  // minWidth:0 so a long place name wraps inside its half rather than widening the row.
-  intentionCell: { flex: 1, minWidth: 0, backgroundColor: 'transparent' },
 });
