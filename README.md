@@ -86,6 +86,8 @@ A *Total load* card counts the reviewed week's lift days, runs, miles, hard runs
 
 Under it, *Up to about X mi next week keeps the build gradual* is 10% above the average run miles of the reviewed week and the three before it. A week without a run counts as zero, even with nothing logged, as in the counts above; weeks before your first entry or lift, and a week with a run that has no distance, are left out. Two weeks with distances are needed. Nothing is scored against it.
 
+*New best: Deadlift 225 lb est. max.* names each lift whose estimated 1RM, in whole pounds, beat every earlier day during the reviewed week; Today shows the latest one under the goal bar, when that bar is shown. Both read the sets as logged, ignoring reps left in the tank, so they can differ from the exercise screen.
+
 Three signals can block a calorie *cut* on the same footing, and the rationale names only the one that fired:
 
 - **Energy:** three or more low-energy days.

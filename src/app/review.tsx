@@ -90,7 +90,7 @@ function WeeklyReviewSection({ review, deficit, newBest }: { review: WeeklyRevie
         )}
         {newBest !== '' && (
           <ThemedText type="smallBold" themeColor="goal">
-            New best: {newBest} est. max.
+            {newBest.includes(', ') ? 'New bests' : 'New best'}: {newBest} est. max.
           </ThemedText>
         )}
         {review.runRamp && (
