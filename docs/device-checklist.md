@@ -86,7 +86,8 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] Leave the app closed overnight with reminders on. The evening one still arrives.
 - [ ] On a second iPhone, restored from an iCloud or Finder backup of the phone with a reminder on (the app's own
       restores ask for permission themselves): Today shows *Reminders are off on this
-      phone*. *Turn on* asks once, the card goes, and the reminder arrives.
+      phone*. *Turn on* asks once, the card goes, and the reminder arrives. Before tapping it,
+      Settings > Reminders says the phone has not been asked and has its own *Turn on*.
 - [ ] Fault menu: *Notifications refused*, then switch a reminder on: the switch should stay off with a note.
 
 ## Cloud backup

@@ -54,6 +54,7 @@ jest.mock('@/lib/upgrade-copy', () => ({ findUpgradeCopy: () => null, deleteUpgr
 jest.mock('@/lib/db-file', () => ({ pickDatabaseFile: async () => ({ ok: true, payload: mockFile }) }));
 jest.mock('@/lib/reminder-schedule', () => ({ rescheduleReminders: jest.fn(async () => {}) }));
 jest.mock('@/lib/reminder-source', () => ({
+  isReminderPermissionUnasked: jest.fn(async () => false),
   ensureReminderPermission: jest.fn(async () => true),
   getReminderPermission: jest.fn(async () => true),
   clearReminders: jest.fn(async () => {}),
