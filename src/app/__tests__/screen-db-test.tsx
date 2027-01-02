@@ -147,6 +147,22 @@ describe('Log, on a run day', () => {
     await ready();
     expect(screen.queryByText(/Suggested run/)).toBeNull();
   });
+
+  it('takes it off the card once the distance is filled and saved, and brings it back when cleared', async () => {
+    await render(<LogScreen />);
+    await ready();
+    await screen.findByText(/^Suggested run: /);
+
+    await type('Distance in mi', '3');
+    await save();
+    expect(screen.queryByText(/Suggested run/)).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText(/^More/));
+    await fireEvent.press(screen.getByLabelText('Clear this day'));
+    const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)![2]!;
+    await act(async () => buttons.find((b) => b.text === 'Clear')!.onPress!());
+    expect(await screen.findByText(/^Suggested run: /)).toBeTruthy();
+  });
 });
 
 describe('Log, across a restore or Reset', () => {

@@ -44,3 +44,31 @@ it('says nothing off a run day, with one run day, or with under two measured wee
   expect(ask(TUE, { runDays: [2] })).toBeNull();
   expect(ask(TUE, {}, [run('2026-03-24', 10)])).toBeNull();
 });
+
+const weeksOf = (perWeek: number, miles: number) =>
+  ['03-02', '03-09', '03-16', '03-23'].flatMap((monday) =>
+    Array.from({ length: perWeek }, (_, i) => run(`2026-${monday.slice(0, 3)}${String(Number(monday.slice(3)) + i).padStart(2, '0')}`, miles))
+  );
+
+it('never suggests a run over 1.2 times the average run', () => {
+  const many = weeksOf(7, 2);
+  expect(ask(TUE, { runDays: [2, 6] }, many)).toEqual({ miles: 2.4, long: false });
+  expect(ask(SAT, { runDays: [2, 6] }, many)).toEqual({ miles: 2.4, long: true });
+
+  const steady = weeksOf(2, 3);
+  expect(ask(TUE, { runDays: [2, 6] }, steady)).toEqual({ miles: 2.6, long: false });
+  expect(ask(SAT, { runDays: [2, 6] }, steady)).toEqual({ miles: 3.6, long: true });
+});
+
+it('keeps a capped run shorter in a deload week', () => {
+  expect(ask(SAT, { runDays: [2, 6], deload: true }, weeksOf(7, 2))).toEqual({ miles: 1.5, long: true });
+});
+
+it('says nothing once today’s run has a time, and is not stopped by a zero', () => {
+  expect(ask(TUE, {}, [...FOUR_WEEKS, { ...run(TUE, null), runDurationSec: 1200 }])).toBeNull();
+  expect(ask(TUE, {}, [...FOUR_WEEKS, run(TUE, 0)])).toEqual({ miles: 3.1, long: false });
+});
+
+it('says nothing rather than zero miles', () => {
+  expect(ask(TUE, {}, weeksOf(1, 0.04))).toBeNull();
+});

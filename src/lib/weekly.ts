@@ -231,11 +231,13 @@ export function nextRunCeiling(
 
 const LONG_RUN_WEIGHT = 1.5;
 const DELOAD_RUN_SHARE = 0.7;
+/** Under the 30% over average that `longRunBeforeDeadlifts` warns about. */
+const MAX_RUN_OVER_AVERAGE = 1.2;
 
 /**
  * Miles to suggest for `today`'s run: the week's ceiling, from the four weeks before this one, split over
  * the run days with the last of the week 1.5 times each other one; in a deload week, 70% of the average
- * instead. Null off a run day, with one run day, too little history, or a run already logged today. A guide
+ * instead. No run is over 1.2 times the average run of those weeks. Null off a run day, with one run day, too little history, or a run already logged today. A guide
  * only, never scored.
  */
 export function suggestedRun(
@@ -247,16 +249,22 @@ export function suggestedRun(
   const days = inputs.runDays.map(monFirst).sort((a, b) => a - b);
   const day = monFirst(parseISO(today).getDay());
   if (days.length < 2 || !days.includes(day)) return null;
-  if (entries.some((e) => e.date === today && (e.runDistanceMi ?? 0) > 0)) return null;
+  if (entries.some((e) => e.date === today && hasLoggedRun(e.runDistanceMi, e.runDurationSec))) return null;
 
   const weekStart = startOfWeek(parseISO(today), { weekStartsOn: 1 });
   const ceiling = nextRunCeiling(entries, toDateKey(subDays(weekStart, 7)), inputs.liftDates, inputs.recordsFrom);
   if (ceiling == null) return null;
 
-  // The ceiling is 10% above the average, so the average is the ceiling over 1.1.
-  const week = inputs.deload ? (ceiling / 1.1) * DELOAD_RUN_SHARE : ceiling;
+  const from = toDateKey(subDays(weekStart, 28));
+  const monday = toDateKey(weekStart);
+  const runs = entries.filter((e) => e.date >= from && e.date < monday && (e.runDistanceMi ?? 0) > 0);
+  const average = runs.reduce((sum, e) => sum + e.runDistanceMi!, 0) / runs.length;
+
+  // The ceiling is 10% above the weekly average, so a deload's share of that average divides by 1.1.
+  const ease = inputs.deload ? DELOAD_RUN_SHARE / 1.1 : 1;
   const long = day === days[days.length - 1];
-  const miles = Math.round((week * (long ? LONG_RUN_WEIGHT : 1) * 10) / (days.length - 1 + LONG_RUN_WEIGHT)) / 10;
+  const share = (long ? LONG_RUN_WEIGHT : 1) / (days.length - 1 + LONG_RUN_WEIGHT);
+  const miles = Math.min(Math.round(ceiling * share * ease * 10), Math.floor(average * MAX_RUN_OVER_AVERAGE * ease * 10 + 1e-9)) / 10;
   return miles > 0 ? { miles, long } : null;
 }
 

@@ -86,7 +86,7 @@ A *Total load* card counts the reviewed week's lift days, runs, miles, hard runs
 
 Under it, *Up to about X mi next week keeps the build gradual* is 10% above the average run miles of the reviewed week and the three before it. A week without a run counts as zero, even with nothing logged, as in the counts above; weeks before your first entry or lift, and a week with a run that has no distance, are left out. Two weeks with distances are needed. Nothing is scored against it.
 
-With two or more run days, each one shows *Suggested run: X mi, easy* on Today and on today's Log run card: the same ceiling, from the four weeks before this one, split so the last run day of the week is 1.5 times each other one. In a deload week it is 70% of the average. The line goes once today's run has a distance, and it is never scored.
+With two or more run days, each one shows *Suggested run: X mi, easy* on Today and on today's Log run card: the same ceiling, from the four weeks before this one, split so the last run day of the week is 1.5 times each other one. In a deload week it is 70% of the average. No run is suggested over 1.2 times your average run of those four weeks, so the week can total less than the ceiling. Miles already run this week are not taken off. The line goes once today's run has a distance, and it is never scored.
 
 Three signals can block a calorie *cut* on the same footing, and the rationale names only the one that fired:
 
