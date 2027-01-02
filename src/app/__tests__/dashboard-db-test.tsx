@@ -251,13 +251,15 @@ it('notes a long run only when the saved schedule puts Posterior today', async (
 it('suggests a distance on a run day, shorter in a deload week', async () => {
   // Mocked today is Friday 14 August: the last of Tue and Fri, so the longer run.
   await save({ trainingDays: [1, 3, 5], runDays: [2, 5] });
-  for (const date of ['2026-07-14', '2026-07-21', '2026-07-28', '2026-08-04']) await log(date, { runDistanceMi: 10 });
+  for (const date of ['2026-07-14', '2026-07-16', '2026-07-21', '2026-07-23', '2026-07-28', '2026-07-30', '2026-08-04', '2026-08-06']) {
+    await log(date, { runDistanceMi: 5 });
+  }
   await open();
-  expect(await screen.findByText('Suggested run: 6.6 mi, easy (the longer one)')).toBeTruthy();
+  expect(await screen.findByText('Suggested run: 6 mi, easy (the longer one)')).toBeTruthy();
 
   await hardWeeks('2026-07-13', 4);
   await comeBack();
-  expect(await screen.findByText('Suggested run: 4.2 mi, easy (the longer one). Deload week')).toBeTruthy();
+  expect(await screen.findByText('Suggested run: 3.8 mi, easy (the longer one). Deload week')).toBeTruthy();
 });
 
 it('leaves deload-week runs out of what a long run is measured against', async () => {

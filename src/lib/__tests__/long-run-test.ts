@@ -22,12 +22,13 @@ describe('a long run the day before Posterior', () => {
   it('counts the 28 days before yesterday and no further', () => {
     const edge = [run('2026-10-12', 3), ...EARLIER.slice(1), run('2026-11-09', 4)];
     expect(notice(edge)).not.toBeNull();
-    const outside = [run('2026-10-11', 3), ...EARLIER.slice(1), run('2026-11-09', 4)];
+    const outside = [run('2026-10-11', 3), ...EARLIER.slice(2), run('2026-11-09', 4)];
     expect(notice(outside)).toBeNull();
   });
 
-  it('needs three earlier runs with a distance, never counting an unmeasured one as zero', () => {
-    expect(notice([...EARLIER.slice(1), run('2026-10-20', null), run('2026-11-09', 6)])).toBeNull();
+  it('needs two earlier runs with a distance, never counting an unmeasured one as zero', () => {
+    expect(notice([...EARLIER.slice(1), run('2026-11-09', 6)])).toEqual({ miles: 6, average: 3 });
+    expect(notice([...EARLIER.slice(2), run('2026-10-27', null), run('2026-11-09', 6)])).toBeNull();
   });
 
   it('averages however many runs there are, leaving a saved 0 out', () => {
