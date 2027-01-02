@@ -118,6 +118,8 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | Large text sizes broke every tab: words split mid-way, numbers truncated to "2…" (audit 2027-01-01 finding 9, seen on a simulator). Text now grows to 1.4x at most, so someone who needs more does not get it. Not tried on a device; exercise, review and finisher screens and the water card were not looked at | #59 |
 | — | On Schedule, *When* was taller than *Where* (only it has a hint) and the "the garage" placeholder was cut off. The two are now stacked, each full width. Not looked at on a device | #60 |
 
+**46a. A step sample spanning midnight counted whole on both days.** Fixed in PR TBD: it is now shared between them by time, as if the steps were spread evenly over the sample, so each side is an estimate. Days already saved keep their figure. Not checked against a real sample on a device.
+
 ## Open: defects and risks
 
 **12. The cloud backup has a hard size ceiling, about eight years of typical logging away.** One document, refused above `MAX_BACKUP_BYTES` (900,000) with a pointer to the file export. Since #60 rows are written as arrays under one list of field names (format 2; format 1 is still read), which halved the size. Measured on generated data (cloud-backup-test): a year of typical logging (the usual numbers daily, three sessions a week) is about 114 KB, so just under eight years fit (since the run effort column; call it seven to eight) and eight do not; the heaviest year the app invites (every field, a note, a run, five sessions a week) is about 234 KB, so three years fit and four do not. When it is reached, *Back up now* is refused with a pointer to the file export, so the stored copy is left as it was and nothing is lost, but the cloud holds nothing newer, and the gap grows with every day logged. The way out is more than one document, which touches the Firestore rules (item 21); not built. Past the ceiling the current copy is the database-file export, which *Restore from file* reads back. A build older than #60 cannot read a format-2 backup and says so (*uses a format Regymin does not recognize*) rather than restoring part of it. *Measured on generated data; real use is unverified.*
@@ -154,8 +156,6 @@ None open.
 None open.
 
 ### P3
-
-**46a. A step sample spanning midnight counts whole on both days.** Quantity queries are not `strictStartDate` (`health-source.ts:193`). Split from 46 (2026-12-01). *Read; needs a device.*
 
 **52. `npm audit --omit=dev` reports 35 advisories (1 critical, 6 high, 28 moderate), and only one high reaches the app.** That one is `decode-uri-component` under `query-string` 7, which `expo-router` uses to parse incoming links: a crafted, malformed percent-encoding in a `regymin://` link could stall the parse. Only this phone's own app would stall; no data is exposed or changed. The fix needs `expo-router` 58, which means the SDK 58 upgrade, so it waits for that. The critical (`cross-spawn`) and the other highs (`image-size` under the React Native CLI plugin, `ws` under `@expo/cli`, `minimatch` under `@expo/fingerprint` in the Expo CLI) are in build and dev tooling on the Mac, not in the bundle. Check at the next SDK upgrade, and whether `npm audit fix` without `--force` clears the tooling ones. Found by an audit on 2026-12-12. *Read (dependency tree); the link stall is not reproduced.*
 

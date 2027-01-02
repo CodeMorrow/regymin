@@ -373,6 +373,36 @@ describe('readHealthDay', () => {
     expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBe(901);
   });
 
+  it.each([
+    ['2026-03-09', 300],
+    ['2026-03-10', 100],
+  ])('shares a step sample spanning midnight between the days, not whole to each (%s)', async (date, steps) => {
+    // Three quarters of an hour before midnight, a quarter after.
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [STEPS]: [quantity({ quantity: 400, startDate: new Date('2026-03-09T23:15:00'), endDate: new Date('2026-03-10T00:15:00') })],
+      }),
+    });
+
+    expect((await load({ healthKit }).source.readHealthDay(date)).steps).toBe(steps);
+  });
+
+  it('shares it before setting a Watch against a phone, and leaves a sample with no length alone', async () => {
+    const watch = { source: { bundleIdentifier: 'com.apple.health.watch' }, productType: 'Watch6,1' };
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [STEPS]: [
+          quantity({ quantity: 400, startDate: new Date('2026-03-09T23:00:00'), endDate: new Date('2026-03-10T01:00:00') }),
+          quantity({ quantity: 50, startDate: new Date('2026-03-10T00:00:00'), endDate: new Date('2026-03-10T00:30:00'), sourceRevision: watch }),
+          quantity({ quantity: 7, startDate: new Date('2026-03-10T12:00:00'), endDate: new Date('2026-03-10T12:00:00') }),
+        ],
+      }),
+    });
+
+    // The phone's 200 after midnight, half of it under the Watch's 50, and the 7.
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBe(157);
+  });
+
   it('hands over whole calories, protein and steps, and water to the tenth, as the entry stores them', async () => {
     // What the Log screen shows is what Save writes: parseIntInput for the first three, one decimal
     // for water. A fractional figure from Health would be shown as one number and saved as another.
