@@ -117,6 +117,11 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | There was no way to delete the cloud backup from the app (audit 2027-01-01 finding 4). The Cloud backup card now has *Delete cloud backup*, which asks first. After a timeout the delete may have landed although the card says the backup is still there. Not run against Firestore or tried on a device | #58 |
 | — | Large text sizes broke every tab: words split mid-way, numbers truncated to "2…" (audit 2027-01-01 finding 9, seen on a simulator). Text now grows to 1.4x at most, so someone who needs more does not get it. Not tried on a device; exercise, review and finisher screens and the water card were not looked at | #59 |
 | — | On Schedule, *When* was taller than *Where* (only it has a hint) and the "the garage" placeholder was cut off. The two are now stacked, each full width. Not looked at on a device | #60 |
+| 58 (part) | Skipping one of two runs shrank later suggestions, and the *Long run yesterday* note needed three earlier runs. Suggestions now have a floor and the note needs two (owner's choices, 2027-01-02); the rest of 58 is still open below | #67 |
+| 57 | Log could show or save water from before a drink logged mid-read; the Water card kept the old day past midnight when left open; a drink still waiting on Health at a restore or Reset was offered for *Undo*. Not tried on a device | #68 |
+| 55 (part) | Water reminders cancelled at the goal came back when today's water could not be read | #68 |
+| 46a | A step sample spanning midnight counted whole on both days. It is now shared between them by time, as if the steps were spread evenly, so each side is an estimate; saved days keep their figure. Not checked against a real sample on a device | #69 |
+| Audit Low | Exports stayed in the cache after *Reset all data*; a sign-in that could not be saved, or a sign-out the Keychain refused, was not reported; the stored sign-in was not checked and could move to another phone with a device backup (it is now this-device-only, from the next sign-in after signing out); CI had no `permissions:` block; the README called every audit finding build tooling. The repo stays without a LICENSE, owner's call 2027-01-02. Not tried on a device | #70 |
 | Audit Low | A water button blamed Apple Health when settings could not be read; a refused reminder showed nothing on the Reminders switches or after a restore (the other paths are still open below); cloud errors looked like successes, showed raw Firebase text and ISO dates, and pointed "above" for a button below; switch off tracks and progress dots were faint; the review did not say its average is 4 weeks, read ✓/✗ without words to VoiceOver, and said "excuse"; the notification settings path differed. Not tried on a device | #71 |
 
 ## Open: defects and risks
@@ -132,6 +137,12 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **23. The fault menu ships in `preview` builds.** It is enabled by `EXPO_PUBLIC_FAULT_MENU=1`, set to `1` on the `preview` EAS profile and to `0` on `production` (which a `.env` file cannot override), both pinned by tests, and `.env*` files are gitignored so EAS does not upload them, so it is not reachable in an EAS production build (a Release built locally without the profile still reads `.env`); a `preview` build does carry the database fault patcher. *Known: read.*
 
 **56. Rolling back an over-the-air update does not roll back the database.** `migrateDbIfNeeded` returns early when the file's `user_version` is newer than the code's, so older JavaScript (an update rolled back, or the automatic fallback after a failed launch) runs against a newer layout without saying so. Treat an update that adds a migration as one-way, or ship it in a build. The pre-upgrade copy (#32) brings the rows back, but *Restore from file* leaves the newer layout in place. Nothing about updates has run on a device. *Known: read.*
+
+**58. Run suggestions still shrink for someone who runs far fewer days than scheduled.** The floor under a suggestion is held to 1.5 average weeks across the scheduled run days, so below about two thirds of them it falls with the average (3 run days, 1 run a week: 3.6 mi to 0.1 over 16 weeks, simulated). The other side of the same floor: following every suggestion with more run days than before raises the week repeatedly (10 mi to 15, 17, 19), and the review reports such weeks as a jump. Setting Schedule to the days actually run avoids both, except below about 1.3 runs a week, where no setting stops the shrinking (suggestions need two run days). Kept as is, owner's call 2027-01-02. *Review (simulation).*
+
+**61. Where daylight saving skips midnight, one hour of Health samples counts on two days.** `dayBounds` adds a calendar day to the start, so in a zone like America/Santiago that day's window runs from 01:00 to 01:00 while the next starts at 00:00. *Review (probe); not introduced by #69.*
+
+**62. *Restore from file* probably leaves a copy of the picked database in the app's temporary area.** The file picker copies it there, and neither the restore nor *Reset all data* deletes it (`db-file.ts`). *Review of #70; unverified on a device.*
 
 **Smaller defects**
 - Whether the goal is above or below you is read from the starting weight. With none saved, or after a cut when the goal is raised above your current weight but stays under the old starting weight, Today still reads *past goal*; set the starting weight to where the gain begins. The reverse also holds: cutting from above the goal with an old starting weight below it (150, goal 170, now 185) reads as a gain, so Today says *past goal* with no milestone; set the starting weight to where the cut begins. The goal steps count follows the same reading, so in either case it can call steps done that you have not made. *Last reached* and the review's *Reached* line count only since the average or a single weigh-in was last at or behind the starting weight (#64): nothing shows if neither ever was (a start you never weighed and never averaged), and one reading back at the start forgets earlier steps; those the average has still passed are then dated again. Steps from an older phase also still show while no weigh-in or 7-day average since that phase has been at or behind the new start (say, a cut start typed above anything you have weighed since); only a stored goal start date would close that. *review.*
@@ -156,15 +167,9 @@ None open.
 
 ### P3
 
-**46a. A step sample spanning midnight counts whole on both days.** Quantity queries are not `strictStartDate` (`health-source.ts:193`). Split from 46 (2026-12-01). *Read; needs a device.*
-
 **52. `npm audit --omit=dev` reports 35 advisories (1 critical, 6 high, 28 moderate), and only one high reaches the app.** That one is `decode-uri-component` under `query-string` 7, which `expo-router` uses to parse incoming links: a crafted, malformed percent-encoding in a `regymin://` link could stall the parse. Only this phone's own app would stall; no data is exposed or changed. The fix needs `expo-router` 58, which means the SDK 58 upgrade, so it waits for that. The critical (`cross-spawn`) and the other highs (`image-size` under the React Native CLI plugin, `ws` under `@expo/cli`, `minimatch` under `@expo/fingerprint` in the Expo CLI) are in build and dev tooling on the Mac, not in the bundle. Check at the next SDK upgrade, and whether `npm audit fix` without `--force` clears the tooling ones. Found by an audit on 2026-12-12. *Read (dependency tree); the link stall is not reproduced.*
 
-**57. Water can still be out of step in narrow cases.** A Health read already in flight on Log when a notification button logs a drink can land with the figure from before it, and the Water card left in the foreground across midnight shows the old day's total, and offers that day's *Undo*, until the app is next brought forward. A notification-button drink still waiting on Health when a restore or Reset finishes is offered for *Undo* against the replaced data. *Read; not reproduced.*
-
-**55. Water reminders only know what the app has seen.** Their text, and the cancel at the goal, update when Regymin runs (a launch, coming forward, a button, a drink or a save). Water another app logs is not counted until then; a button on an old notification still logs the amount it names, as of the tap; three days without opening the app and they stop. A day with nothing recorded quotes no total. If today's water cannot be read when the app runs, reminders already cancelled at the goal come back. Only the latest drink can be undone, and that offer is gone once the app is closed. Not tried on a device: the buttons, opening from a closed app, and the Watch. *By design; unverified.*
-
-**58. The run suggestion shrinks if runs are missed, and the long-run warning can go quiet.** The week's ceiling comes from miles actually run and is split over every run day, so skipping a run lowers each later suggestion, and the 1.2x cap limits the recovery: in a simulation with two run days, skipping the short run every other week went from about 6 miles a week to under 1. Running further than suggested brings it back. A floor (never below the recent average run) is an option and the owner's call. Separately, *Long run yesterday* needs three earlier runs in 28 days and no longer counts deload-week ones, so at one run a week a single missed run turns it off for a while; *marked hard* is unaffected. *Known: review (simulation).*
+**55. Water reminders only know what the app has seen.** Their text, and the cancel at the goal, update when Regymin runs (a launch, coming forward, a button, a drink or a save). Water another app logs is not counted until then; a button on an old notification still logs the amount it names, as of the tap; three days without opening the app and they stop. A day with nothing recorded quotes no total. With today's water unreadable, today keeps only the reminders already pending (all are planned if none is pending at all). Only the latest drink can be undone, and that offer is gone once the app is closed. Not tried on a device: the buttons, opening from a closed app, and the Watch. *By design; unverified.*
 
 ### Test gaps
 
@@ -189,9 +194,6 @@ Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86
 Copied from the audit, which read the code at `d4421ab`; **not re-checked since**. Each is *review*.
 
 **Data and privacy**
-- Exports stay in the app's cache, including after *Reset all data*.
-- The credential write after sign-in is unguarded, and sign-out swallows a Keychain failure.
-- The Keychain items use the default accessibility.
 - An older build opens a newer database without complaint (`schema.ts`). *unverified.*
 
 **Water and reminders**
@@ -205,14 +207,11 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - The `textMuted` on `backgroundSelected` colour pair is defined and unused.
 
 **Code and repository**
+- The Firebase token responses are not shape-checked (`cloud-auth.ts`, `firebase-rest.ts`).
 - The exercise screen builds its trend from 12 rows, Today from all (`queries.ts`). *unverified.*
 - Every Settings screen loads the whole history. There is no `exercise_name` index (no real cost at this size).
 - No error log can be read on the device.
 - Screen tests take today's date from the real clock.
-- The stored credential and token responses are not shape-checked (`cloud-auth.ts`; not re-checked even by the audit).
-- `ci.yml` has no `permissions:` block.
-- The README calls the dependency audit findings build tooling only, but item 52 has one in `expo-router`'s runtime tree, and its count is out of date (29 at the audit).
-- The public repo has no LICENSE (all rights reserved by default). Fine if intended.
 - Unused or test-only exports: the `hasWeightChartData` re-export, `bmi`, `metricLabel`, `metricPlaceholder`, `reconcileReminders`. `log.tsx`, `lifting.tsx` and `queries.ts` are over 500 lines.
 
 **Large text, still unchecked** (#59): the exercise, review and finisher screens, the water card, the Settings sub-screens other than Schedule and Program (Body uses the changed Log row), and the session sheet, which has no scroll view. Nothing has been tried on a device. *unverified.*

@@ -19,7 +19,7 @@ import { describeReplaced, describeSpan, summarizeBackup, type BackupPayload } f
 import { restoreBackup, summarizeDevice } from '@/lib/cloud-sync';
 import { backupFileName, serializeDatabase } from '@/lib/db-backup';
 import { pickDatabaseFile } from '@/lib/db-file';
-import { exportCsv, exportDatabaseFile } from '@/lib/export-file';
+import { deleteExports, exportCsv, exportDatabaseFile } from '@/lib/export-file';
 import { deleteUpgradeCopies, findUpgradeCopy } from '@/lib/upgrade-copy';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { clearReminders, ensureReminderPermission } from '@/lib/reminder-source';
@@ -186,6 +186,12 @@ export default function BackupScreen() {
                   console.error('Failed to delete the pre-upgrade copy:', error);
                   copyDeleted = false;
                 }
+                try {
+                  deleteExports();
+                } catch (error) {
+                  console.error('Failed to delete the exported files:', error);
+                  copyDeleted = false;
+                }
                 // Clearing the columns is only half of it: the notifications are held by
                 // the OS, so a wipe that skipped this would leave the phone still asking
                 // in the evening for numbers that no longer exist.
@@ -194,7 +200,7 @@ export default function BackupScreen() {
                 setExportNote(
                   copyDeleted
                     ? 'All data was reset.'
-                    : 'All data was reset, but the copy from before the last update could not be deleted. Reset again to remove it.'
+                    : 'All data was reset, but a copy of it left on this phone could not be deleted. Reset again to remove it.'
                 );
               },
               'Reset failed',

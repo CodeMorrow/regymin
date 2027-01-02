@@ -53,14 +53,14 @@ const isLogged = ({ entry }: Day) => entry != null && isDayLogged(entry);
 async function waterNow({ settings, entry, entryRead }: Day, today: string): Promise<ScheduleContext['water']> {
   const { waterReminders, waterGoalOz: goal, healthSyncEnabled } = settings;
   if (!waterReminders || goal == null || !healthSyncEnabled || !isHealthAvailable()) return undefined;
-  if (!entryRead) return { goal, drunk: null };
+  if (!entryRead) return { goal, drunk: null, unreadable: true };
   try {
     // The saved figure wins over Health, as on the screen (`waterTotal`).
     // Nothing recorded stays null: iOS answers a read it was not allowed with nothing, so it is not "0 oz".
     return { goal, drunk: entry?.water ?? (await readWaterOz(today)) };
   } catch (error) {
     console.error("Could not read today's water for the reminders:", error);
-    return { goal, drunk: null };
+    return { goal, drunk: null, unreadable: true };
   }
 }
 

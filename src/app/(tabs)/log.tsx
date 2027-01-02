@@ -176,11 +176,14 @@ export default function LogScreen() {
   useLayoutEffect(() => {
     dirtyRef.current = false;
   }, [dataGeneration]);
+  /** Counts them, so a load can tell one landed while it was reading. */
+  const drinkMoves = useRef(0);
   // A drink logged elsewhere while this day is open moves its water too, or Save writes the older figure.
   useEffect(
     () =>
       subscribeDrinkMoves((day, oz) => {
         if (day !== date) return;
+        drinkMoves.current += 1;
         setForm((prev) => ({ ...prev, values: { ...prev.values, water: moveWater(prev.values.water, oz) } }));
       }),
     [date]
@@ -228,14 +231,22 @@ export default function LogScreen() {
       setUnreadable([]);
       try {
         const readOn = toDateKey(new Date());
-        const [existing, settings, last] = await serializeRead(() =>
-          Promise.all([
-            getDailyEntry(db, date),
-            getSettings(db),
-            getLastWeightBefore(db, date),
-          ])
-        );
+        const read = async () => {
+          const [existing, settings, last] = await serializeRead(() =>
+            Promise.all([getDailyEntry(db, date), getSettings(db), getLastWeightBefore(db, date)])
+          );
+          const health = settings.healthSyncEnabled && !signal.cancelled ? await readHealthDay(date) : null;
+          return { existing, settings, last, health };
+        };
+        // A drink logged mid-read is missing from what comes back, saved day or Health, so read again.
+        let moves;
+        let result;
+        do {
+          moves = drinkMoves.current;
+          result = await read();
+        } while (moves !== drinkMoves.current && !signal.cancelled);
         if (signal.cancelled) return;
+        const { existing, settings, last, health } = result;
         setLastWeight(last);
         setHasEntry(existing != null);
 
@@ -245,9 +256,7 @@ export default function LogScreen() {
         let entry = stored;
         let filled = new Set<HealthKey>();
         let notRead: HealthPart[] = [];
-        if (settings.healthSyncEnabled) {
-          const health = await readHealthDay(date);
-          if (signal.cancelled) return;
+        if (health) {
           entry = mergeHealthIntoEntry(stored, health);
           notRead = health.unreadable ?? [];
           filled = healthFilledKeys(stored, entry);

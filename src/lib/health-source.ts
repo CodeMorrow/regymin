@@ -12,6 +12,7 @@ import {
   runFromWorkouts,
   sleepWindowFor,
   mergeHealthIntoEntry,
+  clipToWindow,
   sumQuantity,
   totalSleepHours,
   type HealthDay,
@@ -323,7 +324,7 @@ export async function readHealthDay(date: string): Promise<HealthDay> {
     weightLb: tenths(latestQuantity(weight)),
     // As the entry stores them -- whole steps, calories and grams, water to a tenth -- so what the
     // Log screen shows is what Save writes. Totals are fractional once samples are shared out.
-    steps: whole(sumQuantity(steps)),
+    steps: whole(sumQuantity(clipToWindow(steps, from, to))),
     calories: whole(sumQuantity(energy)),
     proteinG: whole(sumQuantity(protein)),
     waterOz: tenths(sumQuantity(water)),

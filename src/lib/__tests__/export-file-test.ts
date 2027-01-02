@@ -190,3 +190,24 @@ describe('injected faults', () => {
     expect((await source.exportCsv('b.csv', 'x')).status).toBe('shared');
   });
 });
+
+it('deletes the exports left in the cache, and nothing else there', () => {
+  jest.resetModules();
+  const gone: string[] = [];
+  jest.doMock('expo-sharing', () => ({}));
+  jest.doMock('expo-file-system', () => {
+    class File {
+      constructor(public name: string) {}
+      delete() {
+        gone.push(this.name);
+      }
+    }
+    const names = ['regymin-daily-2026-08-14.csv', 'regymin-lifts-2026-08-14.csv', 'regymin-backup-2026-08-14.db', 'regymin-before-update.db', 'other.db', 'regymin-notes.txt', 'not-regymin-x.csv', 'regymin-x.db.bak'];
+    return { File, Paths: { cache: { list: () => [...names.map((n) => new File(n)), { name: 'regymin-folder.db' }] } } };
+  });
+
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  (require('@/lib/export-file') as typeof import('@/lib/export-file')).deleteExports();
+
+  expect(gone).toEqual(['regymin-daily-2026-08-14.csv', 'regymin-lifts-2026-08-14.csv', 'regymin-backup-2026-08-14.db', 'regymin-before-update.db']);
+});

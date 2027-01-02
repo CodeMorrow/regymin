@@ -7,6 +7,9 @@ on:
   # A run by hand, for the push that never got one (the #18 merge) and for re-checking a commit.
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest

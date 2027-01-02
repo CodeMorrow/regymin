@@ -104,6 +104,61 @@ it('quotes no total when the saved day cannot be read, rather than asking Health
   expect(today()[0].content.body).toBe("Drink about 11 oz. Today's goal is 100 oz.");
 });
 
+it('does not bring back reminders cancelled at the goal when the water cannot then be read', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await rescheduleReminders(db);
+  jest.mocked(readWaterOz).mockResolvedValue(100);
+  await rescheduleReminders(db);
+  expect(today()).toHaveLength(0);
+
+  jest.mocked(readWaterOz).mockRejectedValue(new Error('locked'));
+  await rescheduleReminders(db);
+  await reconcileRemindersFromDatabase(db);
+  expect(today()).toHaveLength(0);
+  expect(water()).toHaveLength(18);
+});
+
+it('keeps the ones still pending today when the water cannot be read', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await rescheduleReminders(db);
+  jest.mocked(readWaterOz).mockRejectedValue(new Error('locked'));
+  await reconcileRemindersFromDatabase(db);
+  expect(today()).toHaveLength(9);
+  expect(today()[0].content.body).toBe("Drink about 11 oz. Today's goal is 100 oz.");
+});
+
+it('still adds the new third day when the water cannot be read', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await rescheduleReminders(db);
+  jest.setSystemTime(new Date(2026, 9, 23, 7, 0));
+  jest.mocked(readWaterOz).mockRejectedValue(new Error('locked'));
+  await reconcileRemindersFromDatabase(db);
+  expect(water().filter((p) => p.identifier.startsWith('regymin-water:2026-10-25:'))).toHaveLength(9);
+});
+
+it('leaves a settled schedule alone on a reconcile with the water unreadable', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await rescheduleReminders(db);
+  jest.mocked(readWaterOz).mockResolvedValue(100);
+  await rescheduleReminders(db);
+  jest.mocked(readWaterOz).mockRejectedValue(new Error('locked'));
+  await rescheduleReminders(db);
+  expect(await reconcileRemindersFromDatabase(db)).toBe('ok');
+});
+
+it('does not bring cancelled reminders back when the saved day cannot be read', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  jest.mocked(readWaterOz).mockResolvedValue(100);
+  await rescheduleReminders(db);
+  const real = db.getFirstAsync.bind(db);
+  jest.spyOn(db, 'getFirstAsync').mockImplementation(async (sql, ...params) => {
+    if (String(sql).includes('daily_entries')) throw new Error('disk');
+    return real(sql, ...params);
+  });
+  await rescheduleReminders(db);
+  expect(today()).toHaveLength(0);
+});
+
 it('says whether every reminder was accepted', async () => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   expect(await rescheduleReminders(db)).toBe(true);
