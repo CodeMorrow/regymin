@@ -226,6 +226,24 @@ describe('Log, with a drink logged while the day is half-typed (known-issues 53)
     expect(field('Water in oz').props.value).toBe('42');
   });
 
+  it('reads the saved day again too when a drink lands on it mid-read', async () => {
+    await setHealthSyncEnabled(mockDb, true);
+    await upsertDailyEntry(mockDb, { date: TODAY, water: 40 });
+    const blank = { weightLb: null, steps: null, sleepHours: null, calories: null, proteinG: null, waterOz: null, runDistanceMi: null, runDurationSec: null };
+    let answer = () => {};
+    const read = jest.mocked(readHealthDay).mockReset();
+    read.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve(blank))));
+    read.mockResolvedValue(blank);
+    await render(<LogScreen />);
+    await waitFor(() => expect(read).toHaveBeenCalled());
+
+    await act(() => logDrink(mockDb, 12));
+    await act(async () => answer());
+    await ready();
+
+    expect(field('Water in oz').props.value).toBe('52');
+  });
+
   it('follows the day on screen after moving to another one', async () => {
     const yesterday = addDays(new Date(), -1);
     await upsertDailyEntry(mockDb, { date: toDateKey(yesterday), water: 40 });

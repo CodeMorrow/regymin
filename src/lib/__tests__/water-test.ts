@@ -183,3 +183,15 @@ it('offers no undo for a drink Health took while the data was being replaced', a
   setLastDrink(later);
   expect(getLastDrink()).toBe(later);
 });
+
+it('leaves a newer drink’s undo alone when an outdated one lands late', async () => {
+  let finish = () => {};
+  jest.mocked(saveWater).mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve('old'))));
+  const old = logDrink(db, 12, now);
+  bumpDataGeneration();
+  const newer = await logDrink(db, 8, now);
+  setLastDrink(newer);
+  finish();
+  setLastDrink(await old);
+  expect(getLastDrink()).toBe(newer);
+});

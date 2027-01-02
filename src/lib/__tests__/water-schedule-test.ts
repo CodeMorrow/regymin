@@ -135,3 +135,26 @@ it('still adds the new third day when the water cannot be read', async () => {
   await reconcileRemindersFromDatabase(db);
   expect(water().filter((p) => p.identifier.startsWith('regymin-water:2026-10-25:'))).toHaveLength(9);
 });
+
+it('leaves a settled schedule alone on a reconcile with the water unreadable', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await rescheduleReminders(db);
+  jest.mocked(readWaterOz).mockResolvedValue(100);
+  await rescheduleReminders(db);
+  jest.mocked(readWaterOz).mockRejectedValue(new Error('locked'));
+  await rescheduleReminders(db);
+  expect(await reconcileRemindersFromDatabase(db)).toBe('ok');
+});
+
+it('does not bring cancelled reminders back when the saved day cannot be read', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  jest.mocked(readWaterOz).mockResolvedValue(100);
+  await rescheduleReminders(db);
+  const real = db.getFirstAsync.bind(db);
+  jest.spyOn(db, 'getFirstAsync').mockImplementation(async (sql, ...params) => {
+    if (String(sql).includes('daily_entries')) throw new Error('disk');
+    return real(sql, ...params);
+  });
+  await rescheduleReminders(db);
+  expect(today()).toHaveLength(0);
+});

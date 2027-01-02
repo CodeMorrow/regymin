@@ -25,6 +25,7 @@ import {
   NOT_LOGGED,
   setLastDrink,
   STALE_DAY,
+  subscribeDrinkMoves,
   subscribeLastDrink,
   undoDrink,
   waterTotal,
@@ -73,6 +74,9 @@ export function WaterCard({ today: openedOn }: { today: string }) {
       if (mine === newest.current) setRead({ day: today, total: null, failed: true });
     }
   }, [db, today]);
+
+  // A drink that is not offered for undo still changes the total.
+  useEffect(() => subscribeDrinkMoves(() => void load()), [load]);
 
   // `last` too: a notification button can log a drink while this is on screen.
   useFocusEffect(

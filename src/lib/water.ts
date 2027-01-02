@@ -31,7 +31,9 @@ export const getLastDrink = () => lastDrink;
 const outdated = new WeakSet<Drink>();
 
 export function setLastDrink(drink: Drink | null): void {
-  lastDrink = drink && !outdated.has(drink) ? drink : null;
+  // Ignored, not cleared: a newer drink's Undo may be showing.
+  if (drink && outdated.has(drink)) return;
+  lastDrink = drink;
   listeners.forEach((listener) => listener());
 }
 

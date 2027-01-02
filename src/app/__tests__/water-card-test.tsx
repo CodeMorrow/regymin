@@ -3,11 +3,12 @@ import { Alert, AccessibilityInfo } from 'react-native';
 
 import DashboardScreen from '@/app/(tabs)/index';
 import { WaterCard } from '@/components/water-card';
+import { bumpDataGeneration } from '@/db/data-generation';
 import { createTestDb } from '@/db/__tests__/test-db';
 import { getDailyEntry, getSettings, setHealthSyncEnabled, setWaterSettings, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { toDateKey } from '@/lib/dates';
-import { setLastDrink } from '@/lib/water';
+import { logDrink, setLastDrink } from '@/lib/water';
 import { deleteWater, isHealthAvailable, readWaterOz, saveWater } from '@/lib/health-source';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 
@@ -290,4 +291,19 @@ it('moves to the new day at midnight with the app left open', async () => {
   } finally {
     jest.useRealTimers();
   }
+});
+
+it('reads again for a drink that is not offered for undo', async () => {
+  await open();
+  await act(async () => {
+    inHealth += 12;
+    jest.mocked(saveWater).mockImplementationOnce(async () => {
+      bumpDataGeneration();
+      return 'late';
+    });
+    setLastDrink(await logDrink(mockDb, 0.1));
+  });
+  await act(async () => {});
+  expect(screen.getByText('32 oz today')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 });
