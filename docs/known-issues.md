@@ -176,6 +176,44 @@ Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86
 - **Hermes.** `instanceof` on the custom error classes was checked through the Babel class transform, not the engine.
 - **Real data.** Mobility and Core no longer count as training (#19), so a user with four or more recent mostly-Mobility weeks moves from "Deload week" to "week 1" and past reviews read lower. That has not been checked against real history.
 
+## Open: audit 2027-01-01, Low findings
+
+Copied from the audit, which read the code at `d4421ab`; **not re-checked since**. Each is *review*.
+
+**Data and privacy**
+- Water *Undo* survives a restore or Reset and then subtracts from the restored day (`water.ts`).
+- Exports stay in the app's cache, including after *Reset all data*.
+- The credential write after sign-in is unguarded, and sign-out swallows a Keychain failure.
+- The Keychain items use the default accessibility.
+- An older build opens a newer database without complaint (`schema.ts`). *unverified.*
+
+**Water and reminders**
+- Water *Undo* still shows yesterday's drink after midnight (`water-card.tsx`).
+- A reminder-button failure to read settings is blamed on Apple Health (`water-responder.tsx`). *unverified.*
+- Refused notification scheduling is only logged, so a switch can show on with nothing scheduled (`reminder-source.ts`).
+- The Settings *Apple Health* row opens the top of Reminders. *unverified.*
+
+**Wording and looks**
+- Cloud errors share the success colour, and one says "export above" when export is below (`cloud-backup-card.tsx`).
+- The replace-backup question shows ISO dates and a literal `--`.
+- Switches on Reminders and Lifting use a 1.15:1 off track; the progress dots are 1.4:1.
+- "avg" on the review does not say 4-week; the iOS Settings path is written three ways; the weight pad has no *Done* key; unknown cloud errors show raw Firebase text.
+- The weekly review still shows bare ✓/✗, and "excuse" appears in `review.tsx` and `log.tsx`.
+- The `textMuted` on `backgroundSelected` colour pair is defined and unused.
+
+**Code and repository**
+- The exercise screen builds its trend from 12 rows, Today from all (`queries.ts`). *unverified.*
+- Every Settings screen loads the whole history. There is no `exercise_name` index (no real cost at this size).
+- No error log can be read on the device.
+- Screen tests take today's date from the real clock.
+- The stored credential and token responses are not shape-checked (`cloud-auth.ts`; not re-checked even by the audit).
+- `ci.yml` has no `permissions:` block.
+- The README calls the dependency audit findings build tooling only, but item 52 has one in `expo-router`'s runtime tree, and its count is out of date (29 at the audit).
+- The public repo has no LICENSE (all rights reserved by default). Fine if intended.
+- Unused or test-only exports: the `hasWeightChartData` re-export, `bmi`, `metricLabel`, `metricPlaceholder`, `reconcileReminders`. `log.tsx`, `lifting.tsx` and `queries.ts` are over 500 lines.
+
+**Also open from the audit:** there is no way to delete the cloud backup from the app (finding 4; wording and placement wait on the owner). The Firebase providers and key (finding 7) are item 21; it also asks to confirm the plan carries no billing risk.
+
 ## Open: decisions
 
 - **A second backup generation.** The real safety net against a confirmed-but-mistaken replace. It changes the Firestore layout and its security rules.
