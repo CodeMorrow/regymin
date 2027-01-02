@@ -188,6 +188,19 @@ iOS ad hoc needs a paid Apple Developer account. The provisioning profile bakes 
 
 Distribution is direct to the device. There is no App Store listing; if that changes, accessibility and the privacy surface need a real pass first.
 
+## Over-the-air updates
+
+A build made since `expo-updates` was added can take new JavaScript and assets without a reinstall (EAS Update). Publish from an up-to-date `main`:
+
+```bash
+npx eas update --channel preview --environment preview --platform ios --message "what changed"
+```
+
+- The app checks Expo's server at launch, downloads in the background and applies the update at the **next** launch, so close and reopen it twice. The check sends no log data; Expo counts installs for the plan's limit.
+- The `preview` channel reaches preview builds only. `--environment` picks the server-side variables (`EXPO_PUBLIC_FAULT_MENU`: `1` preview, `0` production). `eas update` ignores the `env` block in `eas.json` and `.env` files.
+- The runtime version is a fingerprint of the native side. A change to native code or config (a new native library, an SDK upgrade, most of `app.json`) changes it, and installed builds ignore such an update: make a new build.
+- Rolling an update back does not roll back the database. An update that adds a migration cannot safely be undone (known-issues 29).
+
 ## Project structure
 
 ```text
