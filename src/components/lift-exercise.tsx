@@ -118,7 +118,11 @@ export function LiftExercise({ exercise, input = BLANK_INPUT, previous, disabled
     <Card style={styles.card}>
       <View style={styles.heading}>
         <View style={styles.titles}>
-          <Pressable onPress={props.onOpen} accessibilityRole="link" accessibilityLabel={`${name}, how to do it`}>
+          <Pressable
+            onPress={props.onOpen}
+            accessibilityRole="link"
+            accessibilityLabel={`${name}, how to do it`}
+            style={styles.nameLink}>
             <ThemedText type="subtitle">{name}</ThemedText>
           </Pressable>
           <ThemedText type="small" themeColor={props.isDeload ? 'accent' : 'textSecondary'}>
@@ -136,7 +140,9 @@ export function LiftExercise({ exercise, input = BLANK_INPUT, previous, disabled
           ) : null}
         </View>
         {props.onToggleSwap
-          ? pill(props.swapOpen ? 'Cancel' : 'Swap', `Swap ${name} for something else`, props.onToggleSwap, disabled)
+          ? pill(
+              props.swapOpen ? 'Cancel' : 'Swap',
+              props.swapOpen ? `Cancel swapping ${name}` : `Swap ${name} for something else`, props.onToggleSwap, disabled)
           : null}
       </View>
 
@@ -303,6 +309,7 @@ const styles = StyleSheet.create({
   card: { gap: Spacing.two },
   heading: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   titles: { flex: 1 },
+  nameLink: { minHeight: 44, justifyContent: 'center' },
   pill: {
     minHeight: 44,
     paddingHorizontal: Spacing.three,

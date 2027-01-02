@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet } from 'react-native';
 
+import { useAnnounce } from '@/components/status-text';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -15,6 +16,8 @@ interface ButtonProps {
 
 export function Button({ label, onPress, disabled, variant = 'primary' }: ButtonProps) {
   const theme = useTheme();
+  // Every Save button turns to "Saved", which is the only sign the write landed.
+  useAnnounce(label === 'Saved' ? label : null);
   return (
     <Pressable
       onPress={onPress}

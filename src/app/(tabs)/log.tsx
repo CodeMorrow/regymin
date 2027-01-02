@@ -613,7 +613,8 @@ export default function LogScreen() {
               <Pressable
                 onPress={() => router.push({ pathname: '/finisher', params: { name: finisher } })}
                 accessibilityRole="link"
-                accessibilityLabel={`${finisher}, see the circuit`}>
+                accessibilityLabel={`${finisher}, see the circuit`}
+                style={styles.finisherLink}>
                 <ThemedText type="defaultBold" themeColor="accent">
                   {finisher}
                 </ThemedText>
@@ -757,6 +758,7 @@ export default function LogScreen() {
 }
 
 const styles = StyleSheet.create({
+  finisherLink: { minHeight: 44, justifyContent: 'center' },
   groupCard: { gap: Spacing.two },
   chips: { paddingBottom: Spacing.three },
   life: { paddingVertical: Spacing.two, gap: Spacing.one },

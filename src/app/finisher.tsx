@@ -86,7 +86,7 @@ function describeStep(step: FinisherStep): string {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <Card style={styles.stat}>
+    <Card style={styles.stat} accessible accessibilityLabel={`${label} ${value}`}>
       <ThemedText type="defaultBold">{value}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         {label}

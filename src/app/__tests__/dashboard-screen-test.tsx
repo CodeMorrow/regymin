@@ -3,6 +3,7 @@ import { addDays, startOfWeek, subDays } from 'date-fns';
 import { StyleSheet } from 'react-native';
 
 import DashboardScreen from '@/app/(tabs)/index';
+import * as screenLayout from '@/components/screen';
 import * as queries from '@/db/queries';
 import type { DailyEntry } from '@/db/schema';
 import type { StrengthSet } from '@/lib/strength';
@@ -340,7 +341,7 @@ describe('the dashboard', () => {
     mocked.getSettings.mockResolvedValue({ ...SETTINGS, trainingTime: '06:30', trainingPlace: 'the garage' });
     await renderDashboard();
 
-    expect(await screen.findByText('Your plan')).toBeTruthy();
+    expect(await screen.findByRole('header', { name: 'Your plan' })).toBeTruthy();
     expect(screen.getByText(/the garage/)).toBeTruthy();
   });
 
@@ -659,3 +660,10 @@ describe('when the dashboard cannot be loaded', () => {
   });
 });
 
+it('lifts the water field above the keyboard (audit 2027-01-01 #11)', async () => {
+  const drawn = jest.spyOn(screenLayout, 'Screen');
+  await renderDashboard();
+
+  expect(drawn.mock.calls.at(-1)![0].avoidKeyboard).toBe(true);
+  drawn.mockRestore();
+});

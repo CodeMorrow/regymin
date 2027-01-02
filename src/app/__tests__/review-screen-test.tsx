@@ -236,3 +236,13 @@ it('says the review could not be loaded, rather than showing an empty screen', a
 
   expect(await screen.findByText(/Couldn.t load/)).toBeTruthy();
 });
+
+it('reads each grid stat as one thing, and a dash as unknown (audit 2027-01-01 #12)', async () => {
+  // A week with protein logged and no weigh-in.
+  mocked.listDailyEntriesInRange.mockResolvedValue(Array.from({ length: 14 }, (_, i) => entry({ date: ago(13 - i), protein: 200 })));
+  mocked.getFirstEntryDate.mockResolvedValue(ago(13));
+  await render(<ReviewScreen />);
+
+  expect(await screen.findByLabelText('Avg weight unknown')).toBeTruthy();
+  expect(screen.getByLabelText('Avg weight unknown').props.accessible).toBe(true);
+});

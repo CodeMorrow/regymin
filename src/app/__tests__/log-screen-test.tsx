@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { addDays, subDays } from 'date-fns';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 
 import LogScreen from '@/app/(tabs)/log';
 import * as queries from '@/db/queries';
@@ -2128,4 +2128,12 @@ describe('how hard a run was', () => {
 
     expect(screen.queryByLabelText('Hard run')).toBeNull();
   });
+});
+
+it('gives the finisher link 44pt (audit 2027-01-01 #10)', async () => {
+  mocked.getDailyEntry.mockResolvedValue(day({ date: toDateKey(new Date()), finisher: 'Core Circuit' }));
+  await renderLog();
+
+  const link = await screen.findByLabelText('Core Circuit, see the circuit');
+  expect(StyleSheet.flatten(link.props.style).minHeight).toBe(44);
 });

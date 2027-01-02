@@ -112,3 +112,11 @@ describe('the finisher screen', () => {
     expect(screen.getByText(/No equipment/)).toBeTruthy();
   });
 });
+
+it('reads each stat as one thing, value with its label (audit 2027-01-01 #12)', async () => {
+  mockParams = { name: withPerSide.name };
+  await render(<FinisherScreen />);
+
+  expect(screen.getByLabelText(`Rounds ${withPerSide.rounds}`)).toBeTruthy();
+  expect(screen.getByLabelText(`Rounds ${withPerSide.rounds}`).props.accessible).toBe(true);
+});

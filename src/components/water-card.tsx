@@ -1,10 +1,11 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, StyleSheet } from 'react-native';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { AccessibilityInfo, Alert, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { StatusText } from '@/components/status-text';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedTextInput } from '@/components/themed-text-input';
 import { ThemedView } from '@/components/themed-view';
@@ -42,6 +43,10 @@ export function WaterCard({ today }: { today: string }) {
   const [amount, setAmount] = useState('12');
   const last = useSyncExternalStore(subscribeLastDrink, getLastDrink);
   const { isBusy, run } = useAsyncAction();
+  // By the drink, not the words: a second 12 oz is a second thing to hear.
+  useEffect(() => {
+    if (last) AccessibilityInfo.announceForAccessibility(`${last.oz} oz logged`);
+  }, [last]);
 
   const load = useCallback(async () => {
     const mine = ++newest.current;
@@ -104,20 +109,22 @@ export function WaterCard({ today }: { today: string }) {
 
   return (
     <Card style={styles.card}>
-      <ThemedText type="smallBold" themeColor="textSecondary">
+      <ThemedText type="smallBold" themeColor="textSecondary" accessibilityRole="header">
         Water
       </ThemedText>
-      <ThemedText type="defaultBold">
-        {read?.day !== today
-          ? "Reading today's water…"
-          : failed
-            ? "Couldn't read today's water"
+      {failed ? (
+        <StatusText type="defaultBold">{"Couldn't read today's water"}</StatusText>
+      ) : (
+        <ThemedText type="defaultBold">
+          {read?.day !== today
+            ? "Reading today's water…"
             : read.total == null
               ? `Nothing logged today${goal == null ? '' : `. Goal ${goal} oz.`}`
               : goal == null
                 ? `${read.total} oz today`
                 : `${read.total} of ${goal} oz today`}
-      </ThemedText>
+        </ThemedText>
+      )}
       {failed ? <Button label="Try again" variant="secondary" onPress={load} /> : null}
       <ThemedView style={styles.row}>
         <ThemedTextInput

@@ -417,3 +417,14 @@ it('reads wait their turn behind a restore (item 46b)', async () => {
   release();
   await waitFor(() => expect(mocked.listDailyEntries).toHaveBeenCalled());
 });
+
+it('reads each week stat as one thing (audit 2027-01-01 #12)', async () => {
+  mocked.listDailyEntries.mockResolvedValue([entry({ date: '2026-08-12', weight: 228.4 })]);
+  await renderHistory();
+
+  await fireEvent.press(screen.getByLabelText('Weekly'));
+
+  expect(await screen.findByLabelText('Weight 228.4')).toBeTruthy();
+  expect(screen.getByLabelText('Weight 228.4').props.accessible).toBe(true);
+  expect(screen.getByLabelText('Protein unknown')).toBeTruthy();
+});

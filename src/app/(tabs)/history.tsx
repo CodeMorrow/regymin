@@ -332,7 +332,7 @@ function Empty({ message }: { message: string }) {
 
 function WeekStat({ label, value }: { label: string; value: string }) {
   return (
-    <ThemedView style={styles.weekStat}>
+    <ThemedView style={styles.weekStat} accessible accessibilityLabel={`${label} ${value === '—' ? 'unknown' : value}`}>
       <ThemedText type="defaultBold" style={styles.number} numberOfLines={1}>
         {value}
       </ThemedText>

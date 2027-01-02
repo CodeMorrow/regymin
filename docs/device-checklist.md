@@ -138,6 +138,13 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] Rotate, background and foreground the app a few times on the Log screen with something typed. Nothing is lost.
 - [ ] Hermes: after the fault menu's *render crash*, the error screen appears and says what failed; *Try Again* works.
 
+## Accessibility
+
+- [ ] VoiceOver: a cloud or export result, a water goal error, *Check Health now*, a logged drink, a failed load and
+      *Saved* are each spoken, and not cut off by what VoiceOver says next.
+- [ ] Settings > Reminders and Health: with the larger − and + buttons, each reminder's label and hint still read well.
+- [ ] Today and Reminders and Health: the water field is not hidden by the keyboard.
+
 ## Last of all: Reset
 
 Only once a fresh *Back up database* file is off the phone.

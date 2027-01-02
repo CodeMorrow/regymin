@@ -2,6 +2,7 @@ import { StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { StatusText } from '@/components/status-text';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 
@@ -24,7 +25,7 @@ interface LoadFailureProps {
 export function LoadFailure({ what, savingPaused = true, onRetry }: LoadFailureProps) {
   return (
     <Card style={styles.card}>
-      <ThemedText type="defaultBold">Couldn&apos;t load {what}</ThemedText>
+      <StatusText type="defaultBold">{`Couldn't load ${what}`}</StatusText>
       <ThemedText type="small" themeColor="textSecondary">
         {savingPaused
           ? 'What you see here is not what is stored, so saving is paused until it loads.'
