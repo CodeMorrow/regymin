@@ -118,7 +118,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | Large text sizes broke every tab: words split mid-way, numbers truncated to "2…" (audit 2027-01-01 finding 9, seen on a simulator). Text now grows to 1.4x at most, so someone who needs more does not get it. Not tried on a device; exercise, review and finisher screens and the water card were not looked at | #59 |
 | — | On Schedule, *When* was taller than *Where* (only it has a hint) and the "the garage" placeholder was cut off. The two are now stacked, each full width. Not looked at on a device | #60 |
 
-**46a. A step sample spanning midnight counted whole on both days.** Fixed in PR TBD: it is now shared between them by time, as if the steps were spread evenly over the sample, so each side is an estimate. Days already saved keep their figure. Not checked against a real sample on a device.
+**46a. A step sample spanning midnight counted whole on both days.** Fixed in PR #69: it is now shared between them by time, as if the steps were spread evenly over the sample, so each side is an estimate. Days already saved keep their figure. Not checked against a real sample on a device.
 
 ## Open: defects and risks
 
