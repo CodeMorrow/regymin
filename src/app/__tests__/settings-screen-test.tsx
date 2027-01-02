@@ -101,7 +101,9 @@ jest.mock('@/lib/health-source', () => ({
 }));
 
 // Nothing here is about the share sheet, which does not exist under jest anyway.
+const mockDeleteExports = jest.fn();
 jest.mock('@/lib/export-file', () => ({
+  deleteExports: () => mockDeleteExports(),
   exportCsv: jest.fn().mockResolvedValue({ status: 'shared' }),
   exportDatabaseFile: jest.fn().mockResolvedValue({ status: 'shared' }),
 }));
@@ -1902,6 +1904,28 @@ describe('the copy from before an update', () => {
     await act(async () => jest.mocked(Alert.alert).mock.calls.at(-1)![2]!.find((b) => b.text === 'Reset')!.onPress!());
   };
 
+  it('deletes the exports left in the cache, only once the wipe has happened', async () => {
+    mockDeleteExports.mockClear();
+    mocked.resetAllData.mockRejectedValueOnce(new Error('disk'));
+    await renderBackup();
+    await reset();
+    expect(mockDeleteExports).not.toHaveBeenCalled();
+
+    await reset();
+    await screen.findByText('All data was reset.');
+    expect(mockDeleteExports).toHaveBeenCalled();
+  });
+
+  it('says so when an export cannot be deleted', async () => {
+    mockDeleteExports.mockImplementationOnce(() => {
+      throw new Error('locked');
+    });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    await renderBackup();
+    await reset();
+    expect(await screen.findByText(/All data was reset, but a copy/)).toBeTruthy();
+    expect(reminders.clearReminders).toHaveBeenCalled();
+  });
   it('cannot be exported while a Reset is running', async () => {
     mockUpgradeCopy = { bytes: async () => new Uint8Array() };
     let finish!: () => void;
@@ -1940,7 +1964,7 @@ describe('the copy from before an update', () => {
 
     await reset();
 
-    expect(await screen.findByText(/All data was reset, but the copy from before the last update/)).toBeTruthy();
+    expect(await screen.findByText(/All data was reset, but a copy/)).toBeTruthy();
     expect(mocked.resetAllData).toHaveBeenCalled();
     expect(reminders.clearReminders).toHaveBeenCalled();
     expect(screen.getByLabelText(EXPORT)).toBeTruthy();
@@ -2009,4 +2033,5 @@ describe('VoiceOver and touch targets on Settings (audit 2027-01-01)', () => {
     expect(await screen.findByLabelText(/^Calories \d+$/)).toBeTruthy();
   expect(screen.getByLabelText(/^Calories \d+$/).props.accessible).toBe(true);
   });
+
 });

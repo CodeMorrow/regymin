@@ -121,6 +121,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 57 | Log could show or save water from before a drink logged mid-read; the Water card kept the old day past midnight when left open; a drink still waiting on Health at a restore or Reset was offered for *Undo*. Not tried on a device | #68 |
 | 55 (part) | Water reminders cancelled at the goal came back when today's water could not be read | #68 |
 | 46a | A step sample spanning midnight counted whole on both days. It is now shared between them by time, as if the steps were spread evenly, so each side is an estimate; saved days keep their figure. Not checked against a real sample on a device | #69 |
+| Audit Low | Exports stayed in the cache after *Reset all data*; a sign-in that could not be saved, or a sign-out the Keychain refused, was not reported; the stored sign-in was not checked and could move to another phone with a device backup (it is now this-device-only, from the next sign-in after signing out); CI had no `permissions:` block; the README called every audit finding build tooling. The repo stays without a LICENSE, owner's call 2027-01-02. Not tried on a device | #70 |
 
 ## Open: defects and risks
 
@@ -139,6 +140,8 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **58. Run suggestions still shrink for someone who runs far fewer days than scheduled.** The floor under a suggestion is held to 1.5 average weeks across the scheduled run days, so below about two thirds of them it falls with the average (3 run days, 1 run a week: 3.6 mi to 0.1 over 16 weeks, simulated). The other side of the same floor: following every suggestion with more run days than before raises the week repeatedly (10 mi to 15, 17, 19), and the review reports such weeks as a jump. Setting Schedule to the days actually run avoids both, except below about 1.3 runs a week, where no setting stops the shrinking (suggestions need two run days). Kept as is, owner's call 2027-01-02. *Review (simulation).*
 
 **61. Where daylight saving skips midnight, one hour of Health samples counts on two days.** `dayBounds` adds a calendar day to the start, so in a zone like America/Santiago that day's window runs from 01:00 to 01:00 while the next starts at 00:00. *Review (probe); not introduced by #69.*
+
+**62. *Restore from file* probably leaves a copy of the picked database in the app's temporary area.** The file picker copies it there, and neither the restore nor *Reset all data* deletes it (`db-file.ts`). *Review of #70; unverified on a device.*
 
 **Smaller defects**
 - Whether the goal is above or below you is read from the starting weight. With none saved, or after a cut when the goal is raised above your current weight but stays under the old starting weight, Today still reads *past goal*; set the starting weight to where the gain begins. The reverse also holds: cutting from above the goal with an old starting weight below it (150, goal 170, now 185) reads as a gain, so Today says *past goal* with no milestone; set the starting weight to where the cut begins. The goal steps count follows the same reading, so in either case it can call steps done that you have not made. *Last reached* and the review's *Reached* line count only since the average or a single weigh-in was last at or behind the starting weight (#64): nothing shows if neither ever was (a start you never weighed and never averaged), and one reading back at the start forgets earlier steps; those the average has still passed are then dated again. Steps from an older phase also still show while no weigh-in or 7-day average since that phase has been at or behind the new start (say, a cut start typed above anything you have weighed since); only a stored goal start date would close that. *review.*
@@ -190,9 +193,6 @@ Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86
 Copied from the audit, which read the code at `d4421ab`; **not re-checked since**. Each is *review*.
 
 **Data and privacy**
-- Exports stay in the app's cache, including after *Reset all data*.
-- The credential write after sign-in is unguarded, and sign-out swallows a Keychain failure.
-- The Keychain items use the default accessibility.
 - An older build opens a newer database without complaint (`schema.ts`). *unverified.*
 
 **Water and reminders**
@@ -209,14 +209,11 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - The `textMuted` on `backgroundSelected` colour pair is defined and unused.
 
 **Code and repository**
+- The Firebase token responses are not shape-checked (`cloud-auth.ts`, `firebase-rest.ts`).
 - The exercise screen builds its trend from 12 rows, Today from all (`queries.ts`). *unverified.*
 - Every Settings screen loads the whole history. There is no `exercise_name` index (no real cost at this size).
 - No error log can be read on the device.
 - Screen tests take today's date from the real clock.
-- The stored credential and token responses are not shape-checked (`cloud-auth.ts`; not re-checked even by the audit).
-- `ci.yml` has no `permissions:` block.
-- The README calls the dependency audit findings build tooling only, but item 52 has one in `expo-router`'s runtime tree, and its count is out of date (29 at the audit).
-- The public repo has no LICENSE (all rights reserved by default). Fine if intended.
 - Unused or test-only exports: the `hasWeightChartData` re-export, `bmi`, `metricLabel`, `metricPlaceholder`, `reconcileReminders`. `log.tsx`, `lifting.tsx` and `queries.ts` are over 500 lines.
 
 **Large text, still unchecked** (#59): the exercise, review and finisher screens, the water card, the Settings sub-screens other than Schedule and Program (Body uses the changed Log row), and the session sheet, which has no scroll view. Nothing has been tried on a device. *unverified.*

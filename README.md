@@ -176,7 +176,7 @@ Defects, risks and unverified claims that have been found and not fixed are writ
 
 ## Dependencies
 
-Expo SDK 57 pins `react`, `react-dom`, `react-native`, `react-native-reanimated`, `react-native-worklets` and `react-native-svg` to exact versions, so Dependabot ignores them (`.github/dependabot.yml`). Move them with `npx expo install --fix`, then confirm with `npx expo-doctor`. Majors move together at the next SDK upgrade. `npm audit` findings are build tooling (Expo CLI, Metro), not code that ships in the app, and the only fixes offered are breaking downgrades.
+Expo SDK 57 pins `react`, `react-dom`, `react-native`, `react-native-reanimated`, `react-native-worklets` and `react-native-svg` to exact versions, so Dependabot ignores them (`.github/dependabot.yml`). Move them with `npx expo install --fix`, then confirm with `npx expo-doctor`. Majors move together at the next SDK upgrade. Most `npm audit` findings are build tooling (Expo CLI, Metro) rather than code that ships in the app; the one that does ship is item 52 in [known issues](docs/known-issues.md).
 
 ## Installing on a device
 
