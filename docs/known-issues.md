@@ -118,7 +118,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | Large text sizes broke every tab: words split mid-way, numbers truncated to "2…" (audit 2027-01-01 finding 9, seen on a simulator). Text now grows to 1.4x at most, so someone who needs more does not get it. Not tried on a device; exercise, review and finisher screens and the water card were not looked at | #59 |
 | — | On Schedule, *When* was taller than *Where* (only it has a hint) and the "the garage" placeholder was cut off. The two are now stacked, each full width. Not looked at on a device | #60 |
 
-**58. The run suggestion shrank if runs were missed, and the long-run warning could go quiet.** Fixed in PR TBD, owner's choices 2027-01-02: no suggestion is under the average run of the weeks counted (70% of it in a deload), with floored runs held to 1.5 average weeks; *Long run yesterday* needs two earlier runs, not three. Side effect: where the floor applies, the longer run is at most 1.2 times the others, and a week followed exactly can be up to 1.5 times the recent average, which the review reports as a jump over 30%.
+**58. The run suggestion shrank if runs were missed, and the long-run warning could go quiet.** Fixed in PR #67, owner's choices 2027-01-02: no suggestion is under the average run of the weeks counted (70% of it in a deload), with floored runs held to 1.5 average weeks; *Long run yesterday* needs two earlier runs, not three. Side effect: where the floor applies, the longer run is at most 1.2 times the others, and a week followed exactly can be up to 1.5 times the recent average, which the review reports as a jump over 30%.
 
 ## Open: defects and risks
 
