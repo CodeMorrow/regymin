@@ -2,7 +2,8 @@ import { createTestDb } from '@/db/__tests__/test-db';
 import { getDailyEntry, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { deleteWater, readWaterOz, saveWater } from '@/lib/health-source';
-import { drinkOz, logDrink, undoDrink, waterTotal } from '@/lib/water';
+import { moveWater } from '@/lib/log-form';
+import { drinkOz, logDrink, subscribeDrinkMoves, undoDrink, waterTotal } from '@/lib/water';
 
 jest.mock('@/lib/health-source', () => ({ saveWater: jest.fn(), deleteWater: jest.fn(), readWaterOz: jest.fn() }));
 
@@ -99,6 +100,23 @@ it('totals the saved figure when there is one, as the Log screen shows it, and H
   expect(await waterTotal(db, DAY)).toBe(30);
   await upsertDailyEntry(db, { date: DAY, water: 0 });
   expect(await waterTotal(db, DAY)).toBe(0);
+});
+
+it('moves an open form back on undo even when the saved day never got the drink', async () => {
+  const moved = jest.fn();
+  const stop = subscribeDrinkMoves(moved);
+  await undoDrink(db, { uuid: 'drink-1', oz: 12, date: DAY, dayFailed: true });
+  expect(moved).toHaveBeenCalledWith(DAY, -12);
+  stop();
+});
+
+it.each([
+  ['40', 12.1, '52.1'],
+  ['5', -12, '0'],
+  ['', 12, ''],
+  ['a lot', 12, 'a lot'],
+])('moves the water field %j by %p to %j', (text, oz, expected) => {
+  expect(moveWater(text, oz)).toBe(expected);
 });
 
 it.each([

@@ -1,7 +1,7 @@
 import type { DailyEntryPatch } from '@/db/queries';
 import type { DailyEntry, RunEffort } from '@/db/schema';
 import { RUN_LABEL } from '@/lib/schedule';
-import { formatDuration, numberProblem, parseDurationInput, parseIntInput, parseNumberInput } from '@/lib/calculations';
+import { formatDuration, numberProblem, parseDurationInput, parseIntInput, parseNumberInput, roundMeasurement } from '@/lib/calculations';
 
 /** The seven value fields on the Log screen. Each is the name of the `DailyEntry` property it shows. */
 export const LOG_FIELD_KEYS = ['weight', 'waistInches', 'calories', 'protein', 'water', 'sleepHours', 'steps'] as const;
@@ -78,6 +78,12 @@ export function entryToForm(entry: DailyEntry, defaultWorkoutType: string): LogF
     runEffort: entry.runEffort ?? '',
     notes: entry.notes ?? '',
   };
+}
+
+/** The water field after a drink of `oz` (negative for an undo). An empty or unreadable field is left alone. */
+export function moveWater(text: string, oz: number): string {
+  const water = parseNumberInput(text);
+  return water == null ? text : Math.max(0, roundMeasurement(water + oz)!).toString();
 }
 
 /** The `DailyEntry` field each Health-able form field is written to. */
