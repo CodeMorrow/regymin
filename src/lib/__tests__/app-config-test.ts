@@ -1,3 +1,4 @@
+import { execFileSync } from 'child_process';
 import config from '../../../app.json';
 import eas from '../../../eas.json';
 
@@ -51,8 +52,14 @@ describe('the developer fault menu', () => {
     expect(profiles.preview.env?.EXPO_PUBLIC_FAULT_MENU).toBe('1');
   });
 
-  it('is not switched on for production', () => {
-    expect(profiles.production.env?.EXPO_PUBLIC_FAULT_MENU).toBeUndefined();
+  it('is switched off by name for production, which beats anything a .env file says', () => {
+    // Expo never lets a .env file overwrite a variable the build already has.
+    expect(profiles.production.env?.EXPO_PUBLIC_FAULT_MENU).toBe('0');
+  });
+
+  it.each(['.env', '.env.production', '.env.local', '.env.production.local'])('keeps %s out of git, and so out of an EAS upload', (file) => {
+    // Throws when git would not ignore the file.
+    expect(() => execFileSync('git', ['check-ignore', '--no-index', '-q', file])).not.toThrow();
   });
 
   it('is not switched on for every profile at once', () => {
