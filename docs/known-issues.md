@@ -118,7 +118,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | Large text sizes broke every tab: words split mid-way, numbers truncated to "2…" (audit 2027-01-01 finding 9, seen on a simulator). Text now grows to 1.4x at most, so someone who needs more does not get it. Not tried on a device; exercise, review and finisher screens and the water card were not looked at | #59 |
 | — | On Schedule, *When* was taller than *Where* (only it has a hint) and the "the garage" placeholder was cut off. The two are now stacked, each full width. Not looked at on a device | #60 |
 
-**57. Water could be out of step in narrow cases.** Fixed in PR TBD: Log reads Health again when a drink is logged mid-read; the Water card moves to the new day at midnight while left open; a drink still waiting on Health when a restore or Reset finishes is not offered for *Undo*. The same PR fixes the part of 55 that brought reminders cancelled at the goal back when today's water could not be read. Not tried on a device.
+**57. Water could be out of step in narrow cases.** Fixed in PR #68: Log reads Health again when a drink is logged mid-read; the Water card moves to the new day at midnight while left open; a drink still waiting on Health when a restore or Reset finishes is not offered for *Undo*. The same PR fixes the part of 55 that brought reminders cancelled at the goal back when today's water could not be read. Not tried on a device.
 
 ## Open: defects and risks
 
