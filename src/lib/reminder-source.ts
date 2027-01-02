@@ -179,20 +179,21 @@ export async function syncRemindersUnlocked(
   times: Times,
   ctx: ScheduleContext = {},
   piece: ReminderPiece = { abandoned: false }
-): Promise<void> {
+): Promise<boolean> {
   const { now = new Date(), todayLogged = false, water } = ctx;
   let pending: string[];
   try {
     const ours = await pendingOurs();
     pending = ours.map((p) => p.id);
     // Woken after a later piece has taken over: what it listed is that piece's schedule now.
-    if (piece.abandoned) return;
+    if (piece.abandoned) return true;
     await Promise.all(ours.map((p) => Notifications.cancelScheduledNotificationAsync(p.id)));
   } catch (error) {
     // Never schedule on top of a cancel that failed; and a reminder problem must not take a save with it.
     console.error('Failed to clear reminders:', error);
-    return;
+    return false;
   }
+  let accepted = true;
   // One at a time and each on its own: the OS refuses a trigger that has just passed, and one refusal must not
   // strand the other forty-odd that follow.
   const schedule = async (request: Notifications.NotificationRequestInput) => {
@@ -201,6 +202,7 @@ export async function syncRemindersUnlocked(
       await Notifications.scheduleNotificationAsync(request);
     } catch (error) {
       console.error('Failed to schedule a reminder:', error);
+      accepted = false;
     }
   };
   for (const trigger of reminderTriggers(times)) {
@@ -219,7 +221,7 @@ export async function syncRemindersUnlocked(
   }
   const drinks = waterPlan(water, now, pending);
   for (const oz of new Set(drinks.map((d) => d.oz))) {
-    if (piece.abandoned) return;
+    if (piece.abandoned) return true;
     try {
       await Notifications.setNotificationCategoryAsync(waterCategory(oz), [
         // Opening the app: a background button is lost if iOS has closed it.
@@ -242,9 +244,10 @@ export async function syncRemindersUnlocked(
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: planned.at },
     });
   }
+  return accepted;
 }
 
-export function syncReminders(times: Times, ctx: ScheduleContext = {}): Promise<void> {
+export function syncReminders(times: Times, ctx: ScheduleContext = {}): Promise<boolean> {
   return runReminderWork((piece) => syncRemindersUnlocked(times, ctx, piece));
 }
 

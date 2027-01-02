@@ -66,18 +66,20 @@ async function waterNow({ settings, entry, entryRead }: Day, today: string): Pro
 
 /**
  * Replaces the schedule from the settings, or from `times` when a change has not been saved yet.
- * Never throws: a reminder that cannot be scheduled must not take down the save it follows.
+ * Never throws: a reminder that cannot be scheduled must not take down the save it follows. False when any
+ * was not scheduled.
  */
-export async function rescheduleReminders(db: SQLiteDatabase, times?: Times): Promise<void> {
+export async function rescheduleReminders(db: SQLiteDatabase, times?: Times): Promise<boolean> {
   try {
-    await runReminderWork(async (piece) => {
+    return await runReminderWork(async (piece) => {
       const now = new Date();
       const day = await readDay(db, toDateKey(now));
       const water = await waterNow(day, toDateKey(now));
-      await syncRemindersUnlocked(times ?? timesOf(day.settings), { now, todayLogged: isLogged(day), water }, piece);
+      return syncRemindersUnlocked(times ?? timesOf(day.settings), { now, todayLogged: isLogged(day), water }, piece);
     });
   } catch (error) {
     console.error('Failed to reschedule reminders:', error);
+    return false;
   }
 }
 

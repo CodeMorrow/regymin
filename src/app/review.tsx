@@ -133,7 +133,10 @@ function WeeklyReviewSection({ review, deficit, newBest, newSteps }: { review: W
           <ThemedView key={n.label} style={styles.nonNegotiableRow}>
             {/* The glyph carries the meaning on its own; colour is a redundant cue so the
                 card is scannable at a glance rather than readable only word by word. */}
-            <ThemedText type="defaultBold" themeColor={n.met === false ? 'danger' : 'text'}>
+            <ThemedText
+              type="defaultBold"
+              themeColor={n.met === false ? 'danger' : 'text'}
+              accessibilityLabel={`${n.met == null ? 'No data' : n.met ? 'Met' : 'Not met'}: ${n.label}`}>
               {n.met == null ? '—' : n.met ? '✓' : '✗'}  {n.label}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
@@ -144,7 +147,7 @@ function WeeklyReviewSection({ review, deficit, newBest, newSteps }: { review: W
         {review.lifeHappenedDays > 0 && (
           <ThemedText type="small" themeColor="textSecondary">
             {review.lifeHappenedDays === 1 ? '1 day' : `${review.lifeHappenedDays} days`} marked “life
-            happened”. Counted in the numbers above regardless — this is context, not an excuse.
+            happened”. Counted in the numbers above regardless — this is context only.
           </ThemedText>
         )}
       </Card>
@@ -222,8 +225,9 @@ function LoadStat({ label, value, average, miles }: { label: string; value: numb
       <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
         {label}
       </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-        avg {show(average)}
+      {/* May wrap: cut short, it would lose the number. */}
+      <ThemedText type="small" themeColor="textSecondary">
+        4-wk avg {show(average)}
       </ThemedText>
     </ThemedView>
   );

@@ -252,7 +252,8 @@ export function LiftExercise({ exercise, input = BLANK_INPUT, previous, disabled
             onValueChange={(next) => onChange({ assisted: next })}
             accessibilityLabel={`${name}, assisted`}
             disabled={disabled}
-            trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+            trackColor={{ true: theme.accent, false: theme.border }}
+            ios_backgroundColor={theme.border}
           />
         </View>
       ) : null}

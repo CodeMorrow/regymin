@@ -1,4 +1,5 @@
 import { DATABASE_VERSION, RUN_EFFORTS } from '@/db/schema';
+import { formatDay } from '@/lib/dates';
 import type { BackupLift, BackupPayload, DailyEntry, LiftEntry, RunEffort, Settings } from '@/db/schema';
 import { ALL_EQUIPMENT, VARIATIONS, parseEquipment, parseVariations, type Variation } from '@/constants/exercises';
 import { linkedDay } from '@/lib/linked-day';
@@ -117,7 +118,7 @@ export interface BackupSummary {
 }
 
 export function describeSpan(summary: BackupSummary): string {
-  return summary.firstDate && summary.lastDate ? ` covering ${summary.firstDate} to ${summary.lastDate}` : '';
+  return summary.firstDate && summary.lastDate ? ` covering ${formatDay(summary.firstDate, { year: true })} to ${formatDay(summary.lastDate, { year: true })}` : '';
 }
 
 /** The second half of a restore's question: what it would land on top of. */

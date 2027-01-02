@@ -158,3 +158,10 @@ it('does not bring cancelled reminders back when the saved day cannot be read', 
   await rescheduleReminders(db);
   expect(today()).toHaveLength(0);
 });
+
+it('says whether every reminder was accepted', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  expect(await rescheduleReminders(db)).toBe(true);
+  jest.mocked(jest.requireMock<{ scheduleNotificationAsync: jest.Mock }>('expo-notifications').scheduleNotificationAsync).mockRejectedValueOnce(new Error('refused'));
+  expect(await rescheduleReminders(db)).toBe(false);
+});

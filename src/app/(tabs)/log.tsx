@@ -738,7 +738,7 @@ export default function LogScreen() {
         </View>
         <ThemedText type="small" themeColor="textSecondary">
           Marks a day that went sideways for reasons outside the plan. It shows up in the
-          weekly review as context — it does not excuse the day from your adherence numbers,
+          weekly review as context — the day still counts in your adherence numbers,
           so the percentages stay honest.
         </ThemedText>
         </View>

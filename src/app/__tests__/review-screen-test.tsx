@@ -141,6 +141,22 @@ describe('the weekly review, as numbers', () => {
     await screen.findByText(/The three non-negotiables/);
   }
 
+  it('says met, not met or no data to VoiceOver, which the marks alone do not', async () => {
+    await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2)] });
+    const training = screen.getByText(/✗\s+Training/);
+    expect(training.props.accessibilityLabel).toMatch(/^Not met: Training/);
+  });
+
+  it('says No data to VoiceOver for a rule with no target to score', async () => {
+    await renderReview({ settings: { ...SETTINGS, heightInches: null as never, age: null as never } });
+    expect(screen.getByText(/—\s+Protein/).props.accessibilityLabel).toMatch(/^No data: Protein/);
+  });
+
+  it('says Met to VoiceOver for a rule that was met', async () => {
+    await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2), weekDay(1, 4)] });
+    expect(screen.getByText(/✓\s+Training/).props.accessibilityLabel).toMatch(/^Met: Training/);
+  });
+
   it('says two of three when two of three sessions were done, not "complete"', async () => {
     // The honest denominator: it is what you planned, not what you did.
     await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2)] });
@@ -280,7 +296,7 @@ describe('the weekly review, as numbers', () => {
     await renderReview({ reviewed: week((d) => reviewedDay(d, { lifeHappened: d < 2 })) });
 
     expect(screen.getByText(/2 days marked/)).toBeTruthy();
-    expect(screen.getByText(/context, not an excuse/)).toBeTruthy();
+    expect(screen.getByText(/this is context only/)).toBeTruthy();
   });
 
   it('says "1 day" for a single day', async () => {

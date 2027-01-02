@@ -122,6 +122,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 55 (part) | Water reminders cancelled at the goal came back when today's water could not be read | #68 |
 | 46a | A step sample spanning midnight counted whole on both days. It is now shared between them by time, as if the steps were spread evenly, so each side is an estimate; saved days keep their figure. Not checked against a real sample on a device | #69 |
 | Audit Low | Exports stayed in the cache after *Reset all data*; a sign-in that could not be saved, or a sign-out the Keychain refused, was not reported; the stored sign-in was not checked and could move to another phone with a device backup (it is now this-device-only, from the next sign-in after signing out); CI had no `permissions:` block; the README called every audit finding build tooling. The repo stays without a LICENSE, owner's call 2027-01-02. Not tried on a device | #70 |
+| Audit Low | A water button blamed Apple Health when settings could not be read; a refused reminder showed nothing on the Reminders switches or after a restore (the other paths are still open below); cloud errors looked like successes, showed raw Firebase text and ISO dates, and pointed "above" for a button below; switch off tracks and progress dots were faint; the review did not say its average is 4 weeks, read ✓/✗ without words to VoiceOver, and said "excuse"; the notification settings path differed. Not tried on a device | #71 |
 
 ## Open: defects and risks
 
@@ -196,16 +197,13 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - An older build opens a newer database without complaint (`schema.ts`). *unverified.*
 
 **Water and reminders**
-- A reminder-button failure to read settings is blamed on Apple Health (`water-responder.tsx`). *unverified.*
-- Refused notification scheduling is only logged, so a switch can show on with nothing scheduled (`reminder-source.ts`).
+- A refused reminder is said only on the Reminders switches and after a restore; Today's *Turn on*, a Settings save, the launch check, and the saves and drinks logged from Today and Log still only log it, and the note goes when the screen reloads.
 - The Settings *Apple Health* row opens the top of Reminders. *unverified.*
 
 **Wording and looks**
-- Cloud errors share the success colour, and one says "export above" when export is below (`cloud-backup-card.tsx`).
-- The replace-backup question shows ISO dates and a literal `--`.
-- Switches on Reminders and Lifting use a 1.15:1 off track; the progress dots are 1.4:1.
-- "avg" on the review does not say 4-week; the iOS Settings path is written three ways; the weight pad has no *Done* key; unknown cloud errors show raw Firebase text.
-- The weekly review still shows bare ✓/✗, and "excuse" appears in `review.tsx` and `log.tsx`.
+- The Health settings path is written two ways (`reminders.tsx`, `water.ts`).
+- The switch and progress-dot colours have not been looked at on a device.
+- The decimal pad has no *Done* key (dragging the screen dismisses it). *unverified.*
 - The `textMuted` on `backgroundSelected` colour pair is defined and unused.
 
 **Code and repository**

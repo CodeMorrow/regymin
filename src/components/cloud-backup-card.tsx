@@ -24,6 +24,7 @@ import {
   signInToCloud,
   summarizeDevice,
 } from '@/lib/cloud-sync';
+import { formatDay } from '@/lib/dates';
 import { CloudError } from '@/lib/firebase-rest';
 
 /**
@@ -49,7 +50,12 @@ export function CloudBackupCard({
   const [uid, setUid] = useState<string | null>(null);
   const [lastBackup, setLastBackup] = useState<string | null>(null);
   const [busy, setBusy] = useState<null | 'signin' | 'backup' | 'restore' | 'delete'>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNoteText] = useState<string | null>(null);
+  const [noteFailed, setNoteFailed] = useState(false);
+  const setNote = (text: string | null, failed = false) => {
+    setNoteText(text);
+    setNoteFailed(failed);
+  };
   const [appleAvailable, setAppleAvailable] = useState<boolean | null>(null);
   // The service rejected the sign-in: offer a new one in place of buttons that would fail again.
   const [rejected, setRejected] = useState(false);
@@ -86,12 +92,12 @@ export function CloudBackupCard({
     } catch (error) {
       if (error instanceof CloudError) {
         if (error.code === 'unauthenticated') setRejected(true);
-        setNote(error.message);
+        setNote(error.message, true);
       } else if (isCancelledSignIn(error)) {
         // Dismissing the Apple sheet is a decision, not a failure. Saying nothing is right.
       } else {
         console.error('Cloud backup failed:', error);
-        setNote('Something went wrong. Nothing on this device was changed.');
+        setNote('Something went wrong. Nothing on this device was changed.', true);
       }
     } finally {
       setBusy(null);
@@ -171,7 +177,7 @@ export function CloudBackupCard({
         if (isCancelledSignIn(error)) return;
         if (error instanceof CloudError && error.code === 'unauthenticated') setRejected(true);
         else console.error('Deleting the cloud backup failed:', error);
-        setNote('The backup could not be deleted. It is still there.');
+        setNote('The backup could not be deleted. It is still there.', true);
         return;
       }
       setLastBackup(null);
@@ -204,7 +210,7 @@ export function CloudBackupCard({
         </ThemedText>
         <ThemedText type="small" themeColor="textMuted">
           This build has no Firebase project configured, so cloud backup is unavailable. The
-          database export above still works.
+          database export below still works.
         </ThemedText>
       </Card>
     );
@@ -287,7 +293,7 @@ export function CloudBackupCard({
       )}
 
       {note ? (
-        <StatusText type="small" themeColor="accent">
+        <StatusText type="small" themeColor={noteFailed ? 'danger' : 'accent'}>
           {note}
         </StatusText>
       ) : null}
@@ -307,15 +313,15 @@ function describeReplace(error: BackupNeedsConfirmation): [title: string, messag
     ];
   }
   const { stored, local } = error;
-  const span = stored.firstDate && stored.lastDate ? ` covering ${stored.firstDate} to ${stored.lastDate}` : '';
+  const span = describeSpan(stored);
   if (error.reason === 'different') {
     const n = error.missingDays.length;
-    const shown = error.missingDays.slice(0, 3).join(', ') + (n > 3 ? ', ...' : '');
+    const shown = error.missingDays.slice(0, 3).map((d) => formatDay(d, { year: true })).join('; ') + (n > 3 ? ', ...' : '');
     return [
       'Replace your backup with different days?',
       `The backup in the cloud holds ${counts(stored)}${span}, with something logged on ${n} ${n === 1 ? 'day' : 'days'} this phone does not have (${shown}). This phone has ${counts(local)}.\n\n` +
         'Backing up now replaces it with what is on this phone, and the older backup cannot be recovered. ' +
-        'If those days are on another device or an earlier install, restore first -- that replaces anything logged on this phone since.',
+        'If those days are on another device or an earlier install, restore first. That replaces anything logged on this phone since.',
     ];
   }
   if (error.reason === 'elsewhere') {
@@ -323,14 +329,14 @@ function describeReplace(error: BackupNeedsConfirmation): [title: string, messag
       'Replace a backup this phone may not have written?',
       `The backup in the cloud holds ${counts(stored)}${span}, saved ${formatWhen(stored.createdAt)}. This phone has no record of backing up or restoring it, so it may hold changes made on another device, or before you signed in. This phone has ${counts(local)}.\n\n` +
         'Backing up now replaces it with what is on this phone, and the older backup cannot be recovered. ' +
-        'If you use another device, restore first -- that replaces anything logged on this phone since.',
+        'If you use another device, restore first. That replaces anything logged on this phone since.',
     ];
   }
   return [
     'Replace your backup with less?',
     `The backup in the cloud holds ${counts(stored)}${span}. This phone has ${counts(local)}.\n\n` +
       'Backing up now replaces it with what is on this phone, and the older backup cannot be recovered. ' +
-      'If this is a new phone, restore first -- that replaces anything logged on this phone since you installed.',
+      'If this is a new phone, restore first. That replaces anything logged on this phone since you installed.',
   ];
 }
 

@@ -29,6 +29,8 @@ import {
 } from '@/lib/reminders';
 import { goalFrom, MAX_WATER_GOAL_OZ, SUGGESTED_WATER_GOAL_OZ } from '@/lib/water-goal';
 
+const NOT_SCHEDULED = 'Some reminders could not be scheduled. Switch the reminder off and on to try again.';
+
 export default function RemindersScreen() {
   const db = useSQLiteContext();
   const today = useToday();
@@ -94,7 +96,7 @@ export default function RemindersScreen() {
       // The OS holds its own copy of the schedule, so it has to be told every time the
       // times change. Without this the setting and the notification quietly diverge and
       // the app looks like it is ignoring you.
-      await rescheduleReminders(db, times);
+      if ((await rescheduleReminders(db, times)) === false) setReminderNote(NOT_SCHEDULED);
     } catch (error) {
       console.error('Failed to update reminders:', error);
       setReminderNote('That reminder could not be saved. Please try again.');
@@ -134,7 +136,7 @@ export default function RemindersScreen() {
       setSavedGoal(goalOz);
       setWaterOn(reminders);
       if (!reminders && dailyReminder == null && weeklyReminder == null) setReminderNote(null);
-      await rescheduleReminders(db);
+      if ((await rescheduleReminders(db)) === false) setWaterNote(NOT_SCHEDULED);
     } catch (error) {
       console.error('Failed to save the water setting:', error);
       setWaterNote('That setting could not be saved. Please try again.');
@@ -151,7 +153,7 @@ export default function RemindersScreen() {
       if (!(await write(() => persistHealthSyncEnabled(db, next)))) return;
       setHealthSyncEnabled(next);
       // Water reminders need Health, so they come and go with this switch.
-      await rescheduleReminders(db);
+      if ((await rescheduleReminders(db)) === false) setHealthNote(NOT_SCHEDULED);
     } catch (error) {
       console.error('Failed to save the Health setting:', error);
       setHealthNote('That setting could not be saved. Please try again.');
@@ -260,7 +262,8 @@ export default function RemindersScreen() {
               onValueChange={applyWater}
               // Off stays reachable without Health; on does not, since a drink is logged there.
               disabled={isLoading || isApplying || (!healthSyncEnabled && !waterOn)}
-              trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+              trackColor={{ true: theme.accent, false: theme.border }}
+              ios_backgroundColor={theme.border}
             />
           </ThemedView>
           {!healthSyncEnabled ? (
@@ -289,7 +292,8 @@ export default function RemindersScreen() {
               value={healthSyncEnabled}
               onValueChange={applyHealthSync}
               disabled={isLoading || isSavingHealth}
-              trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+              trackColor={{ true: theme.accent, false: theme.border }}
+              ios_backgroundColor={theme.border}
             />
           </ThemedView>
           {healthNote ? (
@@ -399,7 +403,8 @@ function ReminderRow({
           onValueChange={(on) => onChange(on ? fallback : null)}
           disabled={disabled}
           accessibilityLabel={label}
-          trackColor={{ true: theme.accent, false: theme.backgroundSelected }}
+          trackColor={{ true: theme.accent, false: theme.border }}
+          ios_backgroundColor={theme.border}
         />
       </ThemedView>
     </ThemedView>

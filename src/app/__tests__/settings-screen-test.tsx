@@ -169,7 +169,7 @@ beforeEach(() => {
   mocked.setReminderTimes.mockResolvedValue(undefined);
   reminders.ensureReminderPermission.mockResolvedValue(true);
   reminders.getReminderPermission.mockResolvedValue(true);
-  schedule.rescheduleReminders.mockResolvedValue(undefined);
+  schedule.rescheduleReminders.mockResolvedValue(true);
   reminders.clearReminders.mockResolvedValue(undefined);
   mocked.setHealthSyncEnabled.mockResolvedValue(undefined);
   exporting.exportCsv.mockResolvedValue({ status: 'shared' });
@@ -467,6 +467,33 @@ describe('the Settings screen', () => {
 
       await view.unmount();
       expect(remove).toHaveBeenCalledTimes(2 + TODAY_HOOK);
+    });
+
+    it('says when the phone refused to schedule some reminders', async () => {
+      reminders.getReminderPermission.mockResolvedValue(true);
+      reminders.ensureReminderPermission.mockResolvedValue(true);
+      schedule.rescheduleReminders.mockResolvedValueOnce(false);
+      await renderReminders();
+      await fireEvent(screen.getByLabelText('Weekly review'), 'valueChange', true);
+      expect(await screen.findByText(/Some reminders could not be scheduled/)).toBeTruthy();
+    });
+
+    it('says so when the Health switch leaves the water reminders unscheduled', async () => {
+      health.isHealthAvailable.mockReturnValue(true);
+      schedule.rescheduleReminders.mockResolvedValueOnce(false);
+      await renderReminders();
+      await fireEvent(await screen.findByLabelText('Sync from Apple Health'), 'valueChange', true);
+      expect(await screen.findByText(/Some reminders could not be scheduled/)).toBeTruthy();
+    });
+
+    it('says so under the water switch when its reminders are not scheduled', async () => {
+      health.isHealthAvailable.mockReturnValue(true);
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true, waterGoalOz: 80, waterReminders: true });
+      reminders.getReminderPermission.mockResolvedValue(true);
+      schedule.rescheduleReminders.mockResolvedValueOnce(false);
+      await renderReminders();
+      await fireEvent(screen.getByLabelText('Water reminders'), 'valueChange', false);
+      expect(await screen.findByText(/Some reminders could not be scheduled/)).toBeTruthy();
     });
 
     it('puts the note back if they are turned off again, and ignores the app going to the background', async () => {
@@ -1746,6 +1773,23 @@ describe('restoring from a database file', () => {
       buttons.find((b) => b.text === 'Replace my data')!.onPress!();
     });
 
+  it('says so when the restored reminders are not scheduled', async () => {
+    schedule.rescheduleReminders.mockResolvedValueOnce(false);
+    const [, , buttons] = await press();
+    await confirm(buttons!);
+    expect(await screen.findByText(/restored, but the reminders could not be updated/)).toBeTruthy();
+  });
+
+  it('says iOS is blocking them, not the general line, when they are also not scheduled', async () => {
+    reminders.ensureReminderPermission.mockResolvedValueOnce(false);
+    schedule.rescheduleReminders.mockResolvedValueOnce(false);
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+    const [, , buttons] = await press();
+    await confirm(buttons!);
+    expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+    expect(screen.queryByText(/reminders could not be updated/)).toBeNull();
+  });
+
   it('reads the restored settings for the reminders in its turn on the queue (item 46b)', async () => {
     let release = () => {};
     mockRestore.mockImplementation(async () => {
@@ -1763,8 +1807,8 @@ describe('restoring from a database file', () => {
     const [title, message, buttons] = await press();
 
     expect(title).toBe('Restore from this file?');
-    expect(message).toContain('The file holds 2 days and 1 lifts covering 2026-03-01 to 2026-03-04.');
-    expect(message).toContain('This phone holds 9 days and 4 lifts covering 2026-04-01 to 2026-04-09.');
+    expect(message).toContain('The file holds 2 days and 1 lifts covering Mar 1, 2026 to Mar 4, 2026.');
+    expect(message).toContain('This phone holds 9 days and 4 lifts covering Apr 1, 2026 to Apr 9, 2026.');
     expect(message).toContain('will be replaced');
     expect(buttons!.map((b) => [b.text, b.style])).toEqual([['Cancel', 'cancel'], ['Replace my data', 'destructive']]);
     expect(mockRestore).not.toHaveBeenCalled();

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 
 import { CloudBackupCard } from '@/components/cloud-backup-card';
 import * as auth from '@/lib/cloud-auth';
@@ -198,6 +198,21 @@ describe('signing in', () => {
     expect(await screen.findByText('Could not reach the backup service.')).toBeTruthy();
   });
 
+  it('colours a failure differently from a success', async () => {
+    const colour = (text: string) => StyleSheet.flatten(screen.getByText(text).props.style).color;
+    mockedSync.signInToCloud.mockRejectedValueOnce(new CloudError('network', 'Could not reach it.'));
+    mockedSync.signInToCloud.mockResolvedValue('uid-1');
+    await renderCard();
+
+    await fireEvent.press(await screen.findByLabelText('Sign in with Apple'));
+    await screen.findByText('Could not reach it.');
+    const failure = colour('Could not reach it.');
+
+    await fireEvent.press(screen.getByLabelText('Sign in with Apple'));
+    await screen.findByText('Signed in. Back up whenever you like.');
+    expect(colour('Signed in. Back up whenever you like.')).not.toBe(failure);
+  });
+
   it('gives a generic line for a bug, and logs it', async () => {
     mockedSync.signInToCloud.mockRejectedValue(new TypeError('boom'));
     await renderCard();
@@ -371,7 +386,7 @@ describe('backing up over a backup it would shrink', () => {
     expect(title).toBe('Replace your backup with less?');
     expect(message).toContain('120 days and 340 lifts');
     expect(message).toContain('3 days and 0 lifts');
-    expect(message).toContain('2026-02-01 to 2026-08-01');
+    expect(message).toContain('Feb 1, 2026 to Aug 1, 2026');
     expect(message).toMatch(/cannot be recovered|can't be recovered/);
     expect(message).toMatch(/restore first/i);
     expect(screen.queryByText(/^Backed up/)).toBeNull();
@@ -389,7 +404,7 @@ describe('backing up over a backup it would shrink', () => {
     const { title, message } = confirmation();
     expect(title).toBe('Replace your backup with different days?');
     expect(message).toContain('something logged on 2 days this phone does not have');
-    expect(message).toContain('2026-02-01');
+    expect(message).toContain('Feb 1');
     expect(message).toMatch(/cannot be recovered|can't be recovered/);
     expect(message).not.toMatch(/with less/i);
   });
@@ -420,7 +435,7 @@ describe('backing up over a backup it would shrink', () => {
     await renderSignedIn();
     await fireEvent.press(screen.getByLabelText('Back up now'));
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
-    expect(confirmation().message).toContain('something logged on 1 day this phone does not have (2026-02-01)');
+    expect(confirmation().message).toContain('something logged on 1 day this phone does not have (Feb 1, 2026)');
 
     (Alert.alert as jest.Mock).mockClear();
     mockedSync.backupNow.mockRejectedValueOnce(
@@ -429,7 +444,7 @@ describe('backing up over a backup it would shrink', () => {
     await fireEvent.press(screen.getByLabelText('Back up now'));
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
     expect(confirmation().message).toContain(
-      'something logged on 4 days this phone does not have (2026-02-01, 2026-02-02, 2026-02-03, ...)'
+      'something logged on 4 days this phone does not have (Feb 1, 2026; Feb 2, 2026; Feb 3, 2026, ...)'
     );
   });
 
@@ -627,7 +642,7 @@ describe('restoring', () => {
     const { title, message, buttons } = confirmation();
     expect(title).toBe('Restore from cloud?');
     expect(message).toContain('41 days and 96 lifts');
-    expect(message).toContain('2026-06-01 to 2026-08-10');
+    expect(message).toContain('Jun 1, 2026 to Aug 10, 2026');
     expect(message).toContain('Everything currently on this phone will be replaced');
     expect(message).toContain('cannot be undone');
     expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Replace my data']);
@@ -641,7 +656,7 @@ describe('restoring', () => {
     await waitFor(() => expect(Alert.alert).toHaveBeenCalled());
     expect(mockedSync.summarizeDevice).toHaveBeenCalledWith(mockDb);
     const { message } = confirmation();
-    expect(message).toContain('This phone holds 120 days and 300 lifts covering 2026-04-01 to 2026-12-15.');
+    expect(message).toContain('This phone holds 120 days and 300 lifts covering Apr 1, 2026 to Dec 15, 2026.');
     // The phone comes after the backup and before the warning, so the two can be compared before the verdict.
     expect(message.indexOf('The backup holds')).toBeLessThan(message.indexOf('This phone holds'));
     expect(message.indexOf('This phone holds')).toBeLessThan(message.indexOf('Everything currently'));
@@ -658,8 +673,8 @@ describe('restoring', () => {
   });
 
   it.each([
-    ['only lifts', 0, 5, 'This phone holds 0 days and 5 lifts covering 2026-12-14 to 2026-12-14.'],
-    ['only daily entries', 3, 0, 'This phone holds 3 days and 0 lifts covering 2026-12-14 to 2026-12-14.'],
+    ['only lifts', 0, 5, 'This phone holds 0 days and 5 lifts covering Dec 14, 2026 to Dec 14, 2026.'],
+    ['only daily entries', 3, 0, 'This phone holds 3 days and 0 lifts covering Dec 14, 2026 to Dec 14, 2026.'],
   ])('counts a phone that holds %s as holding something', async (_, days, lifts, expected) => {
     mockedSync.summarizeDevice.mockResolvedValue({
       days,
