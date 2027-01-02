@@ -41,6 +41,16 @@ export function nextMilestone(current: number | null, goal: number | null, start
   return below > goal ? below : null;
 }
 
+/** Every step on the way, nearest the start first: each round 5 lb strictly between, then the goal. */
+export function stepWeights(goal: number, start: number): number[] {
+  const steps: number[] = [];
+  for (let m = (Math.floor(Math.min(start, goal) / MILESTONE_LB) + 1) * MILESTONE_LB; m < Math.max(start, goal); m += MILESTONE_LB) {
+    steps.push(m);
+  }
+  if (goal < start) steps.reverse();
+  return [...steps, goal];
+}
+
 /**
  * How many steps to the goal the current average has passed: every round 5 lb strictly between the
  * start and the goal, then the goal itself. A count of where you are now, so regained weight lowers it.
@@ -48,10 +58,7 @@ export function nextMilestone(current: number | null, goal: number | null, start
 export function goalSteps(current: number | null, goal: number | null, start: number | null): { done: number; of: number } | null {
   if (current == null || goal == null || start == null || start === goal) return null;
   const up = goal > start;
-  const steps = [goal];
-  for (let m = (Math.floor(Math.min(start, goal) / MILESTONE_LB) + 1) * MILESTONE_LB; m < Math.max(start, goal); m += MILESTONE_LB) {
-    steps.push(m);
-  }
+  const steps = stepWeights(goal, start);
   const shown = Number(formatWeight(current));
   return { done: steps.filter((m) => (up ? shown >= m : shown <= m)).length, of: steps.length };
 }

@@ -7,6 +7,7 @@ import { Card } from '@/components/card';
 import { LoadFailure } from '@/components/load-failure';
 import { PlanCard } from '@/components/plan-card';
 import { ReminderPrompt } from '@/components/reminder-prompt';
+import { RunSuggestion } from '@/components/run-suggestion';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -34,7 +35,7 @@ import { hardRunBeforeDeadlifts, longRunBeforeDeadlifts } from '@/lib/weekly';
 export default function DashboardScreen() {
   const router = useRouter();
   const theme = useTheme();
-  const { today, entries, lifts, firstEntryDate, settings, trainingDates, currentAvg, lapsed, review, loadFailed, reload } =
+  const { today, entries, lifts, firstEntryDate, settings, trainingDates, currentAvg, lapsed, review, reached, loadFailed, reload } =
     useDashboardData();
 
   /** The average on show: today's, or the last one there was, which is dated on screen. */
@@ -46,6 +47,7 @@ export default function DashboardScreen() {
   const milestoneLeft = milestone != null && currentAvg != null ? formatWeight(Math.abs(currentAvg - milestone)) : null;
   const steps = goalSteps(currentAvg, settings?.goalWeight ?? null, settings?.startWeight ?? null);
   const stepsDone = steps ? `${steps.done} of ${steps.of} ${steps.of === 1 ? 'step' : 'steps'} done` : null;
+  const lastReached = reached.at(-1);
   const progress = goalProgress(shownAvg, settings?.startWeight ?? null, settings?.goalWeight ?? null);
   // Past goal is read from either; celebrating it waits for a current average.
   const pastGoal = settings ? hasReachedGoal(shownAvg, settings.goalWeight, settings.startWeight) : false;
@@ -69,7 +71,7 @@ export default function DashboardScreen() {
   // the cycle out of step with the training that produced it.
   const deloadNow = useMemo(() => deloadStatus(trainingDates, today), [trainingDates, today]);
   const deload = deloadPlan(deloadNow);
-  const longRun = settings ? longRunBeforeDeadlifts(entries, today, settings.trainingDays) : null;
+  const longRun = settings ? longRunBeforeDeadlifts(entries, today, settings.trainingDays, trainingDates) : null;
   const hardRun = settings ? hardRunBeforeDeadlifts(entries, today, settings.trainingDays) : false;
   const consistency = useMemo(
     () => loggingConsistency(entries, { asOfDate: today, firstEntryDate }),
@@ -141,7 +143,7 @@ export default function DashboardScreen() {
           <ThemedView
             style={styles.goal}
             accessible
-            accessibilityLabel={`${sinceStart}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}${milestone != null ? `, next milestone ${milestone} pounds, ${milestoneLeft} away` : ''}${stepsDone ? `, ${stepsDone}` : ''}${lastBest ? `, latest best ${lastBest.exerciseName} ${lastBest.lb} pounds estimated max on ${formatDay(lastBest.date, { year: lastBest.date.slice(0, 4) !== today.slice(0, 4) })}` : ''}`}>
+            accessibilityLabel={`${sinceStart}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}${milestone != null ? `, next milestone ${milestone} pounds, ${milestoneLeft} away` : ''}${stepsDone ? `, ${stepsDone}` : ''}${lastReached ? `, last reached ${lastReached.lb} pounds on ${formatDay(lastReached.date, { year: lastReached.date.slice(0, 4) !== today.slice(0, 4) })}` : ''}${lastBest ? `, latest best ${lastBest.exerciseName} ${lastBest.lb} pounds estimated max on ${formatDay(lastBest.date, { year: lastBest.date.slice(0, 4) !== today.slice(0, 4) })}` : ''}`}>
             {progress != null ? (
               <ThemedView type="backgroundSelected" style={styles.track}>
                 <ThemedView style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: theme.goal }]} />
@@ -166,6 +168,11 @@ export default function DashboardScreen() {
             {stepsDone ? (
               <ThemedText type="small" themeColor="textSecondary">
                 {stepsDone}
+              </ThemedText>
+            ) : null}
+            {lastReached ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {`Last reached: ${lastReached.lb} lb on ${formatDay(lastReached.date, { year: lastReached.date.slice(0, 4) !== today.slice(0, 4) })}`}
               </ThemedText>
             ) : null}
             {lastBest ? (
@@ -199,6 +206,8 @@ export default function DashboardScreen() {
           </ThemedView>
         </Card>
       </Pressable>
+
+      <RunSuggestion today={today} />
 
       <WaterCard today={today} />
 

@@ -22,7 +22,7 @@ const REFLECTION_QUESTIONS = [
 ];
 
 export default function ReviewScreen() {
-  const { review, settings, lifts, loadFailed, reload } = useDashboardData();
+  const { review, settings, lifts, reached, loadFailed, reload } = useDashboardData();
   // The lifting bests set in the week under review.
   const bests = review
     ? newBests(lifts)
@@ -31,17 +31,21 @@ export default function ReviewScreen() {
         .reduce((last, b) => last.set(b.exerciseName, b.lb), new Map<string, number>())
     : new Map<string, number>();
   const newBest = [...bests].map(([name, lb]) => `${name} ${lb} lb`).join(', ');
+  // The steps first reached in the week under review.
+  const newSteps = review
+    ? reached.filter((s) => s.date >= review.week.weekStart && s.date <= weekEndOf(review.week.weekStart)).map((s) => s.lb)
+    : [];
 
   return (
     <Screen topInset={false}>
       <Stack.Screen options={{ title: review ? `Week of ${formatDay(review.week.weekStart)}` : 'Weekly review' }} />
       {loadFailed ? <LoadFailure what="your numbers" savingPaused={false} onRetry={reload} /> : null}
-      {review ? <WeeklyReviewSection review={review} deficit={settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} newBest={newBest} /> : null}
+      {review ? <WeeklyReviewSection review={review} deficit={settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} newBest={newBest} newSteps={newSteps} /> : null}
     </Screen>
   );
 }
 
-function WeeklyReviewSection({ review, deficit, newBest }: { review: WeeklyReview; deficit: number; newBest: string }) {
+function WeeklyReviewSection({ review, deficit, newBest, newSteps }: { review: WeeklyReview; deficit: number; newBest: string; newSteps: number[] }) {
   const change = review.week.changeFromPriorWeek;
   const waist = review.week.avgWaist;
   const waistChange = review.week.waistChangeFromPriorWeek;
@@ -86,6 +90,11 @@ function WeeklyReviewSection({ review, deficit, newBest }: { review: WeeklyRevie
         {trend && (
           <ThemedText type="small" themeColor="textSecondary">
             {trend}
+          </ThemedText>
+        )}
+        {newSteps.length > 0 && (
+          <ThemedText type="smallBold" themeColor="goal">
+            Reached {newSteps.join(', ')} lb.
           </ThemedText>
         )}
         {newBest !== '' && (

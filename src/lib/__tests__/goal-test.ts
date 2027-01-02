@@ -1,4 +1,6 @@
+import type { DailyEntry } from '@/db/schema';
 import { goalProgress, goalSteps, movesTowardGoal, nextMilestone } from '@/lib/goal';
+import { reachedSteps } from '@/lib/targets';
 
 describe('how far along the goal bar is', () => {
   it('is the share of the distance from the start to the goal', () => {
@@ -136,5 +138,111 @@ describe('the steps already done', () => {
     expect(goalSteps(220, null, 250)).toBeNull();
     expect(goalSteps(220, 210, null)).toBeNull();
     expect(goalSteps(220, 210, 210)).toBeNull();
+  });
+});
+
+describe('reachedSteps', () => {
+  const day = (n: number) => `2026-03-${String(n).padStart(2, '0')}`;
+  const weighed = (weights: (number | null)[], from = 1) =>
+    weights.map((weight, i) => ({ date: day(from + i), weight }) as DailyEntry);
+  const week = (weight: number, from: number) => weighed(Array(7).fill(weight), from);
+
+  // Every count starts from a week at the starting weight.
+  const atStart = week(232, 1);
+
+  it('dates each step by the first day the 7-day average passed it', () => {
+    const entries = [...atStart, ...week(231, 8), ...week(224, 15), ...week(219, 22)];
+    expect(reachedSteps(entries, day(28), 210, 232)).toEqual([
+      { lb: 230, date: day(15) },
+      { lb: 225, date: day(20) },
+      { lb: 220, date: day(27) },
+    ]);
+  });
+
+  it('keeps a step reached after some weight comes back, and does not move its date', () => {
+    const entries = [...atStart, ...week(224, 8), ...week(229, 15), ...week(224, 22)];
+    expect(reachedSteps(entries, day(28), 210, 232)).toEqual([
+      { lb: 230, date: day(9) },
+      { lb: 225, date: day(14) },
+    ]);
+  });
+
+  it('starts again once the average is back at the starting weight', () => {
+    const entries = [...atStart, ...week(224, 8), ...week(232, 15)];
+    expect(reachedSteps(entries, day(21), 210, 232)).toEqual([]);
+    expect(reachedSteps([...entries, ...week(229, 22)], day(28), 210, 232)).toEqual([{ lb: 230, date: day(26) }]);
+  });
+
+  it('counts nothing until the average has been at or behind the start', () => {
+    expect(reachedSteps(week(224, 1), day(7), 210, 232)).toEqual([]);
+    // A start typed just past where the average ever was, after an earlier goal.
+    expect(reachedSteps([...week(240, 1), ...week(200, 8), ...week(180.6, 15)], day(21), 190, 180)).toEqual([]);
+    expect(reachedSteps([...week(180, 1), ...week(204.4, 8)], day(14), 185, 205)).toEqual([]);
+  });
+
+  it('counts from a single weigh-in at the start, which a first-week average is already under', () => {
+    const entries = [...weighed([232, 231, 230, 229, 228, 227, 226]), ...week(224, 8)];
+    expect(reachedSteps(entries, day(14), 210, 232)).toEqual([
+      { lb: 230, date: day(7) },
+      { lb: 225, date: day(12) },
+    ]);
+  });
+
+  it('starts again at a single weigh-in back at the start', () => {
+    const entries = [...atStart, ...week(224, 8), ...weighed([232], 15)];
+    // Two days with no weigh-in after it do not count that one again.
+    expect(reachedSteps(entries, day(17), 210, 232)).toEqual([{ lb: 230, date: day(15) }]);
+  });
+
+  it('reads that weigh-in by the tenth, and the other way round on a gain', () => {
+    expect(reachedSteps([...weighed([231.96]), ...week(224, 2)], day(8), 210, 232)).not.toEqual([]);
+    expect(reachedSteps([...weighed([148]), ...week(161, 2)], day(8), 160, 148).map((s) => s.lb)).toEqual([150, 155, 160]);
+    expect(reachedSteps([...weighed([149]), ...week(161, 2)], day(8), 160, 148)).toEqual([]);
+  });
+
+  it('judges the start by the tenth on screen too', () => {
+    expect(reachedSteps([...week(231.96, 1), ...week(224, 8)], day(14), 210, 232).map((s) => s.lb)).toEqual([230, 225]);
+  });
+
+  it('counts nothing from before a gain that follows a cut', () => {
+    const entries = [...week(240, 1), ...week(200, 8), ...week(180, 15)];
+    expect(reachedSteps(entries, day(21), 190, 180)).toEqual([]);
+  });
+
+  it('counts nothing from before a second cut', () => {
+    const entries = [...week(180, 1), ...week(205, 8)];
+    expect(reachedSteps(entries, day(14), 185, 205)).toEqual([]);
+  });
+
+  it('reads a gain goal upward, the goal itself being the last step', () => {
+    expect(reachedSteps([...week(148, 1), ...week(161, 8)], day(14), 160, 148)).toEqual([
+      { lb: 150, date: day(9) },
+      { lb: 155, date: day(11) },
+      { lb: 160, date: day(14) },
+    ]);
+  });
+
+  it('counts a day with no weigh-in, as the average on screen does, and nothing after today', () => {
+    // The 240 leaves the window on the 15th, and no one weighed that day.
+    const entries = [...atStart, ...weighed([240], 8), ...weighed([224, 224, 224, 224, 224, 224], 9)];
+    expect(reachedSteps(entries, day(15), 210, 232)).toEqual([
+      { lb: 230, date: day(11) },
+      { lb: 225, date: day(15) },
+    ]);
+    expect(reachedSteps(entries, day(14), 210, 232)).toEqual([{ lb: 230, date: day(11) }]);
+  });
+
+  it('judges by the tenth on screen, in any entry order', () => {
+    const entries = [...atStart, ...week(225.04, 8)].reverse();
+    expect(reachedSteps(entries, day(14), 210, 232).map((s) => s.lb)).toEqual([230, 225]);
+  });
+
+  it('is empty without a start, a goal, a distance or a week of data', () => {
+    const entries = [...atStart, ...week(200, 8)];
+    expect(reachedSteps(entries, day(14), null, 232)).toEqual([]);
+    expect(reachedSteps(entries, day(14), 210, null)).toEqual([]);
+    expect(reachedSteps(entries, day(14), 210, 210)).toEqual([]);
+    expect(reachedSteps(atStart, day(6), 210, 232)).toEqual([]);
+    expect(reachedSteps([], day(7), 210, 232)).toEqual([]);
   });
 });

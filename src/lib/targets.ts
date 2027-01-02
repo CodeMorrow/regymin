@@ -1,9 +1,10 @@
-import { differenceInCalendarDays, parseISO, subDays } from 'date-fns';
+import { addDays, differenceInCalendarDays, parseISO, subDays } from 'date-fns';
 
 import type { DailyEntry } from '@/db/schema';
 
 import { toDateKey } from '@/lib/dates';
-import { isGainGoal } from '@/lib/goal';
+import { isGainGoal, stepWeights } from '@/lib/goal';
+import { formatWeight } from '@/lib/measure';
 
 /** Size of the rolling weight-average window. Anything that needs to fetch enough
  *  history for rolling7DayAvg to be accurate (e.g. the dashboard chart's lookback
@@ -29,6 +30,49 @@ export function rolling7DayAvg(entries: DailyEntry[], forDate: string, firstEntr
 
   if (values.length === 0) return null;
   return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+/**
+ * The first day the 7-day average passed each step to the goal, in the order reached, counted since the
+ * average or a weigh-in was last at or behind the starting weight, and not at all if neither ever was:
+ * earlier weights belong to an earlier goal. The weigh-in is for a start copied from the scale, which the
+ * first week's average is usually already under. Worked out
+ * from history every time, so a step stays reached while only some weight comes back; judged by the tenth
+ * on screen.
+ */
+export function reachedSteps(
+  entries: readonly DailyEntry[],
+  today: string,
+  goal: number | null,
+  start: number | null
+): { lb: number; date: string }[] {
+  if (goal == null || start == null || goal === start || entries.length === 0) return [];
+  const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+  const first = sorted[0].date;
+  const up = goal > start;
+  const steps = stepWeights(goal, start);
+  let ahead: number[] = [];
+  const atStart = (weight: number | null) => weight != null && (up ? Number(formatWeight(weight)) <= start : Number(formatWeight(weight)) >= start);
+  let reached: { lb: number; date: string }[] = [];
+  const window: DailyEntry[] = [];
+  let next = 0;
+  // Every day, not only weigh-in days: the average moves as an old figure leaves it.
+  for (let i = 0; ; i++) {
+    const date = toDateKey(addDays(parseISO(first), i));
+    if (date > today) break;
+    while (next < sorted.length && sorted[next].date <= date) window.push(sorted[next++]);
+    while (window.length > ROLLING_AVG_WINDOW_DAYS) window.shift();
+    const latest = window.at(-1);
+    const avg = rolling7DayAvg(window, date, first);
+    const shown = avg == null ? null : Number(formatWeight(avg));
+    if ([latest?.date === date ? latest.weight : null, shown].some(atStart)) {
+      ahead = [...steps];
+      reached = [];
+    }
+    if (shown == null) continue;
+    while (ahead.length > 0 && (up ? shown >= ahead[0] : shown <= ahead[0])) reached.push({ lb: ahead.shift()!, date });
+  }
+  return reached;
 }
 
 /** Mifflin-St Jeor activity multiplier for lifting 3x/week + running 2-3x/week. */
