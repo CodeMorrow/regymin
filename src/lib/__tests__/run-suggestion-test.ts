@@ -1,4 +1,5 @@
 import type { DailyEntry } from '@/db/schema';
+import { deloadStatus } from '@/lib/deload';
 import { suggestedRun } from '@/lib/weekly';
 
 // 2026-03-02 is a Monday. The week under test starts 2026-03-30.
@@ -53,7 +54,7 @@ const weeksOf = (perWeek: number, miles: number) =>
 it('never suggests a run over 1.2 times the average run', () => {
   const many = weeksOf(7, 2);
   expect(ask(TUE, { runDays: [2, 6] }, many)).toEqual({ miles: 2.4, long: false });
-  expect(ask(SAT, { runDays: [2, 6] }, many)).toEqual({ miles: 2.4, long: true });
+  expect(ask(SAT, { runDays: [2, 6] }, many)).toEqual({ miles: 2.4, long: false });
 
   const steady = weeksOf(2, 3);
   expect(ask(TUE, { runDays: [2, 6] }, steady)).toEqual({ miles: 2.6, long: false });
@@ -61,7 +62,7 @@ it('never suggests a run over 1.2 times the average run', () => {
 });
 
 it('keeps a capped run shorter in a deload week', () => {
-  expect(ask(SAT, { runDays: [2, 6], deload: true }, weeksOf(7, 2))).toEqual({ miles: 1.5, long: true });
+  expect(ask(SAT, { runDays: [2, 6], deload: true }, weeksOf(7, 2))).toEqual({ miles: 1.5, long: false });
 });
 
 it('says nothing once today’s run has a time, and is not stopped by a zero', () => {
@@ -71,4 +72,45 @@ it('says nothing once today’s run has a time, and is not stopped by a zero', (
 
 it('says nothing rather than zero miles', () => {
   expect(ask(TUE, {}, weeksOf(1, 0.04))).toBeNull();
+});
+
+it('says the longer one only when it is longer', () => {
+  expect(ask(SAT, { runDays: [2, 6] }, weeksOf(7, 2))).toEqual({ miles: 2.4, long: false });
+});
+
+it('takes the average from the four weeks before only, not older ones or this one', () => {
+  const steady = weeksOf(2, 3);
+  expect(ask(SAT, { runDays: [2, 6] }, [...steady, run('2026-02-24', 20), run(TUE, 20)])).toEqual({ miles: 3.6, long: true });
+});
+
+/** Runs exactly what is suggested for `weeks` weeks, lifting twice a week, and returns each week's miles. */
+function follow(weeks: number, runDays: number[]) {
+  const key = (n: number) => new Date(Date.UTC(2026, 2, 2 + n)).toISOString().slice(0, 10);
+  const entries = weeksOf(2, 3);
+  const liftDates = Array.from({ length: weeks + 4 }, (_, w) => [key(w * 7), key(w * 7 + 2)]).flat();
+  return Array.from({ length: weeks }, (_, w) => {
+    let miles = 0;
+    let deload = false;
+    for (let day = 0; day < 7; day++) {
+      const today = key((w + 4) * 7 + day);
+      deload = deloadStatus(liftDates, today).isDeloadWeek;
+      const next = suggestedRun(entries, today, { runDays, liftDates, recordsFrom: '2026-03-02', deload });
+      if (!next) continue;
+      entries.push(run(today, next.miles));
+      miles += next.miles;
+    }
+    return { miles, deload };
+  });
+}
+
+it.each([[[2, 6]], [[2, 4, 6]]])('does not shrink for someone who follows it through deload weeks (run days %p)', (runDays) => {
+  const weeks = follow(30, runDays);
+  expect(weeks.some((w) => w.deload)).toBe(true);
+  const normal = weeks.filter((w) => !w.deload).map((w) => w.miles);
+  normal.slice(1).forEach((miles, i) => expect(miles).toBeGreaterThanOrEqual(normal[i] - 0.31));
+  expect(normal.at(-1)!).toBeGreaterThan(normal[0]);
+});
+
+it('rounds the cap down, never up past 1.2 times', () => {
+  expect(ask(TUE, { runDays: [2, 6] }, weeksOf(7, 2.06))).toEqual({ miles: 2.4, long: false });
 });

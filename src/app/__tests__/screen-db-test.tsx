@@ -148,6 +148,14 @@ describe('Log, on a run day', () => {
     expect(screen.queryByText(/Suggested run/)).toBeNull();
   });
 
+  it('takes it off the card once a time is filled, with no distance', async () => {
+    await render(<LogScreen />);
+    await ready();
+    await screen.findByText(/^Suggested run: /);
+    await type('Time in mm:ss', '20:00');
+    expect(screen.queryByText(/Suggested run/)).toBeNull();
+  });
+
   it('takes it off the card once the distance is filled and saved, and brings it back when cleared', async () => {
     await render(<LogScreen />);
     await ready();

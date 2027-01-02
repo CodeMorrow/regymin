@@ -4,6 +4,7 @@ import type { DailyEntry } from '@/db/schema';
 
 import { toDateKey } from '@/lib/dates';
 import { DEFAULT_TRAINING_DAYS, isTrainingProgram, programForDate, RUN_LABEL } from '@/lib/schedule';
+import { deloadStatus } from '@/lib/deload';
 import { hasLoggedRun } from '@/lib/session';
 
 export interface WeeklySummary {
@@ -119,12 +120,14 @@ function recentRunWeeks(
   weekStart: string,
   skip: number,
   liftDates: readonly string[],
-  recordsFrom: string | null
+  recordsFrom: string | null,
+  leftOut?: (start: string) => boolean
 ): { totals: number[]; measured: number } {
   const totals: number[] = [];
   let measured = 0;
   for (let back = skip; back < skip + RUN_RAMP_WEEKS; back++) {
     const start = toDateKey(subDays(parseISO(weekStart), back * 7));
+    if (leftOut?.(start)) continue;
     const total = weekRunMiles(entries, start);
     const end = weekEndOf(start);
     const begun = (recordsFrom != null && recordsFrom <= end) || liftDates.some((date) => date <= end);
@@ -222,9 +225,10 @@ export function nextRunCeiling(
   entries: DailyEntry[],
   weekStart: string,
   liftDates: readonly string[],
-  recordsFrom: string | null
+  recordsFrom: string | null,
+  leftOut?: (start: string) => boolean
 ): number | null {
-  const { totals, measured } = recentRunWeeks(entries, weekStart, 0, liftDates, recordsFrom);
+  const { totals, measured } = recentRunWeeks(entries, weekStart, 0, liftDates, recordsFrom, leftOut);
   if (measured < MIN_RUN_RAMP_WEEKS) return null;
   return (totals.reduce((a, b) => a + b, 0) * 11) / (totals.length * 1000);
 }
@@ -237,7 +241,8 @@ const MAX_RUN_OVER_AVERAGE = 1.2;
 /**
  * Miles to suggest for `today`'s run: the week's ceiling, from the four weeks before this one, split over
  * the run days with the last of the week 1.5 times each other one; in a deload week, 70% of the average
- * instead. No run is over 1.2 times the average run of those weeks. Null off a run day, with one run day, too little history, or a run already logged today. A guide
+ * instead. Deload weeks among the four are left out, or each one would drag the next suggestions down.
+ * No run is over 1.2 times the average run of the weeks counted. Null off a run day, with one run day, too little history, or a run already logged today. A guide
  * only, never scored.
  */
 export function suggestedRun(
@@ -252,20 +257,27 @@ export function suggestedRun(
   if (entries.some((e) => e.date === today && hasLoggedRun(e.runDistanceMi, e.runDurationSec))) return null;
 
   const weekStart = startOfWeek(parseISO(today), { weekStartsOn: 1 });
-  const ceiling = nextRunCeiling(entries, toDateKey(subDays(weekStart, 7)), inputs.liftDates, inputs.recordsFrom);
+  const isDeloadWeek = (start: string) => deloadStatus(inputs.liftDates, start).isDeloadWeek;
+  const ceiling = nextRunCeiling(entries, toDateKey(subDays(weekStart, 7)), inputs.liftDates, inputs.recordsFrom, isDeloadWeek);
   if (ceiling == null) return null;
 
   const from = toDateKey(subDays(weekStart, 28));
   const monday = toDateKey(weekStart);
-  const runs = entries.filter((e) => e.date >= from && e.date < monday && (e.runDistanceMi ?? 0) > 0);
+  const deloaded = [1, 2, 3, 4].map((back) => toDateKey(subDays(weekStart, back * 7))).filter(isDeloadWeek);
+  const runs = entries.filter(
+    (e) => e.date >= from && e.date < monday && (e.runDistanceMi ?? 0) > 0 && !deloaded.some((start) => e.date >= start && e.date <= weekEndOf(start))
+  );
   const average = runs.reduce((sum, e) => sum + e.runDistanceMi!, 0) / runs.length;
 
   // The ceiling is 10% above the weekly average, so a deload's share of that average divides by 1.1.
   const ease = inputs.deload ? DELOAD_RUN_SHARE / 1.1 : 1;
   const long = day === days[days.length - 1];
   const share = (long ? LONG_RUN_WEIGHT : 1) / (days.length - 1 + LONG_RUN_WEIGHT);
-  const miles = Math.min(Math.round(ceiling * share * ease * 10), Math.floor(average * MAX_RUN_OVER_AVERAGE * ease * 10 + 1e-9)) / 10;
-  return miles > 0 ? { miles, long } : null;
+  const cap = Math.floor(average * MAX_RUN_OVER_AVERAGE * ease * 10 + 1e-9);
+  const tenths = (part: number) => Math.min(Math.round(ceiling * part * ease * 10), cap);
+  const miles = tenths(share) / 10;
+  // "The longer one" only when the cap has not made it the same as the others.
+  return miles > 0 ? { miles, long: long && tenths(share) > tenths(share / LONG_RUN_WEIGHT) } : null;
 }
 
 const LONG_RUN_DAYS = 28;

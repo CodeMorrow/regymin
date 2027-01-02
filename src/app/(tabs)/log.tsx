@@ -548,7 +548,7 @@ export default function LogScreen() {
           <ThemedText type="sectionTitle" themeColor="textSecondary">
             Run
           </ThemedText>
-          {date === today && runDistance === '' ? <RunSuggestion today={date} /> : null}
+          {date === today && runDistance === '' && runDuration === '' ? <RunSuggestion today={date} /> : null}
           <View style={styles.runRow}>
             <View style={styles.fieldCell}>
               <Field
