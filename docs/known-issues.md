@@ -213,6 +213,8 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - The public repo has no LICENSE (all rights reserved by default). Fine if intended.
 - Unused or test-only exports: the `hasWeightChartData` re-export, `bmi`, `metricLabel`, `metricPlaceholder`, `reconcileReminders`. `log.tsx`, `lifting.tsx` and `queries.ts` are over 500 lines.
 
+**Large text, still unchecked** (#59): the exercise, review and finisher screens, the water card, the Settings sub-screens other than Schedule and Program (Body uses the changed Log row), and the session sheet, which has no scroll view. Nothing has been tried on a device. *unverified.*
+
 **Also open from the audit:** the Firebase providers and key (finding 7) are item 21; it also asks to confirm the plan carries no billing risk.
 
 ## Open: decisions

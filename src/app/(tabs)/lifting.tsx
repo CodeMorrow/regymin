@@ -726,7 +726,7 @@ export default function LiftingScreen() {
 const styles = StyleSheet.create({
   titleButton: { minHeight: 44, justifyContent: 'center' },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
-  titles: { flexGrow: 1, flexShrink: 1, minWidth: 180 },
+  titles: { flexGrow: 1, flexShrink: 1, minWidth: 160 },
   pastDay: { gap: Spacing.two, backgroundColor: 'transparent' },
   dots: { flexDirection: 'row', gap: Spacing.one },
   dot: { flex: 1, height: 6, borderRadius: 3 },
