@@ -237,13 +237,17 @@ const LONG_RUN_WEIGHT = 1.5;
 const DELOAD_RUN_SHARE = 0.7;
 /** Under the 30% over average that `longRunBeforeDeadlifts` warns about. */
 const MAX_RUN_OVER_AVERAGE = 1.2;
+/** The floor may not add the week up to more than this many average weeks. */
+const MAX_FLOORED_WEEK = 1.5;
 
 /**
  * Miles to suggest for `today`'s run: the week's ceiling, from the four weeks before this one, split over
  * the run days with the last of the week 1.5 times each other one; in a deload week, 70% of the average
  * instead. Deload weeks among the four are left out, or each one would drag the next suggestions down.
- * No run is over 1.2 times the average run of the weeks counted. Null off a run day, with one run day, too little history, or a run already logged today. A guide
- * only, never scored.
+ * No run is over 1.2 times the average run of the weeks counted, or under a floor: that average, or less if
+ * floored runs on every run day would top 1.5 average weeks (70% of either in a deload). So skipped runs stop
+ * shrinking later ones only while at least two thirds of the run days are run. Null off a run day, with one
+ * run day, too little history, or a run already logged today. A guide only, never scored.
  */
 export function suggestedRun(
   entries: DailyEntry[],
@@ -275,13 +279,17 @@ export function suggestedRun(
   const share = (long ? LONG_RUN_WEIGHT : 1) / (days.length - 1 + LONG_RUN_WEIGHT);
   const cap = Math.floor(average * MAX_RUN_OVER_AVERAGE * ease * 10 + 1e-9);
   const tenths = (part: number) => Math.min(Math.round(ceiling * part * ease * 10), cap);
-  const miles = tenths(share) / 10;
-  // "The longer one" only when the cap has not made it the same as the others.
-  return miles > 0 ? { miles, long: long && tenths(share) > tenths(share / LONG_RUN_WEIGHT) } : null;
+  // The ceiling is 1.1 average weeks.
+  const weekShare = (ceiling / 1.1) * (MAX_FLOORED_WEEK / days.length);
+  const floor = Math.floor(Math.min(average, weekShare) * (inputs.deload ? DELOAD_RUN_SHARE : 1) * 10 + 1e-9);
+  const floored = (part: number) => Math.max(tenths(part), floor);
+  const miles = floored(share) / 10;
+  // "The longer one" only when the cap and the floor have not made it the same as the others.
+  return miles > 0 ? { miles, long: long && floored(share) > floored(share / LONG_RUN_WEIGHT) } : null;
 }
 
 const LONG_RUN_DAYS = 28;
-const MIN_EARLIER_RUNS = 3;
+const MIN_EARLIER_RUNS = 2;
 
 /** Whether yesterday's run was marked hard and Posterior is scheduled today. */
 export function hardRunBeforeDeadlifts(entries: DailyEntry[], today: string, trainingDays: readonly number[]): boolean {

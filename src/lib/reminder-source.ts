@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications';
 
 import { takeFault } from '@/dev/faults';
+import { toDateKey } from '@/lib/dates';
 import {
   DAILY_REMINDER_ID,
   DRANK_ACTION,
@@ -89,8 +90,20 @@ export async function getReminderPermission(): Promise<boolean> {
 export interface ScheduleContext {
   now?: Date;
   todayLogged?: boolean;
-  /** Null or absent for no water reminders. `drunk` is today's total, null when unread. */
-  water?: { goal: number; drunk: number | null } | null;
+  /** Null or absent for no water reminders. `drunk` is today's total, null when there is none to quote;
+   *  `unreadable` when that is because the read failed. */
+  water?: { goal: number; drunk: number | null; unreadable?: boolean } | null;
+}
+
+/**
+ * The water reminders to have pending. With today's total unreadable, today keeps only the times already
+ * pending: the rest may have been cancelled at the goal. With no water reminder pending at all, plan them all.
+ */
+function waterPlan(water: ScheduleContext['water'], now: Date, pending: readonly string[]) {
+  const planned = water ? plannedWaterReminders({ ...water, now }) : [];
+  if (!water?.unreadable || !pending.some((id) => id.startsWith(`${WATER_REMINDER_ID}:`))) return planned;
+  const today = `${WATER_REMINDER_ID}:${toDateKey(now)}:`;
+  return planned.filter((p) => !p.id.startsWith(today) || pending.includes(p.id));
 }
 
 type Times = { dailyMin: TimeOfDay; weeklyMin: TimeOfDay };
@@ -168,8 +181,10 @@ export async function syncRemindersUnlocked(
   piece: ReminderPiece = { abandoned: false }
 ): Promise<void> {
   const { now = new Date(), todayLogged = false, water } = ctx;
+  let pending: string[];
   try {
     const ours = await pendingOurs();
+    pending = ours.map((p) => p.id);
     // Woken after a later piece has taken over: what it listed is that piece's schedule now.
     if (piece.abandoned) return;
     await Promise.all(ours.map((p) => Notifications.cancelScheduledNotificationAsync(p.id)));
@@ -202,7 +217,7 @@ export async function syncRemindersUnlocked(
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: planned.at },
     });
   }
-  const drinks = water ? plannedWaterReminders({ ...water, now }) : [];
+  const drinks = waterPlan(water, now, pending);
   for (const oz of new Set(drinks.map((d) => d.oz))) {
     if (piece.abandoned) return;
     try {
@@ -251,15 +266,15 @@ export async function reconcileRemindersUnlocked(
 ): Promise<'ok' | 'synced' | 'blocked'> {
   try {
     const { now = new Date(), todayLogged = false, water } = ctx;
+    const pending = new Map((await pendingOurs()).map((p) => [p.id, p] as const));
     // A water one's text moves with what has been drunk, so its body is compared too.
     const wanted = new Map<string, { offsetMin: number | null; body: string | null }>([
       ...reminderTriggers(times).map((t) => [t.id, { offsetMin: null, body: null }] as const),
       ...plannedDailyReminders({ dailyMin: times.dailyMin, now, todayLogged }).map(
         (p) => [p.id, { offsetMin: p.offsetMin, body: null }] as const
       ),
-      ...(water ? plannedWaterReminders({ ...water, now }) : []).map((p) => [p.id, p] as const),
+      ...waterPlan(water, now, [...pending.keys()]).map((p) => [p.id, p] as const),
     ]);
-    const pending = new Map((await pendingOurs()).map((p) => [p.id, p] as const));
     const same =
       wanted.size === pending.size &&
       [...wanted].every(([id, { offsetMin, body }]) => {
