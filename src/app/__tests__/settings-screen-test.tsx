@@ -82,6 +82,7 @@ jest.mock('@/db/queries', () => ({
 }));
 
 jest.mock('@/lib/reminder-source', () => ({
+  isReminderPermissionUnasked: jest.fn(),
   ensureReminderPermission: jest.fn(),
   getReminderPermission: jest.fn(),
   clearReminders: jest.fn(),
@@ -169,6 +170,7 @@ beforeEach(() => {
   mocked.setReminderTimes.mockResolvedValue(undefined);
   reminders.ensureReminderPermission.mockResolvedValue(true);
   reminders.getReminderPermission.mockResolvedValue(true);
+  reminders.isReminderPermissionUnasked.mockResolvedValue(false);
   schedule.rescheduleReminders.mockResolvedValue(true);
   reminders.clearReminders.mockResolvedValue(undefined);
   mocked.setHealthSyncEnabled.mockResolvedValue(undefined);
@@ -418,6 +420,60 @@ describe('the Settings screen', () => {
 
       await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('Save failed', expect.any(String)));
       expect(schedule.rescheduleReminders).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reminders on a phone iOS has never asked', () => {
+    beforeEach(() => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+      reminders.getReminderPermission.mockResolvedValue(false);
+      reminders.isReminderPermissionUnasked.mockResolvedValue(true);
+    });
+
+    it('does not claim iOS is blocking them, and asks only on a tap', async () => {
+      await renderReminders();
+
+      expect(await screen.findByText(/has not been asked/)).toBeTruthy();
+      expect(screen.queryByText(/blocking notifications/)).toBeNull();
+      expect(reminders.ensureReminderPermission).not.toHaveBeenCalled();
+    });
+
+    it('asks on Turn on, then schedules and drops the note', async () => {
+      await renderReminders();
+      await screen.findByText(/has not been asked/);
+      schedule.rescheduleReminders.mockClear();
+      reminders.getReminderPermission.mockResolvedValue(true);
+
+      await fireEvent.press(screen.getByText('Turn on'));
+
+      await waitFor(() => expect(screen.queryByText(/has not been asked/)).toBeNull());
+      expect(reminders.ensureReminderPermission).toHaveBeenCalled();
+      expect(schedule.rescheduleReminders).toHaveBeenCalled();
+    });
+
+    it('says iOS is blocking them once the question is refused', async () => {
+      await renderReminders();
+      await screen.findByText(/has not been asked/);
+      schedule.rescheduleReminders.mockClear();
+      reminders.ensureReminderPermission.mockResolvedValue(false);
+      reminders.isReminderPermissionUnasked.mockResolvedValue(false);
+
+      await fireEvent.press(screen.getByText('Turn on'));
+
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+      expect(screen.queryByText('Turn on')).toBeNull();
+      expect(schedule.rescheduleReminders).not.toHaveBeenCalled();
+    });
+
+    it('says when the reminders could not be scheduled after allowing', async () => {
+      await renderReminders();
+      await screen.findByText(/has not been asked/);
+      reminders.getReminderPermission.mockResolvedValue(true);
+      schedule.rescheduleReminders.mockResolvedValue(false);
+
+      await fireEvent.press(screen.getByText('Turn on'));
+
+      expect(await screen.findByText(/could not be scheduled/)).toBeTruthy();
     });
   });
 

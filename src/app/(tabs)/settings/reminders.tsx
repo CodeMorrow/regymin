@@ -20,7 +20,7 @@ import { describeHealthCheck } from '@/lib/health';
 import { isHealthAvailable, readHealthDay, requestHealthAccess } from '@/lib/health-source';
 import { withDecimalPoint } from '@/lib/measure';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
-import { ensureReminderPermission, getReminderPermission } from '@/lib/reminder-source';
+import { ensureReminderPermission, getReminderPermission, isReminderPermissionUnasked } from '@/lib/reminder-source';
 import {
   DEFAULT_DAILY_REMINDER_MIN,
   DEFAULT_WEEKLY_REMINDER_MIN,
@@ -30,6 +30,14 @@ import {
 import { goalFrom, MAX_WATER_GOAL_OZ, SUGGESTED_WATER_GOAL_OZ } from '@/lib/water-goal';
 
 const NOT_SCHEDULED = 'Some reminders could not be scheduled. Switch the reminder off and on to try again.';
+
+const NOT_ASKED = 'This phone has not been asked to allow notifications, so none will arrive.';
+
+/** Why nothing would be delivered, or null when it would. Never prompts. */
+async function permissionNote() {
+  if (await getReminderPermission()) return null;
+  return (await isReminderPermissionUnasked()) ? NOT_ASKED : REMINDERS_BLOCKED_NOTE;
+}
 
 export default function RemindersScreen() {
   const db = useSQLiteContext();
@@ -62,7 +70,7 @@ export default function RemindersScreen() {
     setWaterOn(s.waterReminders);
     // The note follows what iOS will actually do, every time the screen loads. Never prompting.
     if (s.dailyReminderMin != null || s.weeklyReminderMin != null || s.waterReminders) {
-      getReminderPermission().then((permitted) => setReminderNote(permitted ? null : REMINDERS_BLOCKED_NOTE));
+      permissionNote().then(setReminderNote);
     }
   }, []);
   const form = useSettings(apply);
@@ -87,7 +95,7 @@ export default function RemindersScreen() {
         return;
       }
       const stillOn = times.dailyMin != null || times.weeklyMin != null || waterOn;
-      setReminderNote(stillOn && !(await getReminderPermission()) ? REMINDERS_BLOCKED_NOTE : null);
+      setReminderNote(stillOn ? await permissionNote() : null);
       if (!(await write(() => setReminderTimes(db, times), readFrom))) return;
       // Shown only once written: showing it first left a switch that said on over a database that
       // said off, and the next Save then wrote the unsaved time over it.
@@ -145,6 +153,20 @@ export default function RemindersScreen() {
     }
   };
 
+  const turnOn = async () => {
+    setIsApplying(true);
+    try {
+      const allowed = await ensureReminderPermission();
+      setReminderNote(await permissionNote());
+      if (allowed && (await rescheduleReminders(db)) === false) setReminderNote(NOT_SCHEDULED);
+    } catch (error) {
+      console.error('Failed to turn reminders on:', error);
+      setReminderNote(NOT_SCHEDULED);
+    } finally {
+      setIsApplying(false);
+    }
+  };
+
   const applyHealthSync = async (next: boolean) => {
     setIsSavingHealth(true);
     setHealthCheck(null);
@@ -173,8 +195,9 @@ export default function RemindersScreen() {
     if (dailyReminder == null && weeklyReminder == null && !waterOn) return;
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
-      getReminderPermission().then((permitted) =>
-        setReminderNote((prev) => (permitted ? (prev === REMINDERS_BLOCKED_NOTE ? null : prev) : REMINDERS_BLOCKED_NOTE))
+      // A note about something else (a failed save) stays when notifications are allowed.
+      permissionNote().then((note) =>
+        setReminderNote((prev) => note ?? (prev === REMINDERS_BLOCKED_NOTE || prev === NOT_ASKED ? null : prev))
       );
     });
     return () => subscription.remove();
@@ -214,6 +237,7 @@ export default function RemindersScreen() {
             {reminderNote}
           </StatusText>
         ) : null}
+        {reminderNote === NOT_ASKED ? <Button label="Turn on" onPress={turnOn} disabled={isApplying} /> : null}
         <ThemedText type="small" themeColor="textMuted">
           Applied as soon as you set them. No badge, no sound — a banner you see when you next
           look at the phone.
