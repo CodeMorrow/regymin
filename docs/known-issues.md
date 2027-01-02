@@ -117,7 +117,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | There was no way to delete the cloud backup from the app (audit 2027-01-01 finding 4). The Cloud backup card now has *Delete cloud backup*, which asks first. After a timeout the delete may have landed although the card says the backup is still there. Not run against Firestore or tried on a device | #58 |
 | — | Large text sizes broke every tab: words split mid-way, numbers truncated to "2…" (audit 2027-01-01 finding 9, seen on a simulator). Text now grows to 1.4x at most, so someone who needs more does not get it. Not tried on a device; exercise, review and finisher screens and the water card were not looked at | #59 |
 | — | On Schedule, *When* was taller than *Where* (only it has a hint) and the "the garage" placeholder was cut off. The two are now stacked, each full width. Not looked at on a device | #60 |
-| Audit Low | A water button blamed Apple Health when settings could not be read; a refused reminder showed nothing; cloud errors looked like successes, showed raw Firebase text and ISO dates, and pointed "above" for a button below; switch off tracks and progress dots were faint; the review did not say its average is 4 weeks, read ✓/✗ without words to VoiceOver, and said "excuse"; the notification settings path differed. Not tried on a device | #71 |
+| Audit Low | A water button blamed Apple Health when settings could not be read; a refused reminder showed nothing on the Reminders switches or after a restore (the other paths are still open below); cloud errors looked like successes, showed raw Firebase text and ISO dates, and pointed "above" for a button below; switch off tracks and progress dots were faint; the review did not say its average is 4 weeks, read ✓/✗ without words to VoiceOver, and said "excuse"; the notification settings path differed. Not tried on a device | #71 |
 
 ## Open: defects and risks
 
@@ -195,9 +195,12 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - An older build opens a newer database without complaint (`schema.ts`). *unverified.*
 
 **Water and reminders**
+- A refused reminder is said only on the Reminders switches and after a restore; Today's *Turn on*, a Settings save and the launch check still only log it, and the note goes when the screen reloads.
 - The Settings *Apple Health* row opens the top of Reminders. *unverified.*
 
 **Wording and looks**
+- The Health settings path is written two ways (`reminders.tsx`, `water.ts`).
+- The switch and progress-dot colours have not been looked at on a device.
 - The decimal pad has no *Done* key (dragging the screen dismisses it). *unverified.*
 - The `textMuted` on `backgroundSelected` colour pair is defined and unused.
 

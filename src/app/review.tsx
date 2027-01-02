@@ -225,7 +225,8 @@ function LoadStat({ label, value, average, miles }: { label: string; value: numb
       <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
         {label}
       </ThemedText>
-      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+      {/* May wrap: cut short, it would lose the number. */}
+      <ThemedText type="small" themeColor="textSecondary">
         4-wk avg {show(average)}
       </ThemedText>
     </ThemedView>

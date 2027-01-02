@@ -473,7 +473,25 @@ describe('the Settings screen', () => {
       schedule.rescheduleReminders.mockResolvedValueOnce(false);
       await renderReminders();
       await fireEvent(screen.getByLabelText('Weekly review'), 'valueChange', true);
-      expect(await screen.findByText(/would not schedule some reminders/)).toBeTruthy();
+      expect(await screen.findByText(/Some reminders could not be scheduled/)).toBeTruthy();
+    });
+
+    it('says so when the Health switch leaves the water reminders unscheduled', async () => {
+      health.isHealthAvailable.mockReturnValue(true);
+      schedule.rescheduleReminders.mockResolvedValueOnce(false);
+      await renderReminders();
+      await fireEvent(await screen.findByLabelText('Sync from Apple Health'), 'valueChange', true);
+      expect(await screen.findByText(/Some reminders could not be scheduled/)).toBeTruthy();
+    });
+
+    it('says so under the water switch when its reminders are not scheduled', async () => {
+      health.isHealthAvailable.mockReturnValue(true);
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, healthSyncEnabled: true, waterGoalOz: 80, waterReminders: true });
+      reminders.getReminderPermission.mockResolvedValue(true);
+      schedule.rescheduleReminders.mockResolvedValueOnce(false);
+      await renderReminders();
+      await fireEvent(screen.getByLabelText('Water reminders'), 'valueChange', false);
+      expect(await screen.findByText(/Some reminders could not be scheduled/)).toBeTruthy();
     });
 
     it('puts the note back if they are turned off again, and ignores the app going to the background', async () => {
@@ -1752,6 +1770,13 @@ describe('restoring from a database file', () => {
     act(async () => {
       buttons.find((b) => b.text === 'Replace my data')!.onPress!();
     });
+
+  it('says so when the restored reminders are not scheduled', async () => {
+    schedule.rescheduleReminders.mockResolvedValueOnce(false);
+    const [, , buttons] = await press();
+    await confirm(buttons!);
+    expect(await screen.findByText(/restored, but the reminders could not be updated/)).toBeTruthy();
+  });
 
   it('reads the restored settings for the reminders in its turn on the queue (item 46b)', async () => {
     let release = () => {};

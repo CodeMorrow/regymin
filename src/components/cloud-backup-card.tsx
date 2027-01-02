@@ -316,7 +316,7 @@ function describeReplace(error: BackupNeedsConfirmation): [title: string, messag
   const span = describeSpan(stored);
   if (error.reason === 'different') {
     const n = error.missingDays.length;
-    const shown = error.missingDays.slice(0, 3).map((d) => formatDay(d)).join(', ') + (n > 3 ? ', ...' : '');
+    const shown = error.missingDays.slice(0, 3).map((d) => formatDay(d, { year: true })).join('; ') + (n > 3 ? ', ...' : '');
     return [
       'Replace your backup with different days?',
       `The backup in the cloud holds ${counts(stored)}${span}, with something logged on ${n} ${n === 1 ? 'day' : 'days'} this phone does not have (${shown}). This phone has ${counts(local)}.\n\n` +

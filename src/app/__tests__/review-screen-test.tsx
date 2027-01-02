@@ -141,6 +141,14 @@ describe('the weekly review, as numbers', () => {
     await screen.findByText(/The three non-negotiables/);
   }
 
+  it('says met, not met or no data to VoiceOver, which the marks alone do not', async () => {
+    await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2)] });
+    const training = screen.getByText(/✗\s+Training/);
+    expect(training.props.accessibilityLabel).toMatch(/^Not met: Training/);
+    for (const mark of screen.queryAllByText(/^—\s/)) expect(mark.props.accessibilityLabel).toMatch(/^No data: /);
+    for (const mark of screen.queryAllByText(/^✓\s/)) expect(mark.props.accessibilityLabel).toMatch(/^Met: /);
+  });
+
   it('says two of three when two of three sessions were done, not "complete"', async () => {
     // The honest denominator: it is what you planned, not what you did.
     await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2)] });

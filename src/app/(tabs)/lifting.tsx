@@ -567,7 +567,10 @@ export default function LiftingScreen() {
                 key={ex.name}
                 style={[
                   styles.dot,
-                  { backgroundColor: i === index || doneSetsOf(ex.name) > 0 ? theme.accent : theme.border },
+                  // Not done is an outline: a solid grey is too close to a faded done dot to tell apart.
+                  i === index || doneSetsOf(ex.name) > 0
+                    ? { backgroundColor: theme.accent }
+                    : { backgroundColor: 'transparent', borderWidth: 1, borderColor: theme.border },
                   i !== index && doneSetsOf(ex.name) > 0 && styles.faded,
                 ]}
               />

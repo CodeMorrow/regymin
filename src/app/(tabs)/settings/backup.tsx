@@ -51,7 +51,9 @@ export default function BackupScreen() {
       const times = { dailyMin: restored.dailyReminderMin, weeklyMin: restored.weeklyReminderMin };
       const turningOn = times.dailyMin != null || times.weeklyMin != null || restored.waterReminders;
       const permitted = !turningOn || (await ensureReminderPermission());
-      await rescheduleReminders(db, times);
+      const scheduled = await rescheduleReminders(db, times);
+      // Blocked explains an unscheduled reminder better than the general line does.
+      if (permitted && scheduled === false) throw new Error('Reminders were not scheduled');
       setReminderNote(permitted ? null : REMINDERS_BLOCKED_NOTE);
     } catch (error) {
       console.error('Failed to update reminders after a restore:', error);

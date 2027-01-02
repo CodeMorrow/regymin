@@ -1,6 +1,5 @@
-import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 
 import { CloudBackupCard } from '@/components/cloud-backup-card';
 import * as auth from '@/lib/cloud-auth';
@@ -436,7 +435,7 @@ describe('backing up over a backup it would shrink', () => {
     await renderSignedIn();
     await fireEvent.press(screen.getByLabelText('Back up now'));
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
-    expect(confirmation().message).toContain('something logged on 1 day this phone does not have (Feb 1)');
+    expect(confirmation().message).toContain('something logged on 1 day this phone does not have (Feb 1, 2026)');
 
     (Alert.alert as jest.Mock).mockClear();
     mockedSync.backupNow.mockRejectedValueOnce(
@@ -445,7 +444,7 @@ describe('backing up over a backup it would shrink', () => {
     await fireEvent.press(screen.getByLabelText('Back up now'));
     await waitFor(() => expect(Alert.alert).toHaveBeenCalledTimes(1));
     expect(confirmation().message).toContain(
-      'something logged on 4 days this phone does not have (Feb 1, Feb 2, Feb 3, ...)'
+      'something logged on 4 days this phone does not have (Feb 1, 2026; Feb 2, 2026; Feb 3, 2026, ...)'
     );
   });
 

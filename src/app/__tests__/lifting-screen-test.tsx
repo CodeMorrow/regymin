@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert, StyleSheet } from 'react-native';
+import { Alert, StyleSheet, type ViewStyle } from 'react-native';
 
 import LiftingScreen from '@/app/(tabs)/lifting';
 import { WARM_UPS, exerciseByName, exercisesFor } from '@/constants/exercises';
@@ -201,6 +201,14 @@ const discardAnswer = () =>
   )!;
 
 describe('the Lifting screen', () => {
+  it('draws an exercise not yet done as an outline, so it cannot be mistaken for a faded done one', async () => {
+    await renderLifting();
+    const dots = screen.getByLabelText(/^Exercise 1 of/).children as unknown as { props: { style: unknown } }[];
+    const style = StyleSheet.flatten(dots[1].props.style as ViewStyle);
+    expect(style).toMatchObject({ backgroundColor: 'transparent', borderWidth: 1 });
+    expect(style.borderColor).toBeTruthy();
+  });
+
   describe('after midnight', () => {
     // The tab stays mounted overnight with its date seeded once, so a session typed the next morning
     // on a screen left open last night was saved under yesterday.

@@ -29,7 +29,7 @@ import {
 } from '@/lib/reminders';
 import { goalFrom, MAX_WATER_GOAL_OZ, SUGGESTED_WATER_GOAL_OZ } from '@/lib/water-goal';
 
-const NOT_SCHEDULED = 'iOS would not schedule some reminders. Switch the reminder off and on to try again.';
+const NOT_SCHEDULED = 'Some reminders could not be scheduled. Switch the reminder off and on to try again.';
 
 export default function RemindersScreen() {
   const db = useSQLiteContext();
@@ -153,7 +153,7 @@ export default function RemindersScreen() {
       if (!(await write(() => persistHealthSyncEnabled(db, next)))) return;
       setHealthSyncEnabled(next);
       // Water reminders need Health, so they come and go with this switch.
-      await rescheduleReminders(db);
+      if ((await rescheduleReminders(db)) === false) setHealthNote(NOT_SCHEDULED);
     } catch (error) {
       console.error('Failed to save the Health setting:', error);
       setHealthNote('That setting could not be saved. Please try again.');
@@ -263,6 +263,7 @@ export default function RemindersScreen() {
               // Off stays reachable without Health; on does not, since a drink is logged there.
               disabled={isLoading || isApplying || (!healthSyncEnabled && !waterOn)}
               trackColor={{ true: theme.accent, false: theme.border }}
+              ios_backgroundColor={theme.border}
             />
           </ThemedView>
           {!healthSyncEnabled ? (
@@ -292,6 +293,7 @@ export default function RemindersScreen() {
               onValueChange={applyHealthSync}
               disabled={isLoading || isSavingHealth}
               trackColor={{ true: theme.accent, false: theme.border }}
+              ios_backgroundColor={theme.border}
             />
           </ThemedView>
           {healthNote ? (
@@ -402,6 +404,7 @@ function ReminderRow({
           disabled={disabled}
           accessibilityLabel={label}
           trackColor={{ true: theme.accent, false: theme.border }}
+              ios_backgroundColor={theme.border}
         />
       </ThemedView>
     </ThemedView>
