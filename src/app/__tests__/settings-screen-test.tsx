@@ -488,6 +488,7 @@ describe('the Settings screen', () => {
     });
 
     it('drops the note when water reminders are switched on and that allows them', async () => {
+      health.isHealthAvailable.mockReturnValue(true);
       mocked.getSettings.mockResolvedValue({
         ...SETTINGS, dailyReminderMin: 20 * 60, healthSyncEnabled: true, waterGoalOz: 80,
       });
