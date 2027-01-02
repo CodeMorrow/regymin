@@ -6,6 +6,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { Card } from '@/components/card';
 import { LoadFailure } from '@/components/load-failure';
 import { PlanCard } from '@/components/plan-card';
+import { ReminderPrompt } from '@/components/reminder-prompt';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -200,6 +201,14 @@ export default function DashboardScreen() {
       </Pressable>
 
       <WaterCard today={today} />
+
+      <ReminderPrompt
+        wanted={
+          settings.dailyReminderMin != null ||
+          settings.weeklyReminderMin != null ||
+          (settings.waterReminders && settings.waterGoalOz != null && settings.healthSyncEnabled)
+        }
+      />
 
       </>
       ) : null}
