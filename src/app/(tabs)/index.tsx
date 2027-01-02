@@ -7,6 +7,7 @@ import { Card } from '@/components/card';
 import { LoadFailure } from '@/components/load-failure';
 import { PlanCard } from '@/components/plan-card';
 import { ReminderPrompt } from '@/components/reminder-prompt';
+import { RunSuggestion } from '@/components/run-suggestion';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -69,7 +70,7 @@ export default function DashboardScreen() {
   // the cycle out of step with the training that produced it.
   const deloadNow = useMemo(() => deloadStatus(trainingDates, today), [trainingDates, today]);
   const deload = deloadPlan(deloadNow);
-  const longRun = settings ? longRunBeforeDeadlifts(entries, today, settings.trainingDays) : null;
+  const longRun = settings ? longRunBeforeDeadlifts(entries, today, settings.trainingDays, trainingDates) : null;
   const hardRun = settings ? hardRunBeforeDeadlifts(entries, today, settings.trainingDays) : false;
   const consistency = useMemo(
     () => loggingConsistency(entries, { asOfDate: today, firstEntryDate }),
@@ -199,6 +200,8 @@ export default function DashboardScreen() {
           </ThemedView>
         </Card>
       </Pressable>
+
+      <RunSuggestion today={today} />
 
       <WaterCard today={today} />
 

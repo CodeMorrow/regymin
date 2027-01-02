@@ -58,7 +58,7 @@ Two extra programs, selectable any day and **never scheduled for you**, built on
 
 After four hard weeks (two or more lifting days each), the fifth is a deload: the same lifts and weights, two thirds of the sets, nothing to failure. It is **derived from the lifting dates you logged**, never stored, so there is no "I deloaded" flag to disagree with the sets. A week with fewer than two lifting days resets the cycle, so a week you mostly missed never earns a second week of being told to go easy. Today gives a week of notice, and deload sessions are left out of the strength trend so the app does not warn about its own prescription.
 
-On a scheduled Posterior day, Today also says when yesterday's run was more than 30% longer than the average of the runs in the 28 days before it (at least three with a distance), or was marked hard. The Run card on Log has an optional Easy or Hard choice for that. It reads saved days only, so a Health run total counts once that day has been saved after it ended.
+On a scheduled Posterior day, Today also says when yesterday's run was more than 30% longer than the average of the runs in the 28 days before it (at least three with a distance, deload-week runs left out), or was marked hard. The Run card on Log has an optional Easy or Hard choice for that. It reads saved days only, so a Health run total counts once that day has been saved after it ended.
 
 ### Effort and strength
 
@@ -85,6 +85,8 @@ When the reviewed week's run miles are more than 30% above the average of the fo
 A *Total load* card counts the reviewed week's lift days, runs, miles, hard runs and finishers, with the average of the four weeks before under each. It gives no score or verdict. Miles is a dash when a run has no distance, and hard runs when a run is not rated; an average is a dash when any of its four weeks is, or when your records do not reach back four weeks. A week in which nothing was logged counts as zero in the average. It reads saved days only.
 
 Under it, *Up to about X mi next week keeps the build gradual* is 10% above the average run miles of the reviewed week and the three before it. A week without a run counts as zero, even with nothing logged, as in the counts above; weeks before your first entry or lift, and a week with a run that has no distance, are left out. Two weeks with distances are needed. Nothing is scored against it.
+
+With two or more run days, each one shows *Suggested run: X mi, easy* on Today and on today's Log run card: the same ceiling, from the four weeks before this one, split so the last run day of the week is 1.5 times each other one, unless the cap below holds both to the same figure. In a deload week it is 70% of the average. Deload weeks among those four are left out (the review's ceiling line still counts them). No run is suggested over 1.2 times your average run of the weeks counted, so the week can total less than the ceiling. Miles already run this week are not taken off. The line goes once today's run has a distance or a time, and it is never scored.
 
 Three signals can block a calorie *cut* on the same footing, and the rationale names only the one that fired:
 

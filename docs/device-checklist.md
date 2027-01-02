@@ -108,6 +108,7 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 
 ## Training, weigh-ins and the weekly review
 
+- [ ] With two or more run days, a run day shows the suggested distance on Today and on today's Log run card.
 - [ ] Log a week of weights (or use existing ones) and open the dashboard review. What it says matches History's
       weekly change to a tenth.
 - [ ] Lifting: tick some sets, step the date: it asks before discarding.
@@ -121,7 +122,7 @@ If a step fails after a UI rename, the string it looks for is named in a comment
       weigh-ins, and *Next* goes away once the next step would be the goal.
 - [ ] With a step passed since a weigh-in or average at the starting weight, Today names it and its date under the goal bar; VoiceOver reads it with the rest of the bar.
 - [ ] A scheduled Posterior day, with yesterday's run more than 30% longer than your average (needs three runs with a
-      distance in the 28 days before yesterday's): Today says *Long run yesterday, Posterior today*.
+      distance in the 28 days before yesterday's, deload weeks left out): Today says *Long run yesterday, Posterior today*.
 - [ ] A completed week with over 30% more run miles than the average of the four before it (at least two of them with
       runs, each run with a distance): the review of that week says *Running X mi, up from a Y mi
       average*.
