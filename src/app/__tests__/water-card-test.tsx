@@ -83,6 +83,13 @@ it('offers no undo for yesterday’s drink', async () => {
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 });
 
+it('still confirms a drink dated after the card’s day, just past midnight', async () => {
+  setLastDrink({ uuid: 'drink-1', oz: 12, date: '2999-01-01', dayFailed: false });
+  await open();
+  expect(screen.getByText('12 oz logged')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+});
+
 it('is not there without Health sync', async () => {
   await setHealthSyncEnabled(mockDb, false);
   await open();

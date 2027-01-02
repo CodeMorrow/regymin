@@ -66,11 +66,11 @@ export async function waterTotal(db: SQLiteDatabase, date: string): Promise<numb
   return entry?.water ?? (await readWaterOz(date));
 }
 
-/** Health already has the change: the open form and the saved day follow it. */
+/** An open form follows only a change the saved day took, so a drink and its undo stay paired. */
 async function moveSavedDay(db: SQLiteDatabase, date: string, oz: number): Promise<boolean> {
-  moveListeners.forEach((listener) => listener(date, oz));
   try {
     await serializeWrite(() => addToSavedWater(db, date, oz));
+    moveListeners.forEach((listener) => listener(date, oz));
     return true;
   } catch (error) {
     console.error('Failed to update the saved day water:', error);
@@ -88,9 +88,6 @@ export async function logDrink(db: SQLiteDatabase, oz: number, now = new Date())
 export async function undoDrink(db: SQLiteDatabase, drink: Drink): Promise<{ dayFailed: boolean }> {
   await deleteWater(drink.uuid);
   // A day that never got the drink must not lose it.
-  if (drink.dayFailed) {
-    moveListeners.forEach((listener) => listener(drink.date, -drink.oz));
-    return { dayFailed: false };
-  }
+  if (drink.dayFailed) return { dayFailed: false };
   return { dayFailed: !(await moveSavedDay(db, drink.date, -drink.oz)) };
 }

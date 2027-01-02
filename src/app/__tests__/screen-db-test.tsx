@@ -163,6 +163,17 @@ describe('Log, with a drink logged while the day is half-typed (known-issues 53)
     expect(await day()).toMatchObject({ water: 62.1 });
   });
 
+  it('follows the day on screen after moving to another one', async () => {
+    const yesterday = addDays(new Date(), -1);
+    await upsertDailyEntry(mockDb, { date: toDateKey(yesterday), water: 40 });
+    await open();
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await waitFor(() => expect(field('Water in oz').props.value).toBe('40'));
+
+    await act(() => logDrink(mockDb, 12, yesterday));
+    expect(field('Water in oz').props.value).toBe('52');
+  });
+
   it('leaves an empty field empty, and another day alone', async () => {
     await open();
     await type('Weight in lb', '229');

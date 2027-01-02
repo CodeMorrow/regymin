@@ -119,16 +119,26 @@ it('drops the undo offer when a restore or Reset replaces the data, and not befo
   stop();
 });
 
-it('moves an open form back on undo even when the saved day never got the drink', async () => {
+it('moves an open form only when the saved day moved too', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
   const moved = jest.fn();
   const stop = subscribeDrinkMoves(moved);
-  await undoDrink(db, { uuid: 'drink-1', oz: 12, date: DAY, dayFailed: true });
-  expect(moved).toHaveBeenCalledWith(DAY, -12);
+  jest.spyOn(db, 'runAsync').mockRejectedValueOnce(new Error('disk'));
+
+  const drink = await logDrink(db, 12, now);
+  await undoDrink(db, drink);
+  expect(moved).not.toHaveBeenCalled();
+
+  await logDrink(db, 12, now);
+  expect(moved).toHaveBeenCalledWith(DAY, 12);
   stop();
+  await logDrink(db, 12, now);
+  expect(moved).toHaveBeenCalledTimes(1);
 });
 
 it.each([
   ['40', 12.1, '52.1'],
+  ['50.2', 12.1, '62.3'],
   ['5', -12, '0'],
   ['', 12, ''],
   ['a lot', 12, 'a lot'],
