@@ -850,6 +850,16 @@ describe('deleting the cloud backup', () => {
     expect(screen.queryByText('Signed in. Nothing backed up yet.')).toBeNull();
   });
 
+  it('says it is deleting, on screen and to VoiceOver, while it works', async () => {
+    mockedSync.deleteCloudBackup.mockReturnValue(new Promise(() => {}));
+    await askToDelete();
+    await confirmDelete();
+
+    expect(screen.getByLabelText('Deleting…')).toBeTruthy();
+    expect(screen.getByText('Deleting…')).toBeTruthy();
+    expect(screen.getByLabelText('Back up now')).toBeTruthy();
+  });
+
   it('offers a new sign-in when the service rejects this one', async () => {
     mockedSync.deleteCloudBackup.mockRejectedValue(new CloudError('unauthenticated', 'no'));
     await askToDelete();

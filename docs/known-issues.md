@@ -213,7 +213,7 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - The public repo has no LICENSE (all rights reserved by default). Fine if intended.
 - Unused or test-only exports: the `hasWeightChartData` re-export, `bmi`, `metricLabel`, `metricPlaceholder`, `reconcileReminders`. `log.tsx`, `lifting.tsx` and `queries.ts` are over 500 lines.
 
-**Also open from the audit:** The Firebase providers and key (finding 7) are item 21; it also asks to confirm the plan carries no billing risk.
+**Also open from the audit:** the Firebase providers and key (finding 7) are item 21; it also asks to confirm the plan carries no billing risk.
 
 ## Open: decisions
 

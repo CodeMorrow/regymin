@@ -274,7 +274,7 @@ export function CloudBackupCard({
                 disabled={isBusy}
                 style={({ pressed }) => [styles.delete, isBusy && styles.disabled, pressed && styles.pressed]}
                 accessibilityRole="button"
-                accessibilityLabel="Delete cloud backup"
+                accessibilityLabel={busy === 'delete' ? 'Deleting…' : 'Delete cloud backup'}
                 accessibilityState={{ disabled: isBusy }}>
                 <ThemedText type="defaultBold" themeColor="danger">
                   {busy === 'delete' ? 'Deleting…' : 'Delete cloud backup'}
