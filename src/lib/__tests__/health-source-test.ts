@@ -387,6 +387,31 @@ describe('readHealthDay', () => {
     expect((await load({ healthKit }).source.readHealthDay(date)).steps).toBe(steps);
   });
 
+  it('sets a Watch against a phone on the earlier day by the cut window', async () => {
+    const watch = { source: { bundleIdentifier: 'com.apple.health.watch' }, productType: 'Watch6,1' };
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [STEPS]: [
+          quantity({ quantity: 400, startDate: new Date('2026-03-09T23:00:00'), endDate: new Date('2026-03-10T01:00:00') }),
+          quantity({ quantity: 50, startDate: new Date('2026-03-09T23:30:00'), endDate: new Date('2026-03-10T00:00:00'), sourceRevision: watch }),
+        ],
+      }),
+    });
+
+    // The phone's 200 before midnight, half of it under the Watch's 50.
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-09')).steps).toBe(150);
+  });
+
+  it('is blank, not zero, when the only sample just touches the day', async () => {
+    const healthKit = fakeHealthKit({
+      queryQuantitySamples: quantitiesBy({
+        [STEPS]: [quantity({ quantity: 400, startDate: new Date('2026-03-09T23:00:00'), endDate: new Date('2026-03-10T00:00:00') })],
+      }),
+    });
+
+    expect((await load({ healthKit }).source.readHealthDay('2026-03-10')).steps).toBeNull();
+  });
+
   it('shares it before setting a Watch against a phone, and leaves a sample with no length alone', async () => {
     const watch = { source: { bundleIdentifier: 'com.apple.health.watch' }, productType: 'Watch6,1' };
     const healthKit = fakeHealthKit({

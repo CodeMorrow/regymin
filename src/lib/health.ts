@@ -130,18 +130,20 @@ export interface SleepSample {
  * its duration. A query returns anything that overlaps a day, so a sample over midnight would count on both.
  */
 export function clipToWindow(samples: readonly QuantitySample[], from: Date, to: Date): QuantitySample[] {
-  return samples.map((s) => {
+  return samples.flatMap((s) => {
     const start = Date.parse(s.start);
     const end = Date.parse(s.end);
     const inFrom = Math.max(start, from.getTime());
     const inTo = Math.min(end, to.getTime());
     // No length, or no readable one: nothing to share out.
     if (!(end > start) || (inFrom === start && inTo === end)) return s;
+    // Only touching the window: nothing of it belongs to this day, which is not the same as 0.
+    if (inTo <= inFrom) return [];
     return {
       ...s,
-      quantity: (s.quantity * Math.max(0, inTo - inFrom)) / (end - start),
+      quantity: (s.quantity * (inTo - inFrom)) / (end - start),
       start: new Date(inFrom).toISOString(),
-      end: new Date(Math.max(inFrom, inTo)).toISOString(),
+      end: new Date(inTo).toISOString(),
     };
   });
 }
