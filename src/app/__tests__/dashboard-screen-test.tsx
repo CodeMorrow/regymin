@@ -49,6 +49,9 @@ jest.mock('@/db/queries', () => ({
   getLastWeighInDate: jest.fn(),
 }));
 
+jest.mock('@/lib/reminder-source', () => ({ ensureReminderPermission: jest.fn(), isReminderPermissionUnasked: jest.fn(async () => true) }));
+jest.mock('@/lib/reminder-schedule', () => ({ rescheduleReminders: jest.fn() }));
+
 const mocked = queries as jest.Mocked<typeof queries>;
 
 const ago = (days: number) => toDateKey(subDays(new Date(), days));
@@ -704,4 +707,31 @@ it('gives a step reached in an earlier year its year', async () => {
   const on = formatDay(ago(738), { year: true });
   expect(await screen.findByText(`Last reached: 225 lb on ${on}`)).toBeTruthy();
   expect(screen.getByLabelText(new RegExp(`last reached 225 pounds on ${on}`))).toBeTruthy();
+});
+
+describe('the reminder prompt', () => {
+  const OFF = 'Reminders are off on this phone';
+
+  it.each([
+    [{ dailyReminderMin: 480 }],
+    [{ dailyReminderMin: 0 }],
+    [{ weeklyReminderMin: 480 }],
+    [{ weeklyReminderMin: 0 }],
+    [{ waterReminders: true, waterGoalOz: 100, healthSyncEnabled: true }],
+  ])('shows for %p', async (over) => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, ...over });
+    await renderDashboard();
+    expect(await screen.findByText(OFF)).toBeTruthy();
+  });
+
+  it.each([
+    [{}],
+    [{ waterReminders: true, waterGoalOz: 100 }],
+    [{ waterGoalOz: 100, healthSyncEnabled: true }],
+    [{ waterReminders: true, healthSyncEnabled: true }],
+  ])('stays away for %p', async (over) => {
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, ...over });
+    await renderDashboard();
+    expect(screen.queryByText(OFF)).toBeNull();
+  });
 });

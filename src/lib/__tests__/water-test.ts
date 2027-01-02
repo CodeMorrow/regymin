@@ -1,8 +1,10 @@
+import { bumpDataGeneration, setIsRestoring } from '@/db/data-generation';
 import { createTestDb } from '@/db/__tests__/test-db';
 import { getDailyEntry, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { deleteWater, readWaterOz, saveWater } from '@/lib/health-source';
-import { drinkOz, logDrink, undoDrink, waterTotal } from '@/lib/water';
+import { moveWater } from '@/lib/log-form';
+import { drinkOz, getLastDrink, logDrink, setLastDrink, subscribeDrinkMoves, subscribeLastDrink, undoDrink, waterTotal } from '@/lib/water';
 
 jest.mock('@/lib/health-source', () => ({ saveWater: jest.fn(), deleteWater: jest.fn(), readWaterOz: jest.fn() }));
 
@@ -99,6 +101,49 @@ it('totals the saved figure when there is one, as the Log screen shows it, and H
   expect(await waterTotal(db, DAY)).toBe(30);
   await upsertDailyEntry(db, { date: DAY, water: 0 });
   expect(await waterTotal(db, DAY)).toBe(0);
+});
+
+it('drops the undo offer when a restore or Reset replaces the data, and not before', async () => {
+  const drink = await logDrink(db, 12, now);
+  setLastDrink(drink);
+  const heard = jest.fn();
+  const stop = subscribeLastDrink(heard);
+
+  setIsRestoring(true);
+  setIsRestoring(false);
+  expect(getLastDrink()).toBe(drink);
+
+  bumpDataGeneration();
+  expect(getLastDrink()).toBeNull();
+  expect(heard).toHaveBeenCalled();
+  stop();
+});
+
+it('moves an open form only when the saved day moved too', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  const moved = jest.fn();
+  const stop = subscribeDrinkMoves(moved);
+  jest.spyOn(db, 'runAsync').mockRejectedValueOnce(new Error('disk'));
+
+  const drink = await logDrink(db, 12, now);
+  await undoDrink(db, drink);
+  expect(moved).not.toHaveBeenCalled();
+
+  await logDrink(db, 12, now);
+  expect(moved).toHaveBeenCalledWith(DAY, 12);
+  stop();
+  await logDrink(db, 12, now);
+  expect(moved).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['40', 12.1, '52.1'],
+  ['50.2', 12.1, '62.3'],
+  ['5', -12, '0'],
+  ['', 12, ''],
+  ['a lot', 12, 'a lot'],
+])('moves the water field %j by %p to %j', (text, oz, expected) => {
+  expect(moveWater(text, oz)).toBe(expected);
 });
 
 it.each([

@@ -11,6 +11,7 @@ import { getDailyEntry, serializeWrite, setFinisher, upsertDailyEntry } from '@/
 import { migrateDbIfNeeded } from '@/db/schema';
 import { formatDay, toDateKey } from '@/lib/calculations';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
+import { logDrink, undoDrink } from '@/lib/water';
 
 /**
  * The Log and Lifting screens over a real, migrated database.
@@ -38,6 +39,8 @@ jest.mock('@/components/finisher-wheel', () => ({ FinisherWheel: () => null }));
 jest.mock('@/lib/health-source', () => ({
   ...jest.requireActual<typeof import('@/lib/health-source')>('@/lib/health-source'),
   readHealthDay: jest.fn(),
+  saveWater: jest.fn(async () => 'drink-1'),
+  deleteWater: jest.fn(async () => {}),
 }));
 jest.mock('@/lib/reminder-schedule', () => ({ rescheduleReminders: jest.fn(async () => {}) }));
 jest.mock('@/hooks/use-today', () => ({ useToday: () => mockToday }));
@@ -125,6 +128,61 @@ describe('Log', () => {
     await waitFor(async () => expect(await day()).toBeNull());
     await reopen(<LogScreen />);
     expect(field('Weight in lb').props.value).toBe('');
+  });
+});
+
+describe('Log, with a drink logged while the day is half-typed (known-issues 53)', () => {
+  const day = () => getDailyEntry(mockDb, TODAY);
+  const open = async () => {
+    await render(<LogScreen />);
+    await ready();
+  };
+
+  it('saves the drink with the water already in the field, and takes it off again on undo', async () => {
+    await upsertDailyEntry(mockDb, { date: TODAY, water: 40 });
+    await open();
+    await type('Weight in lb', '229');
+
+    const drink = await act(() => logDrink(mockDb, 12));
+    expect(field('Water in oz').props.value).toBe('52');
+    await save();
+    expect(await day()).toMatchObject({ water: 52, weight: 229 });
+
+    await type('Weight in lb', '228');
+    await act(() => undoDrink(mockDb, drink));
+    await save();
+    expect(await day()).toMatchObject({ water: 40, weight: 228 });
+  });
+
+  it('adds to a typed figure the day does not hold yet', async () => {
+    await open();
+    await type('Water in oz', '50');
+    await act(() => logDrink(mockDb, 12.1));
+    await save();
+
+    expect(await day()).toMatchObject({ water: 62.1 });
+  });
+
+  it('follows the day on screen after moving to another one', async () => {
+    const yesterday = addDays(new Date(), -1);
+    await upsertDailyEntry(mockDb, { date: toDateKey(yesterday), water: 40 });
+    await open();
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await waitFor(() => expect(field('Water in oz').props.value).toBe('40'));
+
+    await act(() => logDrink(mockDb, 12, yesterday));
+    expect(field('Water in oz').props.value).toBe('52');
+  });
+
+  it('leaves an empty field empty, and another day alone', async () => {
+    await open();
+    await type('Weight in lb', '229');
+    await act(() => logDrink(mockDb, 12));
+    expect(field('Water in oz').props.value).toBe('');
+
+    await type('Water in oz', '50');
+    await act(() => logDrink(mockDb, 12, addDays(new Date(), -1)));
+    expect(field('Water in oz').props.value).toBe('50');
   });
 });
 
