@@ -185,7 +185,7 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - Exports stay in the app's cache, including after *Reset all data*.
 - The credential write after sign-in is unguarded, and sign-out swallows a Keychain failure.
 - The Keychain items use the default accessibility.
-- An older build opens a newer database without complaint (`schema.ts`).
+- An older build opens a newer database without complaint (`schema.ts`). *unverified.*
 
 **Water and reminders**
 - Water *Undo* still shows yesterday's drink after midnight (`water-card.tsx`).
@@ -206,13 +206,13 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - Every Settings screen loads the whole history. There is no `exercise_name` index (no real cost at this size).
 - No error log can be read on the device.
 - Screen tests take today's date from the real clock.
-- Response shapes from the services are not fully checked (not re-checked even by the audit).
+- The stored credential and token responses are not shape-checked (`cloud-auth.ts`; not re-checked even by the audit).
 - `ci.yml` has no `permissions:` block.
-- The README calls the dependency audit findings build tooling only, but item 52 has one in `expo-router`'s runtime tree, and its count is out of date.
+- The README calls the dependency audit findings build tooling only, but item 52 has one in `expo-router`'s runtime tree, and its count is out of date (29 at the audit).
 - The public repo has no LICENSE (all rights reserved by default). Fine if intended.
 - Unused or test-only exports: the `hasWeightChartData` re-export, `bmi`, `metricLabel`, `metricPlaceholder`, `reconcileReminders`. `log.tsx`, `lifting.tsx` and `queries.ts` are over 500 lines.
 
-**Also open from the audit:** there is no way to delete the cloud backup from the app (finding 4; wording and placement wait on the owner). The Firebase providers and key (finding 7) are item 21.
+**Also open from the audit:** there is no way to delete the cloud backup from the app (finding 4; wording and placement wait on the owner). The Firebase providers and key (finding 7) are item 21; it also asks to confirm the plan carries no billing risk.
 
 ## Open: decisions
 
