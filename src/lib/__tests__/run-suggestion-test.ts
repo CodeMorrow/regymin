@@ -166,3 +166,8 @@ it('does not shrink when the shorter run is skipped every other week', () => {
 });
 
 afterEach(() => jest.restoreAllMocks());
+
+it('rounds the floor down', () => {
+  // Average run 3.06: the floor is 3.0, not 3.1.
+  expect(ask(TUE, {}, weeksOf(2, 3.06))).toEqual({ miles: 3, long: false });
+});

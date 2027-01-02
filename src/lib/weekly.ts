@@ -244,9 +244,10 @@ const MAX_FLOORED_WEEK = 1.5;
  * Miles to suggest for `today`'s run: the week's ceiling, from the four weeks before this one, split over
  * the run days with the last of the week 1.5 times each other one; in a deload week, 70% of the average
  * instead. Deload weeks among the four are left out, or each one would drag the next suggestions down.
- * No run is over 1.2 times the average run of the weeks counted, or under that average (70% of it in a
- * deload), so that skipped runs do not shrink later ones; the floor stays within 1.5 average weeks. Null off a run day, with one run day, too little history, or a run already logged today. A guide
- * only, never scored.
+ * No run is over 1.2 times the average run of the weeks counted, or under a floor: that average, or less if
+ * floored runs on every run day would top 1.5 average weeks (70% of either in a deload). So skipped runs stop
+ * shrinking later ones only while at least two thirds of the run days are run. Null off a run day, with one
+ * run day, too little history, or a run already logged today. A guide only, never scored.
  */
 export function suggestedRun(
   entries: DailyEntry[],
@@ -283,7 +284,7 @@ export function suggestedRun(
   const floor = Math.floor(Math.min(average, weekShare) * (inputs.deload ? DELOAD_RUN_SHARE : 1) * 10 + 1e-9);
   const floored = (part: number) => Math.max(tenths(part), floor);
   const miles = floored(share) / 10;
-  // "The longer one" only when the cap has not made it the same as the others.
+  // "The longer one" only when the cap and the floor have not made it the same as the others.
   return miles > 0 ? { miles, long: long && floored(share) > floored(share / LONG_RUN_WEIGHT) } : null;
 }
 
