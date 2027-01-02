@@ -82,7 +82,8 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] Change the phone's timezone (Settings > General > Date & Time, turn off *Set Automatically*), reopen the app,
       and check the next reminder arrives at your chosen wall-clock time in the new zone.
 - [ ] Leave the app closed overnight with reminders on. The evening one still arrives.
-- [ ] On a phone never asked about notifications, restore data with a reminder on: Today shows *Reminders are off on this
+- [ ] On a second iPhone, restored from an iCloud or Finder backup of the phone with a reminder on (the app's own
+      restores ask for permission themselves): Today shows *Reminders are off on this
       phone*. *Turn on* asks once, the card goes, and the reminder arrives.
 - [ ] Fault menu: *Notifications refused*, then switch a reminder on: the switch should stay off with a note.
 

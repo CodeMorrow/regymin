@@ -42,6 +42,13 @@ it('says nothing with no reminder set, or once iOS has been asked', async () => 
   expect(button()).toBeNull();
 });
 
+it('appears when a reminder is switched on while it is mounted', async () => {
+  await open(false);
+  await screen.rerender(<ReminderPrompt wanted />);
+  await act(async () => {});
+  expect(button()).toBeTruthy();
+});
+
 it('goes once the reminders are switched off', async () => {
   await open();
   await screen.rerender(<ReminderPrompt wanted={false} />);

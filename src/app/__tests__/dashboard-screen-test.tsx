@@ -676,6 +676,7 @@ describe('the reminder prompt', () => {
 
   it.each([
     [{ dailyReminderMin: 480 }],
+    [{ dailyReminderMin: 0 }],
     [{ weeklyReminderMin: 480 }],
     [{ waterReminders: true, waterGoalOz: 100, healthSyncEnabled: true }],
   ])('shows for %p', async (over) => {
@@ -684,7 +685,12 @@ describe('the reminder prompt', () => {
     expect(await screen.findByText(OFF)).toBeTruthy();
   });
 
-  it.each([[{}], [{ waterReminders: true, waterGoalOz: 100 }]])('stays away for %p', async (over) => {
+  it.each([
+    [{}],
+    [{ waterReminders: true, waterGoalOz: 100 }],
+    [{ waterGoalOz: 100, healthSyncEnabled: true }],
+    [{ waterReminders: true, healthSyncEnabled: true }],
+  ])('stays away for %p', async (over) => {
     mocked.getSettings.mockResolvedValue({ ...SETTINGS, ...over });
     await renderDashboard();
     expect(screen.queryByText(OFF)).toBeNull();

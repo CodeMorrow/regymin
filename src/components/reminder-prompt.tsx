@@ -10,8 +10,8 @@ import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { ensureReminderPermission, isReminderPermissionUnasked } from '@/lib/reminder-source';
 
 /**
- * For a phone that got its reminder settings from a restore: they are on, and iOS was never asked, so
- * nothing would fire. The question is put only on a tap.
+ * For a phone that got its reminder settings without iOS being asked (an iPhone or iCloud restore; the
+ * app's own restores ask as they go), so nothing would fire. The question is put only on a tap.
  */
 export function ReminderPrompt({ wanted }: { wanted: boolean }) {
   const db = useSQLiteContext();
