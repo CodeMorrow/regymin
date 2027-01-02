@@ -89,7 +89,7 @@ export default function HistoryScreen() {
    *  this screen could not read. */
   const failure = loadFailed ? (
     <LoadFailure what="your history" savingPaused={false} onRetry={() => load({ cancelled: false })} />
-  ) : null;
+  ) : undefined;
 
   /** Lifting writes no daily row, so a day with only sets on it gets a blank one here (item 42).
    *  Daily list only: the weekly numbers come from what was logged, and a blank row adds none. */
@@ -127,7 +127,7 @@ export default function HistoryScreen() {
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={failure}
           ListHeaderComponentStyle={styles.dailyHeader}
-          ListEmptyComponent={loadFailed ? null : <Empty message="Nothing logged yet. Your first entry starts the trend." />}
+          ListEmptyComponent={loadFailed ? undefined : <Empty message="Nothing logged yet. Your first entry starts the trend." />}
           renderItem={({ item, index }) => (
             <DayRow
               entry={item}
@@ -146,13 +146,13 @@ export default function HistoryScreen() {
           contentContainerStyle={[styles.listContent, styles.weekList]}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={failure}
-          ListEmptyComponent={loadFailed ? null : <Empty message="Nothing logged yet." />}
+          ListEmptyComponent={loadFailed ? undefined : <Empty message="Nothing logged yet." />}
           ListFooterComponent={
             goal != null && weeks.length > 0 ? (
               <ThemedText type="small" themeColor="textSecondary">
                 Color follows your goal: teal moves toward it, amber moves away, in every phase.
               </ThemedText>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => {
             const sessions = workoutCompletion(entries, item.weekStart, trainingDates, planned);

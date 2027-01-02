@@ -55,7 +55,7 @@ function stage(fileName: string): File {
 
 export async function exportCsv(fileName: string, contents: string): Promise<ExportResult> {
   const file = stage(fileName);
-  file.write(contents);
+  await file.write(contents);
   return shareFile(file, { uti: 'public.comma-separated-values-text', mimeType: 'text/csv' });
 }
 
@@ -68,7 +68,7 @@ export async function exportCsv(fileName: string, contents: string): Promise<Exp
 export async function exportDatabaseFile(fileName: string, bytes: Uint8Array): Promise<ExportResult> {
   const file = stage(fileName);
   // write() takes bytes as well as text; there is no separate writeBytes on File.
-  file.write(bytes);
+  await file.write(bytes);
   return shareFile(file, { uti: 'public.data', mimeType: 'application/x-sqlite3' });
 }
 

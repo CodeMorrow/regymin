@@ -31,6 +31,8 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 
 ## First launch over your existing data
 
+- [ ] SDK 58 (new native build): the app opens from cold and from a water reminder's button, and Settings' pushed
+      screens have a back button and title that read correctly with the new iOS header.
 - [ ] The app opens, with your days and lifts as before (migration ran and did not lose rows).
 - [ ] Log an exercise two programs share under both on one day: both keep their numbers.
 - [ ] The theme is dark and stays dark with the phone set to light mode. (`expo-system-ui` was removed; the dark pin

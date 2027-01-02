@@ -39,7 +39,7 @@ export async function saveUpgradeCopy(db: SQLiteDatabase, target: number) {
 
     const part = new File(Paths.document, `${name}.part`);
     try {
-      part.write(await db.serializeAsync());
+      await part.write(await db.serializeAsync());
       for (const old of copies()) if (old.name !== part.name) old.delete();
       part.moveSync(copy);
     } catch (error) {

@@ -32,7 +32,8 @@ export default function RootLayout() {
           {/* A Stack at the root with the tabs as one of its screens. Detail screens sit
               alongside `(tabs)` and push over the whole tab bar -- the documented way to
               reach a screen that is not a tab. */}
-          <Stack screenOptions={{ headerShown: false }}>
+          {/* SDK 58 makes iOS 26 headers transparent, and content then starts underneath them. */}
+          <Stack screenOptions={{ headerShown: false, headerTransparent: false }}>
             <Stack.Screen name="(tabs)" />
             {/* The detail screens, and the only ones with a native header: each needs the
                 back button, and each takes its title from what you opened. */}

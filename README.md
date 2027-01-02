@@ -8,7 +8,7 @@ Calorie and protein targets are **derived from your current weight**, never stor
 
 ## Stack
 
-- Expo SDK 57, Expo Router (file-based, under `src/app`), React 19, TypeScript
+- Expo SDK 58, Expo Router (file-based, under `src/app`), React 19, TypeScript
 - `expo-sqlite` for data (`src/db/`), `date-fns` for dates
 - HealthKit (reads, plus the water you log), local notifications, Sign in with Apple
 - Firestore over plain REST for the cloud backup. No Firebase SDK: the app only signs in and reads, writes or deletes one document, and `src/lib/firebase-rest.ts` builds and reads them
@@ -176,7 +176,7 @@ Defects, risks and unverified claims that have been found and not fixed are writ
 
 ## Dependencies
 
-Expo SDK 57 pins `react`, `react-dom`, `react-native`, `react-native-reanimated`, `react-native-worklets` and `react-native-svg` to exact versions, so Dependabot ignores them (`.github/dependabot.yml`). Move them with `npx expo install --fix`, then confirm with `npx expo-doctor`. Majors move together at the next SDK upgrade. Most `npm audit` findings are build tooling (Expo CLI, Metro) rather than code that ships in the app; the one that does ship is item 52 in [known issues](docs/known-issues.md).
+Expo SDK 58 pins `react`, `react-dom`, `react-native`, `react-native-reanimated`, `react-native-worklets` and `react-native-svg` to exact versions, so Dependabot ignores them (`.github/dependabot.yml`). Move them with `npx expo install --fix`, then confirm with `npx expo-doctor`. Majors move together at the next SDK upgrade. Most `npm audit` findings are build tooling (Expo CLI, Metro) rather than code that ships in the app.
 
 ## Installing on a device
 

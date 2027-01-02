@@ -14,7 +14,7 @@ updates:
       # Majors move with the Expo SDK; upgrade them together by hand.
       - dependency-name: "expo*"
         update-types: ["version-update:semver-major"]
-      # Expo SDK 57 pins these to exact versions and expo-doctor fails on any other, so no
+      # The Expo SDK pins these to exact versions and expo-doctor fails on any other, so no
       # update type is safe. They move with `npx expo install --fix` at an SDK patch.
       - dependency-name: "react"
       - dependency-name: "react-dom"

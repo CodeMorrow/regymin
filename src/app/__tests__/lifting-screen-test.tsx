@@ -206,7 +206,7 @@ describe('the Lifting screen', () => {
     const dots = screen.getByLabelText(/^Exercise 1 of/).children as unknown as { props: { style: unknown } }[];
     const style = StyleSheet.flatten(dots[1].props.style as ViewStyle);
     expect(style).toMatchObject({ backgroundColor: 'transparent', borderWidth: 1 });
-    expect(style.borderColor).toBeTruthy();
+    expect(style?.borderColor).toBeTruthy();
   });
 
   describe('after midnight', () => {
