@@ -145,8 +145,11 @@ describe('the weekly review, as numbers', () => {
     await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2)] });
     const training = screen.getByText(/✗\s+Training/);
     expect(training.props.accessibilityLabel).toMatch(/^Not met: Training/);
-    // Nothing eaten was logged, so the other two have no verdict.
-    for (const mark of screen.getAllByText(/^—\s/)) expect(mark.props.accessibilityLabel).toMatch(/^No data: /);
+  });
+
+  it('says No data to VoiceOver for a rule with no target to score', async () => {
+    await renderReview({ settings: { ...SETTINGS, heightInches: null as never, age: null as never } });
+    expect(screen.getByText(/—\s+Protein/).props.accessibilityLabel).toMatch(/^No data: Protein/);
   });
 
   it('says Met to VoiceOver for a rule that was met', async () => {
