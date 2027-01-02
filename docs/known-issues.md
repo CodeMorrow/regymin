@@ -115,6 +115,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | On Log, typed and unsaved input survived a restore or Reset, and Save wrote the whole old form over the restored day; a Save or Clear still queued behind one did the same. The form is now dropped and reloaded, and a queued write refuses and says so. Not tried on a device | #49 |
 | — | There was no way to delete the cloud backup from the app (audit 2027-01-01 finding 4). The Cloud backup card now has *Delete cloud backup*, which asks first. After a timeout the delete may have landed although the card says the backup is still there. Not run against Firestore or tried on a device | #58 |
 | — | Large text sizes broke every tab: words split mid-way, numbers truncated to "2…" (audit 2027-01-01 finding 9, seen on a simulator). Text now grows to 1.4x at most, so someone who needs more does not get it. Not tried on a device; exercise, review and finisher screens and the water card were not looked at | #59 |
+| — | On Schedule, *When* was taller than *Where* (only it has a hint) and the "the garage" placeholder was cut off. The two are now stacked, each full width. Not looked at on a device | #60 |
 
 ## Open: defects and risks
 
