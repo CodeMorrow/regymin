@@ -74,6 +74,7 @@ jest.mock('@/db/queries', () => ({
   updateSettings: jest.fn(),
   resetAllData: jest.fn(),
   setReminderTimes: jest.fn(),
+  setWaterSettings: jest.fn(),
   setHealthSyncEnabled: jest.fn(),
   serializeWrite: jest.fn((task: () => Promise<unknown>) => task()),
 }));
@@ -617,6 +618,120 @@ describe('the Settings screen', () => {
 
     await waitFor(() => expect(mocked.setReminderTimes).toHaveBeenCalledWith(mockDb, { dailyMin: null, weeklyMin: null }));
     expect(reminders.ensureReminderPermission).not.toHaveBeenCalled();
+  });
+
+  describe('with notifications blocked (audit 2027-01-01 #5)', () => {
+    const BOTH = { ...SETTINGS, dailyReminderMin: 20 * 60, weeklyReminderMin: 9 * 60 };
+    beforeEach(() => {
+      mocked.getSettings.mockResolvedValue(BOTH);
+      reminders.ensureReminderPermission.mockResolvedValue(false);
+      reminders.getReminderPermission.mockResolvedValue(false);
+    });
+
+    it.each([
+      ['Log today', { dailyMin: null, weeklyMin: 9 * 60 }],
+      ['Weekly review', { dailyMin: 20 * 60, weeklyMin: null }],
+    ])('switches %s off while the other stays on, and still says iOS is blocking', async (label, times) => {
+      await renderReminders();
+
+      await fireEvent(screen.getByLabelText(label), 'valueChange', false);
+
+      await waitFor(() => expect(mocked.setReminderTimes).toHaveBeenCalledWith(mockDb, times));
+      await waitFor(() => expect(screen.getByLabelText(label).props.value).toBe(false));
+      expect(reminders.ensureReminderPermission).not.toHaveBeenCalled();
+      expect(screen.getByText(/blocking notifications/)).toBeTruthy();
+    });
+
+    it('takes the note away once the last reminder is off', async () => {
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+      await renderReminders();
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+
+      await fireEvent(screen.getByLabelText('Log today'), 'valueChange', false);
+
+      await waitFor(() => expect(screen.queryByText(/blocking notifications/)).toBeNull());
+    });
+
+    it('keeps the note when water reminders are still on after the last timed one goes off', async () => {
+      mocked.getSettings.mockResolvedValue({
+        ...SETTINGS,
+        dailyReminderMin: 20 * 60,
+        waterGoalOz: 90,
+        waterReminders: true,
+      });
+      await renderReminders();
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+
+      await fireEvent(screen.getByLabelText('Log today'), 'valueChange', false);
+
+      await waitFor(() => expect(screen.getByLabelText('Log today').props.value).toBe(false));
+      expect(screen.getByText(/blocking notifications/)).toBeTruthy();
+    });
+
+    it('takes the note away when water reminders, the last ones on, go off', async () => {
+      health.isHealthAvailable.mockReturnValue(true); // or the Water card leaves with the switch
+      mocked.getSettings.mockResolvedValue({ ...SETTINGS, waterGoalOz: 90, waterReminders: true });
+      await renderReminders();
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+
+      await fireEvent(screen.getByLabelText('Water reminders'), 'valueChange', false);
+
+      await waitFor(() => expect(screen.queryByText(/blocking notifications/)).toBeNull());
+    });
+
+    it.each([
+      ['daily', { dailyReminderMin: 20 * 60 }],
+      ['weekly', { weeklyReminderMin: 9 * 60 }],
+    ])('keeps the note when water reminders go off and the %s one is still on', async (_, timed) => {
+      health.isHealthAvailable.mockReturnValue(true); // or the Water card leaves with the switch
+      mocked.getSettings.mockResolvedValue({
+        ...SETTINGS,
+        ...timed,
+        waterGoalOz: 90,
+        waterReminders: true,
+      });
+      await renderReminders();
+      expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+
+      await fireEvent(screen.getByLabelText('Water reminders'), 'valueChange', false);
+
+      await waitFor(() => expect(screen.getByLabelText('Water reminders').props.value).toBe(false));
+      expect(screen.getByText(/blocking notifications/)).toBeTruthy();
+    });
+
+    it('says nothing about blocking after a change when iOS is delivering', async () => {
+      reminders.getReminderPermission.mockResolvedValue(true);
+      await renderReminders();
+
+      await fireEvent.press(screen.getByLabelText('Log today half an hour later'));
+
+      await waitFor(() => expect(schedule.rescheduleReminders).toHaveBeenCalled());
+      expect(screen.queryByText(/blocking notifications/)).toBeNull();
+    });
+
+    it('changes the time of a reminder already on without asking', async () => {
+      await renderReminders();
+
+      await fireEvent.press(screen.getByLabelText('Log today half an hour later'));
+
+      await waitFor(() =>
+        expect(mocked.setReminderTimes).toHaveBeenCalledWith(mockDb, { dailyMin: 20 * 60 + 30, weeklyMin: 9 * 60 })
+      );
+      expect(reminders.ensureReminderPermission).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Log today', { ...SETTINGS, weeklyReminderMin: 9 * 60 }],
+      ['Weekly review', { ...SETTINGS, dailyReminderMin: 20 * 60 }],
+    ])('still asks before switching %s on beside the other', async (label, settings) => {
+      mocked.getSettings.mockResolvedValue(settings);
+      await renderReminders();
+
+      await fireEvent(screen.getByLabelText(label), 'valueChange', true);
+
+      await waitFor(() => expect(reminders.ensureReminderPermission).toHaveBeenCalledTimes(1));
+      expect(mocked.setReminderTimes).not.toHaveBeenCalled();
+    });
   });
 
   it('steps a reminder by half an hour, and wraps rather than sticking', async () => {
