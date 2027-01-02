@@ -27,7 +27,7 @@ import { consistencyExplainer, loggingConsistency } from '@/lib/consistency';
 import { formatDay } from '@/lib/dates';
 import { DELOAD_EVERY_WEEKS, deloadDates, deloadPlan, deloadStatus } from '@/lib/deload';
 import { goalProgress, goalSteps, isGainGoal, nextMilestone } from '@/lib/goal';
-import { strengthSignal, strengthTrends } from '@/lib/strength';
+import { newBests, strengthSignal, strengthTrends } from '@/lib/strength';
 import { hardRunBeforeDeadlifts, longRunBeforeDeadlifts } from '@/lib/weekly';
 
 export default function DashboardScreen() {
@@ -63,6 +63,7 @@ export default function DashboardScreen() {
   const deloaded = useMemo(() => deloadDates(trainingDates), [trainingDates]);
   const trends = useMemo(() => strengthTrends(lifts, { excludeDates: deloaded }), [lifts, deloaded]);
   const strength = strengthSignal(trends, phase, today);
+  const lastBest = useMemo(() => newBests(lifts).at(-1), [lifts]);
   // Read from every training day, not the fetch window: a long streak would truncate and put
   // the cycle out of step with the training that produced it.
   const deloadNow = useMemo(() => deloadStatus(trainingDates, today), [trainingDates, today]);
@@ -139,7 +140,7 @@ export default function DashboardScreen() {
           <ThemedView
             style={styles.goal}
             accessible
-            accessibilityLabel={`${sinceStart}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}${milestone != null ? `, next milestone ${milestone} pounds, ${milestoneLeft} away` : ''}${stepsDone ? `, ${stepsDone}` : ''}`}>
+            accessibilityLabel={`${sinceStart}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}${milestone != null ? `, next milestone ${milestone} pounds, ${milestoneLeft} away` : ''}${stepsDone ? `, ${stepsDone}` : ''}${lastBest ? `, latest best ${lastBest.exerciseName} ${lastBest.lb} pounds estimated max on ${formatDay(lastBest.date, { year: lastBest.date.slice(0, 4) !== today.slice(0, 4) })}` : ''}`}>
             {progress != null ? (
               <ThemedView type="backgroundSelected" style={styles.track}>
                 <ThemedView style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: theme.goal }]} />
@@ -164,6 +165,11 @@ export default function DashboardScreen() {
             {stepsDone ? (
               <ThemedText type="small" themeColor="textSecondary">
                 {stepsDone}
+              </ThemedText>
+            ) : null}
+            {lastBest ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {`Best: ${lastBest.exerciseName}, ${lastBest.lb} lb est. max on ${formatDay(lastBest.date, { year: lastBest.date.slice(0, 4) !== today.slice(0, 4) })}`}
               </ThemedText>
             ) : null}
           </ThemedView>

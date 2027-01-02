@@ -177,6 +177,35 @@ function directionOf(changePct: number): LiftTrend['direction'] {
 }
 
 /**
+ * Every day a lift's estimated max, in whole pounds, beat all its earlier days; oldest first, and on one
+ * day the biggest jump last. Worked out from history, so a best stays one however the lift goes after.
+ * Read from the sets as logged: a rating left in the tank is a claim, not a lift.
+ */
+export function newBests(lifts: readonly StrengthSet[]): { date: string; exerciseName: string; lb: number }[] {
+  const days = new Map<string, Map<string, number>>();
+  for (const lift of lifts) {
+    const estimate = bestSetE1RM({ ...lift, rir: null });
+    if (estimate == null) continue;
+    const day = days.get(lift.date) ?? new Map<string, number>();
+    day.set(lift.exerciseName, Math.max(day.get(lift.exerciseName) ?? 0, Math.round(estimate)));
+    days.set(lift.date, day);
+  }
+  const best = new Map<string, number>();
+  const found: { date: string; exerciseName: string; lb: number }[] = [];
+  for (const date of [...days.keys()].sort()) {
+    const jumps: { exerciseName: string; lb: number; gain: number }[] = [];
+    for (const [exerciseName, lb] of days.get(date)!) {
+      const before = best.get(exerciseName);
+      if (before != null && lb > before) jumps.push({ exerciseName, lb, gain: lb / before });
+      best.set(exerciseName, Math.max(before ?? 0, lb));
+    }
+    jumps.sort((a, b) => a.gain - b.gain);
+    for (const { exerciseName, lb } of jumps) found.push({ date, exerciseName, lb });
+  }
+  return found;
+}
+
+/**
  * A trend per exercise, most concerning first.
  *
  * Falling lifts sort to the top because they are the ones to act on; a list that opened

@@ -10,6 +10,8 @@ import { Spacing } from '@/constants/theme';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
 import { DEFAULT_DEFICIT_CALORIES, formatWeight, type WeeklyReview } from '@/lib/calculations';
 import { formatDay } from '@/lib/dates';
+import { newBests } from '@/lib/strength';
+import { weekEndOf } from '@/lib/weekly';
 
 /** Verbatim from the tracking system's weekly review. The rest are answered by the numbers
  *  shown above them; these are the ones only you can answer, so they stay as prompts. */
@@ -20,18 +22,26 @@ const REFLECTION_QUESTIONS = [
 ];
 
 export default function ReviewScreen() {
-  const { review, settings, loadFailed, reload } = useDashboardData();
+  const { review, settings, lifts, loadFailed, reload } = useDashboardData();
+  // The lifting bests set in the week under review.
+  const bests = review
+    ? newBests(lifts)
+        .filter((b) => b.date >= review.week.weekStart && b.date <= weekEndOf(review.week.weekStart))
+        // A lift that went up twice is named once, at where it ended the week.
+        .reduce((last, b) => last.set(b.exerciseName, b.lb), new Map<string, number>())
+    : new Map<string, number>();
+  const newBest = [...bests].map(([name, lb]) => `${name} ${lb} lb`).join(', ');
 
   return (
     <Screen topInset={false}>
       <Stack.Screen options={{ title: review ? `Week of ${formatDay(review.week.weekStart)}` : 'Weekly review' }} />
       {loadFailed ? <LoadFailure what="your numbers" savingPaused={false} onRetry={reload} /> : null}
-      {review ? <WeeklyReviewSection review={review} deficit={settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} /> : null}
+      {review ? <WeeklyReviewSection review={review} deficit={settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} newBest={newBest} /> : null}
     </Screen>
   );
 }
 
-function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; deficit: number }) {
+function WeeklyReviewSection({ review, deficit, newBest }: { review: WeeklyReview; deficit: number; newBest: string }) {
   const change = review.week.changeFromPriorWeek;
   const waist = review.week.avgWaist;
   const waistChange = review.week.waistChangeFromPriorWeek;
@@ -76,6 +86,11 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
         {trend && (
           <ThemedText type="small" themeColor="textSecondary">
             {trend}
+          </ThemedText>
+        )}
+        {newBest !== '' && (
+          <ThemedText type="smallBold" themeColor="goal">
+            New best: {newBest} est. max.
           </ThemedText>
         )}
         {review.runRamp && (
