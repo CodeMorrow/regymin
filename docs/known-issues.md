@@ -195,7 +195,7 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - An older build opens a newer database without complaint (`schema.ts`). *unverified.*
 
 **Water and reminders**
-- A refused reminder is said only on the Reminders switches and after a restore; Today's *Turn on*, a Settings save and the launch check still only log it, and the note goes when the screen reloads.
+- A refused reminder is said only on the Reminders switches and after a restore; Today's *Turn on*, a Settings save, the launch check, and the saves and drinks logged from Today and Log still only log it, and the note goes when the screen reloads.
 - The Settings *Apple Health* row opens the top of Reminders. *unverified.*
 
 **Wording and looks**

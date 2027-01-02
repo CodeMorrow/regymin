@@ -404,7 +404,7 @@ function ReminderRow({
           disabled={disabled}
           accessibilityLabel={label}
           trackColor={{ true: theme.accent, false: theme.border }}
-              ios_backgroundColor={theme.border}
+          ios_backgroundColor={theme.border}
         />
       </ThemedView>
     </ThemedView>

@@ -145,8 +145,13 @@ describe('the weekly review, as numbers', () => {
     await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2)] });
     const training = screen.getByText(/✗\s+Training/);
     expect(training.props.accessibilityLabel).toMatch(/^Not met: Training/);
-    for (const mark of screen.queryAllByText(/^—\s/)) expect(mark.props.accessibilityLabel).toMatch(/^No data: /);
-    for (const mark of screen.queryAllByText(/^✓\s/)) expect(mark.props.accessibilityLabel).toMatch(/^Met: /);
+    // Nothing eaten was logged, so the other two have no verdict.
+    for (const mark of screen.getAllByText(/^—\s/)) expect(mark.props.accessibilityLabel).toMatch(/^No data: /);
+  });
+
+  it('says Met to VoiceOver for a rule that was met', async () => {
+    await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2), weekDay(1, 4)] });
+    expect(screen.getByText(/✓\s+Training/).props.accessibilityLabel).toMatch(/^Met: Training/);
   });
 
   it('says two of three when two of three sessions were done, not "complete"', async () => {

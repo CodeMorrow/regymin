@@ -1778,6 +1778,16 @@ describe('restoring from a database file', () => {
     expect(await screen.findByText(/restored, but the reminders could not be updated/)).toBeTruthy();
   });
 
+  it('says iOS is blocking them, not the general line, when they are also not scheduled', async () => {
+    reminders.ensureReminderPermission.mockResolvedValueOnce(false);
+    schedule.rescheduleReminders.mockResolvedValueOnce(false);
+    mocked.getSettings.mockResolvedValue({ ...SETTINGS, dailyReminderMin: 20 * 60 });
+    const [, , buttons] = await press();
+    await confirm(buttons!);
+    expect(await screen.findByText(/blocking notifications/)).toBeTruthy();
+    expect(screen.queryByText(/reminders could not be updated/)).toBeNull();
+  });
+
   it('reads the restored settings for the reminders in its turn on the queue (item 46b)', async () => {
     let release = () => {};
     mockRestore.mockImplementation(async () => {
