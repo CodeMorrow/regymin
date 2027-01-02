@@ -120,6 +120,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | 58 (part) | Skipping one of two runs shrank later suggestions, and the *Long run yesterday* note needed three earlier runs. Suggestions now have a floor and the note needs two (owner's choices, 2027-01-02); the rest of 58 is still open below | #67 |
 | 57 | Log could show or save water from before a drink logged mid-read; the Water card kept the old day past midnight when left open; a drink still waiting on Health at a restore or Reset was offered for *Undo*. Not tried on a device | #68 |
 | 55 (part) | Water reminders cancelled at the goal came back when today's water could not be read | #68 |
+| 46a | A step sample spanning midnight counted whole on both days. It is now shared between them by time, as if the steps were spread evenly, so each side is an estimate; saved days keep their figure. Not checked against a real sample on a device | #69 |
 
 ## Open: defects and risks
 
@@ -136,6 +137,8 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 **56. Rolling back an over-the-air update does not roll back the database.** `migrateDbIfNeeded` returns early when the file's `user_version` is newer than the code's, so older JavaScript (an update rolled back, or the automatic fallback after a failed launch) runs against a newer layout without saying so. Treat an update that adds a migration as one-way, or ship it in a build. The pre-upgrade copy (#32) brings the rows back, but *Restore from file* leaves the newer layout in place. Nothing about updates has run on a device. *Known: read.*
 
 **58. Run suggestions still shrink for someone who runs far fewer days than scheduled.** The floor under a suggestion is held to 1.5 average weeks across the scheduled run days, so below about two thirds of them it falls with the average (3 run days, 1 run a week: 3.6 mi to 0.1 over 16 weeks, simulated). The other side of the same floor: following every suggestion with more run days than before raises the week repeatedly (10 mi to 15, 17, 19), and the review reports such weeks as a jump. Setting Schedule to the days actually run avoids both, except below about 1.3 runs a week, where no setting stops the shrinking (suggestions need two run days). Kept as is, owner's call 2027-01-02. *Review (simulation).*
+
+**61. Where daylight saving skips midnight, one hour of Health samples counts on two days.** `dayBounds` adds a calendar day to the start, so in a zone like America/Santiago that day's window runs from 01:00 to 01:00 while the next starts at 00:00. *Review (probe); not introduced by #69.*
 
 **Smaller defects**
 - Whether the goal is above or below you is read from the starting weight. With none saved, or after a cut when the goal is raised above your current weight but stays under the old starting weight, Today still reads *past goal*; set the starting weight to where the gain begins. The reverse also holds: cutting from above the goal with an old starting weight below it (150, goal 170, now 185) reads as a gain, so Today says *past goal* with no milestone; set the starting weight to where the cut begins. The goal steps count follows the same reading, so in either case it can call steps done that you have not made. *Last reached* and the review's *Reached* line count only since the average or a single weigh-in was last at or behind the starting weight (#64): nothing shows if neither ever was (a start you never weighed and never averaged), and one reading back at the start forgets earlier steps; those the average has still passed are then dated again. Steps from an older phase also still show while no weigh-in or 7-day average since that phase has been at or behind the new start (say, a cut start typed above anything you have weighed since); only a stored goal start date would close that. *review.*
@@ -159,8 +162,6 @@ None open.
 None open.
 
 ### P3
-
-**46a. A step sample spanning midnight counts whole on both days.** Quantity queries are not `strictStartDate` (`health-source.ts:193`). Split from 46 (2026-12-01). *Read; needs a device.*
 
 **52. `npm audit --omit=dev` reports 35 advisories (1 critical, 6 high, 28 moderate), and only one high reaches the app.** That one is `decode-uri-component` under `query-string` 7, which `expo-router` uses to parse incoming links: a crafted, malformed percent-encoding in a `regymin://` link could stall the parse. Only this phone's own app would stall; no data is exposed or changed. The fix needs `expo-router` 58, which means the SDK 58 upgrade, so it waits for that. The critical (`cross-spawn`) and the other highs (`image-size` under the React Native CLI plugin, `ws` under `@expo/cli`, `minimatch` under `@expo/fingerprint` in the Expo CLI) are in build and dev tooling on the Mac, not in the bundle. Check at the next SDK upgrade, and whether `npm audit fix` without `--force` clears the tooling ones. Found by an audit on 2026-12-12. *Read (dependency tree); the link stall is not reproduced.*
 

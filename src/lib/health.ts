@@ -126,6 +126,29 @@ export interface SleepSample {
 }
 
 /**
+ * Cuts each sample to the window, with the share of its quantity that falls inside, as if spread evenly over
+ * its duration. A query returns anything that overlaps a day, so a sample over midnight would count on both.
+ */
+export function clipToWindow(samples: readonly QuantitySample[], from: Date, to: Date): QuantitySample[] {
+  return samples.flatMap((s) => {
+    const start = Date.parse(s.start);
+    const end = Date.parse(s.end);
+    const inFrom = Math.max(start, from.getTime());
+    const inTo = Math.min(end, to.getTime());
+    // No length, or no readable one: nothing to share out.
+    if (!(end > start) || (inFrom === start && inTo === end)) return s;
+    // Only touching the window: nothing of it belongs to this day, which is not the same as 0.
+    if (inTo <= inFrom) return [];
+    return {
+      ...s,
+      quantity: (s.quantity * (inTo - inFrom)) / (end - start),
+      start: new Date(inFrom).toISOString(),
+      end: new Date(inTo).toISOString(),
+    };
+  });
+}
+
+/**
  * Daily total for a cumulative type (steps, dietary energy, protein, water).
  *
  * Each moment is counted once. Wearing a Watch while carrying the phone records the same walk twice,

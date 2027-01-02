@@ -15,6 +15,7 @@ import {
   type HealthDay,
   type QuantitySample,
   type RunWorkout,
+  clipToWindow,
 } from '@/lib/health';
 
 import { makeEntry } from './fixtures';
@@ -789,4 +790,9 @@ describe('describeHealthCheck', () => {
       'Today: could not read weight, steps and runs'
     );
   });
+});
+
+it('leaves a sample with an unreadable window for sumQuantity to count whole', () => {
+  const sample = { quantity: 12, date: '2026-03-10T12:00:00.000Z', start: '', end: '', source: 'x', fromWatch: false };
+  expect(clipToWindow([sample], new Date(2026, 2, 10), new Date(2026, 2, 11))).toEqual([sample]);
 });
