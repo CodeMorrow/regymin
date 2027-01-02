@@ -709,6 +709,40 @@ it('gives a step reached in an earlier year its year', async () => {
   expect(screen.getByLabelText(new RegExp(`last reached 225 pounds on ${on}`))).toBeTruthy();
 });
 
+describe('the last lifting best', () => {
+  it('is named with its date, and said aloud with the goal', async () => {
+    mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(14, 224));
+    mocked.getFirstEntryDate.mockResolvedValue(ago(13));
+    mocked.listLiftSets.mockResolvedValue([
+      liftSet({ date: ago(16), weight: 190, reps: '1' }),
+      liftSet({ date: ago(9), weight: 200, reps: '1' }),
+      liftSet({ date: ago(2), weight: 215, reps: '1' }),
+    ]);
+    await renderDashboard();
+    const name = liftSet({ date: ago(2) }).exerciseName;
+    expect(await screen.findByText(`Best: ${name}, 215 lb est. max on ${formatDay(ago(2), { year: ago(2).slice(0, 4) !== ago(0).slice(0, 4) })}`)).toBeTruthy();
+    expect(screen.getByLabelText(new RegExp(`latest best ${name} 215 pounds`))).toBeTruthy();
+  });
+
+  it('is not claimed from a single session', async () => {
+    lifted([ago(2)]);
+    await renderDashboard();
+    await screen.findByText('Today');
+    expect(screen.queryByText(/est\. max on/)).toBeNull();
+  });
+});
+
+it('gives a best from an earlier year its year', async () => {
+  mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(14, 224));
+  mocked.getFirstEntryDate.mockResolvedValue(ago(13));
+  mocked.listLiftSets.mockResolvedValue([
+    liftSet({ date: ago(800), weight: 200, reps: '1' }),
+    liftSet({ date: ago(730), weight: 215, reps: '1' }),
+  ]);
+  await renderDashboard();
+  expect(await screen.findByText(new RegExp(formatDay(ago(730), { year: true })))).toBeTruthy();
+});
+
 describe('the reminder prompt', () => {
   const OFF = 'Reminders are off on this phone';
 

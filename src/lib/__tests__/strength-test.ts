@@ -11,6 +11,8 @@ import {
   strengthSignal,
   strengthTrends,
   type LiftTrend,
+  newBests,
+  type StrengthSet,
 } from '@/lib/strength';
 import type { TrainingPhase } from '@/lib/targets';
 
@@ -654,5 +656,62 @@ describe('two programs on one date (item 30a)', () => {
     expect(trend.current).toBeCloseTo(105 * (1 + 8 / 30));
     expect(trend.loggedCurrent).toBeCloseTo(110 * (1 + 5 / 30));
     expect(trend.rated).toBe(3);
+  });
+});
+
+describe('newBests', () => {
+  const set = (date: string, weight: number | null, over: Partial<StrengthSet> = {}): StrengthSet => ({
+    date,
+    exerciseName: 'Deadlift',
+    weight,
+    loadLabel: null,
+    reps: '1',
+    assisted: false,
+    rir: null,
+    ...over,
+  });
+
+  it('dates each session that beat everything before it, the first being only a starting point', () => {
+    const lifts = [set('2026-03-01', 200), set('2026-03-08', 210), set('2026-03-15', 205), set('2026-03-22', 220)];
+    expect(newBests(lifts)).toEqual([
+      { date: '2026-03-08', exerciseName: 'Deadlift', lb: 210 },
+      { date: '2026-03-22', exerciseName: 'Deadlift', lb: 220 },
+    ]);
+  });
+
+  it('is not one for matching the best, or for a fraction of a pound', () => {
+    const lifts = [set('2026-03-01', 200), set('2026-03-08', 200), set('2026-03-15', 200.4)];
+    expect(newBests(lifts)).toEqual([]);
+  });
+
+  it('reads the sets as logged, whatever was said to be left in the tank', () => {
+    const lifts = [set('2026-03-01', 200, { reps: '5' }), set('2026-03-08', 200, { reps: '5', rir: 3 })];
+    expect(newBests(lifts)).toEqual([]);
+  });
+
+  it('keeps each exercise to itself, takes a day once, and puts the biggest jump of a day last', () => {
+    const bench = { exerciseName: 'Bench' };
+    const lifts = [
+      set('2026-03-08', 150, bench),
+      set('2026-03-08', 230),
+      set('2026-03-08', 240),
+      set('2026-03-08', 225),
+      set('2026-03-01', 100, bench),
+      set('2026-03-01', 200),
+    ];
+    expect(newBests(lifts)).toEqual([
+      { date: '2026-03-08', exerciseName: 'Deadlift', lb: 240 },
+      { date: '2026-03-08', exerciseName: 'Bench', lb: 150 },
+    ]);
+  });
+
+  it('measures against the best so far, not the last session', () => {
+    const lifts = [set('2026-03-01', 200), set('2026-03-08', 220), set('2026-03-15', 205), set('2026-03-22', 210)];
+    expect(newBests(lifts).map((b) => b.lb)).toEqual([220]);
+  });
+
+  it('leaves out what cannot be estimated', () => {
+    const lifts = [set('2026-03-01', 200), set('2026-03-08', 300, { assisted: true }), set('2026-03-15', null)];
+    expect(newBests(lifts)).toEqual([]);
   });
 });

@@ -88,6 +88,8 @@ Under it, *Up to about X mi next week keeps the build gradual* is 10% above the 
 
 With two or more run days, each one shows *Suggested run: X mi, easy* on Today and on today's Log run card: the same ceiling, from the four weeks before this one, split so the last run day of the week is 1.5 times each other one, unless the cap below holds both to the same figure. In a deload week it is 70% of the average. Deload weeks among those four are left out (the review's ceiling line still counts them). No run is suggested over 1.2 times your average run of the weeks counted, so the week can total less than the ceiling. Miles already run this week are not taken off. The line goes once today's run has a distance or a time, and it is never scored.
 
+*New best: Deadlift 225 lb est. max.* names each lift whose estimated 1RM, in whole pounds, beat every earlier day during the reviewed week; Today shows the latest one under the goal bar, when that bar is shown. Both read the sets as logged, ignoring reps left in the tank, so they can differ from the exercise screen.
+
 Three signals can block a calorie *cut* on the same footing, and the rationale names only the one that fired:
 
 - **Energy:** three or more low-energy days.

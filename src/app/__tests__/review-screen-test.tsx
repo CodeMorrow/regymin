@@ -177,6 +177,41 @@ describe('the weekly review, as numbers', () => {
     expect(screen.queryByText(/^Reached /)).toBeNull();
   });
 
+  const pull = (date: string, weight: number) => ({
+    date,
+    exerciseName: 'Deadlift',
+    weight,
+    loadLabel: null,
+    reps: '1',
+    assisted: false,
+    rir: null,
+  });
+
+  it('names the lifting bests set in the week under review', async () => {
+    mocked.listLiftSets.mockResolvedValue([pull(weekDay(2, 0), 200), pull(weekDay(1, 2), 215)]);
+    await renderReview();
+    expect(screen.getByText('New best: Deadlift 215 lb est. max.')).toBeTruthy();
+  });
+
+  it('names a lift that went up twice once, at its higher figure', async () => {
+    mocked.listLiftSets.mockResolvedValue([pull(weekDay(2, 0), 200), pull(weekDay(1, 0), 215), pull(weekDay(1, 2), 225)]);
+    await renderReview();
+    expect(screen.getByText('New best: Deadlift 225 lb est. max.')).toBeTruthy();
+  });
+
+  it('says bests when two lifts had one', async () => {
+    const press = (date: string, weight: number) => ({ ...pull(date, weight), exerciseName: 'Press' });
+    mocked.listLiftSets.mockResolvedValue([pull(weekDay(2, 0), 200), press(weekDay(2, 0), 100), pull(weekDay(1, 0), 215), press(weekDay(1, 2), 110)]);
+    await renderReview();
+    expect(screen.getByText('New bests: Deadlift 215 lb, Press 110 lb est. max.')).toBeTruthy();
+  });
+
+  it('leaves out a best from before or after that week', async () => {
+    mocked.listLiftSets.mockResolvedValue([pull(weekDay(3, 0), 200), pull(weekDay(2, 2), 215), pull(weekDay(0, 0), 230)]);
+    await renderReview();
+    expect(screen.queryByText(/New best/)).toBeNull();
+  });
+
   it('marks training met only when every planned session happened', async () => {
     await renderReview({ lifts: [weekDay(1, 0), weekDay(1, 2), weekDay(1, 4)] });
 

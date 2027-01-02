@@ -10,6 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
 import { DEFAULT_DEFICIT_CALORIES, formatWeight, type WeeklyReview } from '@/lib/calculations';
 import { formatDay } from '@/lib/dates';
+import { newBests } from '@/lib/strength';
 import { weekEndOf } from '@/lib/weekly';
 
 /** Verbatim from the tracking system's weekly review. The rest are answered by the numbers
@@ -21,7 +22,15 @@ const REFLECTION_QUESTIONS = [
 ];
 
 export default function ReviewScreen() {
-  const { review, settings, reached, loadFailed, reload } = useDashboardData();
+  const { review, settings, lifts, reached, loadFailed, reload } = useDashboardData();
+  // The lifting bests set in the week under review.
+  const bests = review
+    ? newBests(lifts)
+        .filter((b) => b.date >= review.week.weekStart && b.date <= weekEndOf(review.week.weekStart))
+        // A lift that went up twice is named once, at where it ended the week.
+        .reduce((last, b) => last.set(b.exerciseName, b.lb), new Map<string, number>())
+    : new Map<string, number>();
+  const newBest = [...bests].map(([name, lb]) => `${name} ${lb} lb`).join(', ');
   // The steps first reached in the week under review.
   const newSteps = review
     ? reached.filter((s) => s.date >= review.week.weekStart && s.date <= weekEndOf(review.week.weekStart)).map((s) => s.lb)
@@ -31,12 +40,12 @@ export default function ReviewScreen() {
     <Screen topInset={false}>
       <Stack.Screen options={{ title: review ? `Week of ${formatDay(review.week.weekStart)}` : 'Weekly review' }} />
       {loadFailed ? <LoadFailure what="your numbers" savingPaused={false} onRetry={reload} /> : null}
-      {review ? <WeeklyReviewSection review={review} deficit={settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} newSteps={newSteps} /> : null}
+      {review ? <WeeklyReviewSection review={review} deficit={settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} newBest={newBest} newSteps={newSteps} /> : null}
     </Screen>
   );
 }
 
-function WeeklyReviewSection({ review, deficit, newSteps }: { review: WeeklyReview; deficit: number; newSteps: number[] }) {
+function WeeklyReviewSection({ review, deficit, newBest, newSteps }: { review: WeeklyReview; deficit: number; newBest: string; newSteps: number[] }) {
   const change = review.week.changeFromPriorWeek;
   const waist = review.week.avgWaist;
   const waistChange = review.week.waistChangeFromPriorWeek;
@@ -86,6 +95,11 @@ function WeeklyReviewSection({ review, deficit, newSteps }: { review: WeeklyRevi
         {newSteps.length > 0 && (
           <ThemedText type="smallBold" themeColor="goal">
             Reached {newSteps.join(', ')} lb.
+          </ThemedText>
+        )}
+        {newBest !== '' && (
+          <ThemedText type="smallBold" themeColor="goal">
+            {newBest.includes(', ') ? 'New bests' : 'New best'}: {newBest} est. max.
           </ThemedText>
         )}
         {review.runRamp && (
