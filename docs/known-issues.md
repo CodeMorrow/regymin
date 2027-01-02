@@ -133,6 +133,8 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 
 **56. Rolling back an over-the-air update does not roll back the database.** `migrateDbIfNeeded` returns early when the file's `user_version` is newer than the code's, so older JavaScript (an update rolled back, or the automatic fallback after a failed launch) runs against a newer layout without saying so. Treat an update that adds a migration as one-way, or ship it in a build. The pre-upgrade copy (#32) brings the rows back, but *Restore from file* leaves the newer layout in place. Nothing about updates has run on a device. *Known: read.*
 
+**62. *Restore from file* probably leaves a copy of the picked database in the app's temporary area.** The file picker copies it there, and neither the restore nor *Reset all data* deletes it (`db-file.ts`). *Review of #70; unverified on a device.*
+
 **Smaller defects**
 - Whether the goal is above or below you is read from the starting weight. With none saved, or after a cut when the goal is raised above your current weight but stays under the old starting weight, Today still reads *past goal*; set the starting weight to where the gain begins. The reverse also holds: cutting from above the goal with an old starting weight below it (150, goal 170, now 185) reads as a gain, so Today says *past goal* with no milestone; set the starting weight to where the cut begins. The goal steps count follows the same reading, so in either case it can call steps done that you have not made. *Last reached* and the review's *Reached* line count only since the average or a single weigh-in was last at or behind the starting weight (#64): nothing shows if neither ever was (a start you never weighed and never averaged), and one reading back at the start forgets earlier steps; those the average has still passed are then dated again. Steps from an older phase also still show while no weigh-in or 7-day average since that phase has been at or behind the new start (say, a cut start typed above anything you have weighed since); only a stored goal start date would close that. *review.*
 - On the Log screen, the button reads *Saved* only until the next load: switching tabs and coming back reloads the day and it reads *Save* again though nothing is unsaved. Left as it is on purpose: the verb is not a claim, saving again rewrites the same row, and a button that stayed "Saved" across a reload would be claiming something the reload did not check. *review.*
@@ -205,7 +207,6 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - The `textMuted` on `backgroundSelected` colour pair is defined and unused.
 
 **Code and repository**
-- *Restore from file* probably leaves the picker's copy of the database in the app's temporary area; Reset does not delete it (`db-file.ts`). *unverified.*
 - The Firebase token responses are not shape-checked (`cloud-auth.ts`, `firebase-rest.ts`).
 - The exercise screen builds its trend from 12 rows, Today from all (`queries.ts`). *unverified.*
 - Every Settings screen loads the whole history. There is no `exercise_name` index (no real cost at this size).
