@@ -126,5 +126,5 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
-  unit: { width: 32, textAlign: 'right' },
+  unit: { minWidth: 44, textAlign: 'right' },
 });
