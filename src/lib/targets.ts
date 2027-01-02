@@ -33,8 +33,10 @@ export function rolling7DayAvg(entries: DailyEntry[], forDate: string, firstEntr
 }
 
 /**
- * The first day the 7-day average passed each step to the goal, in the order reached. Worked out from
- * history every time, so a step stays reached when the weight comes back; judged by the tenth on screen.
+ * The first day the 7-day average passed each step to the goal, in the order reached, counted since the
+ * average was last at or behind the starting weight: earlier weights belong to an earlier goal. Worked out
+ * from history every time, so a step stays reached while only some weight comes back; judged by the tenth
+ * on screen.
  */
 export function reachedSteps(
   entries: readonly DailyEntry[],
@@ -46,12 +48,13 @@ export function reachedSteps(
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
   const first = sorted[0].date;
   const up = goal > start;
-  const ahead = stepWeights(goal, start);
-  const reached: { lb: number; date: string }[] = [];
+  const steps = stepWeights(goal, start);
+  let ahead = [...steps];
+  let reached: { lb: number; date: string }[] = [];
   const window: DailyEntry[] = [];
   let next = 0;
   // Every day, not only weigh-in days: the average moves as an old figure leaves it.
-  for (let i = 0; ahead.length > 0; i++) {
+  for (let i = 0; ; i++) {
     const date = toDateKey(addDays(parseISO(first), i));
     if (date > today) break;
     while (next < sorted.length && sorted[next].date <= date) window.push(sorted[next++]);
@@ -59,6 +62,10 @@ export function reachedSteps(
     const avg = rolling7DayAvg(window, date, first);
     if (avg == null) continue;
     const shown = Number(formatWeight(avg));
+    if (up ? shown <= start : shown >= start) {
+      ahead = [...steps];
+      reached = [];
+    }
     while (ahead.length > 0 && (up ? shown >= ahead[0] : shown <= ahead[0])) reached.push({ lb: ahead.shift()!, date });
   }
   return reached;

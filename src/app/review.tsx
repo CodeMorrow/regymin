@@ -85,7 +85,7 @@ function WeeklyReviewSection({ review, deficit, newSteps }: { review: WeeklyRevi
         )}
         {newSteps.length > 0 && (
           <ThemedText type="smallBold" themeColor="goal">
-            Reached {newSteps.join(' and ')} lb for the first time.
+            Reached {newSteps.join(', ')} lb.
           </ThemedText>
         )}
         {review.runRamp && (

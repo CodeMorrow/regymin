@@ -678,7 +678,7 @@ describe('the last step reached', () => {
     mocked.getFirstEntryDate.mockResolvedValue(ago(13));
     await renderDashboard();
     // Start 230: 225 was passed on the seventh day, the first with an average.
-    expect(await screen.findByText(`Last reached: 225 lb on ${formatDay(ago(7))}`)).toBeTruthy();
+    expect(await screen.findByText(`Last reached: 225 lb on ${formatDay(ago(7), { year: ago(7).slice(0, 4) !== ago(0).slice(0, 4) })}`)).toBeTruthy();
     expect(screen.getByLabelText(new RegExp('last reached 225 pounds on'))).toBeTruthy();
   });
 
@@ -691,4 +691,13 @@ describe('the last step reached', () => {
     await screen.findByText(/lb to go/);
     expect(screen.queryByText(/Last reached/)).toBeNull();
   });
+});
+
+it('gives a step reached in an earlier year its year', async () => {
+  const entries = [...Array.from({ length: 14 }, (_, i) => entry({ date: ago(743 - i), weight: 224 })), ...weighedDays(14, 224)];
+  mocked.listDailyEntries.mockResolvedValue(entries);
+  mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(14, 224));
+  mocked.getFirstEntryDate.mockResolvedValue(ago(743));
+  await renderDashboard();
+  expect(await screen.findByText(new RegExp(`Last reached: 225 lb on .*, ${ago(737).slice(0, 4)}$`))).toBeTruthy();
 });

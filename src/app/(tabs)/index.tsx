@@ -140,7 +140,7 @@ export default function DashboardScreen() {
           <ThemedView
             style={styles.goal}
             accessible
-            accessibilityLabel={`${sinceStart}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}${milestone != null ? `, next milestone ${milestone} pounds, ${milestoneLeft} away` : ''}${stepsDone ? `, ${stepsDone}` : ''}${lastReached ? `, last reached ${lastReached.lb} pounds on ${formatDay(lastReached.date)}` : ''}`}>
+            accessibilityLabel={`${sinceStart}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}${milestone != null ? `, next milestone ${milestone} pounds, ${milestoneLeft} away` : ''}${stepsDone ? `, ${stepsDone}` : ''}${lastReached ? `, last reached ${lastReached.lb} pounds on ${formatDay(lastReached.date, { year: lastReached.date.slice(0, 4) !== today.slice(0, 4) })}` : ''}`}>
             {progress != null ? (
               <ThemedView type="backgroundSelected" style={styles.track}>
                 <ThemedView style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: theme.goal }]} />
@@ -169,7 +169,7 @@ export default function DashboardScreen() {
             ) : null}
             {lastReached ? (
               <ThemedText type="small" themeColor="textSecondary">
-                {`Last reached: ${lastReached.lb} lb on ${formatDay(lastReached.date)}`}
+                {`Last reached: ${lastReached.lb} lb on ${formatDay(lastReached.date, { year: lastReached.date.slice(0, 4) !== today.slice(0, 4) })}`}
               </ThemedText>
             ) : null}
           </ThemedView>

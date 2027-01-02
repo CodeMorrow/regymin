@@ -156,12 +156,28 @@ describe('reachedSteps', () => {
     ]);
   });
 
-  it('keeps a step reached after the weight comes back, and does not move its date', () => {
-    const entries = [...week(224, 1), ...week(240, 8), ...week(224, 15)];
+  it('keeps a step reached after some weight comes back, and does not move its date', () => {
+    const entries = [...week(224, 1), ...week(229, 8), ...week(224, 15)];
     expect(reachedSteps(entries, day(21), 210, 232)).toEqual([
       { lb: 230, date: day(7) },
       { lb: 225, date: day(7) },
     ]);
+  });
+
+  it('starts again once the average is back at the starting weight', () => {
+    const entries = [...week(224, 1), ...week(232, 8)];
+    expect(reachedSteps(entries, day(14), 210, 232)).toEqual([]);
+    expect(reachedSteps([...entries, ...week(229, 15)], day(21), 210, 232)).toEqual([{ lb: 230, date: day(19) }]);
+  });
+
+  it('counts nothing from before a gain that follows a cut', () => {
+    const entries = [...week(240, 1), ...week(200, 8), ...week(180, 15)];
+    expect(reachedSteps(entries, day(21), 190, 180)).toEqual([]);
+  });
+
+  it('counts nothing from before a second cut', () => {
+    const entries = [...week(180, 1), ...week(205, 8)];
+    expect(reachedSteps(entries, day(14), 185, 205)).toEqual([]);
   });
 
   it('reads a gain goal upward, the goal itself being the last step', () => {

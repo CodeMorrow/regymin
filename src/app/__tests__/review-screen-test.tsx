@@ -150,18 +150,29 @@ describe('the weekly review, as numbers', () => {
 
   it('says which step was reached for the first time that week', async () => {
     await renderReview();
-    expect(screen.getByText('Reached 225 lb for the first time.')).toBeTruthy();
+    expect(screen.getByText('Reached 225 lb.')).toBeTruthy();
+  });
+
+  it.each([0, 6])('names a step reached on day %i of the week', async (on) => {
+    // 226 throughout the week before; one low weigh-in takes the average past 225 that day.
+    await renderReview({ reviewed: week((d) => reviewedDay(d, { weight: d === on ? 218 : 226 })) });
+    expect(screen.getByText('Reached 225 lb.')).toBeTruthy();
+  });
+
+  it('names two steps reached in one week together', async () => {
+    await renderReview({ reviewed: week((d) => reviewedDay(d, { weight: 219 })) });
+    expect(screen.getByText('Reached 225, 220 lb.')).toBeTruthy();
   });
 
   it('says nothing about a step reached in an earlier week', async () => {
     await renderReview({ prior: week((d) => priorDay(d, { weight: 224 })) });
-    expect(screen.queryByText(/for the first time/)).toBeNull();
+    expect(screen.queryByText(/^Reached /)).toBeNull();
   });
 
   it('says nothing about a step reached after the week under review', async () => {
     // One very low Monday this week takes the average past 220 and 215.
     await renderReview({ reviewed: [...week((d) => reviewedDay(d, { weight: 226 })), entry({ date: weekDay(0, 0), weight: 150 })] });
-    expect(screen.queryByText(/for the first time/)).toBeNull();
+    expect(screen.queryByText(/^Reached /)).toBeNull();
   });
 
   it('marks training met only when every planned session happened', async () => {
