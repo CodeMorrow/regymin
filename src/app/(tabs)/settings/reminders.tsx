@@ -71,6 +71,9 @@ export default function RemindersScreen() {
     // The note follows what iOS will actually do, every time the screen loads. Never prompting.
     if (s.dailyReminderMin != null || s.weeklyReminderMin != null || s.waterReminders) {
       permissionNote().then(setReminderNote);
+    } else {
+      // With every reminder off there is nothing to allow.
+      setReminderNote(null);
     }
   }, []);
   const form = useSettings(apply);
@@ -134,9 +137,14 @@ export default function RemindersScreen() {
     setIsApplying(true);
     try {
       // Asked only when turning on: a blocked phone must not stop a new goal being saved.
-      if (reminders && !waterOn && !(await ensureReminderPermission())) {
-        setWaterNote(REMINDERS_BLOCKED_NOTE);
-        return;
+      if (reminders && !waterOn) {
+        const allowed = await ensureReminderPermission();
+        // The question has just been answered, which the note for the other reminders has to follow.
+        if (dailyReminder != null || weeklyReminder != null) setReminderNote(await permissionNote());
+        if (!allowed) {
+          setWaterNote(REMINDERS_BLOCKED_NOTE);
+          return;
+        }
       }
       if (!(await write(() => setWaterSettings(db, { goalOz, reminders }), readFrom))) return;
       form.settled();
