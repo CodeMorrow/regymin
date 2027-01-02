@@ -39,6 +39,7 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('@/db/queries', () => ({
+  listDailyEntries: jest.fn(),
   listDailyEntriesInRange: jest.fn(),
   getFirstEntryDate: jest.fn(),
   getSettings: jest.fn(),
@@ -130,6 +131,7 @@ function lifted(dates: string[], set: Partial<StrengthSet> = {}) {
 beforeEach(() => {
   jest.clearAllMocks();
   mocked.getSettings.mockResolvedValue(SETTINGS);
+  mocked.listDailyEntries.mockResolvedValue([]);
   mocked.listDailyEntriesInRange.mockResolvedValue([]);
   mocked.getFirstEntryDate.mockResolvedValue(null);
   mocked.listLiftDatesInRange.mockResolvedValue([]);
@@ -669,6 +671,42 @@ it('lifts the water field above the keyboard (audit 2027-01-01 #11)', async () =
 
   expect(drawn.mock.calls.at(-1)![0].avoidKeyboard).toBe(true);
   drawn.mockRestore();
+});
+
+describe('the last step reached', () => {
+  it('is named with its date under the goal bar', async () => {
+    const entries = weighedDays(14, 224);
+    const atStart = Array.from({ length: 7 }, (_, i) => entry({ date: ago(20 - i), weight: 230 }));
+    mocked.listDailyEntries.mockResolvedValue([...atStart, ...entries]);
+    mocked.listDailyEntriesInRange.mockResolvedValue(entries);
+    mocked.getFirstEntryDate.mockResolvedValue(ago(13));
+    await renderDashboard();
+    // Start 230: six days at 224 take the average to 225.
+    expect(await screen.findByText(`Last reached: 225 lb on ${formatDay(ago(8), { year: ago(8).slice(0, 4) !== ago(0).slice(0, 4) })}`)).toBeTruthy();
+    expect(screen.getByLabelText(new RegExp('last reached 225 pounds on'))).toBeTruthy();
+  });
+
+  it('is not claimed before one is', async () => {
+    const entries = weighedDays(14, 229);
+    mocked.listDailyEntries.mockResolvedValue(entries);
+    mocked.listDailyEntriesInRange.mockResolvedValue(entries);
+    mocked.getFirstEntryDate.mockResolvedValue(ago(13));
+    await renderDashboard();
+    await screen.findByText(/lb to go/);
+    expect(screen.queryByText(/Last reached/)).toBeNull();
+  });
+});
+
+it('gives a step reached in an earlier year its year', async () => {
+  const old = (from: number, length: number, weight: number) => Array.from({ length }, (_, i) => entry({ date: ago(from - i), weight }));
+  const entries = [...old(750, 7, 230), ...old(743, 14, 224), ...weighedDays(14, 224)];
+  mocked.listDailyEntries.mockResolvedValue(entries);
+  mocked.listDailyEntriesInRange.mockResolvedValue(weighedDays(14, 224));
+  mocked.getFirstEntryDate.mockResolvedValue(ago(743));
+  await renderDashboard();
+  const on = formatDay(ago(738), { year: true });
+  expect(await screen.findByText(`Last reached: 225 lb on ${on}`)).toBeTruthy();
+  expect(screen.getByLabelText(new RegExp(`last reached 225 pounds on ${on}`))).toBeTruthy();
 });
 
 describe('the reminder prompt', () => {
