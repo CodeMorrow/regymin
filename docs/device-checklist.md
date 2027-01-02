@@ -116,7 +116,7 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] Today with a goal weight set: *Next: N lb, X to go* names the next 5 lb step, and with a starting weight also
       set, *N of M steps done* matches what you would count. VoiceOver reads both with the goal card. Both need recent
       weigh-ins, and *Next* goes away once the next step would be the goal.
-- [ ] With a step passed, Today names it and its date under the goal bar; VoiceOver reads it with the rest of the bar.
+- [ ] With a step passed since a weigh-in or average at the starting weight, Today names it and its date under the goal bar; VoiceOver reads it with the rest of the bar.
 - [ ] A scheduled Posterior day, with yesterday's run more than 30% longer than your average (needs three runs with a
       distance in the 28 days before yesterday's): Today says *Long run yesterday, Posterior today*.
 - [ ] A completed week with over 30% more run miles than the average of the four before it (at least two of them with

@@ -180,6 +180,26 @@ describe('reachedSteps', () => {
     expect(reachedSteps([...week(180, 1), ...week(204.4, 8)], day(14), 185, 205)).toEqual([]);
   });
 
+  it('counts from a single weigh-in at the start, which a first-week average is already under', () => {
+    const entries = [...weighed([232, 231, 230, 229, 228, 227, 226]), ...week(224, 8)];
+    expect(reachedSteps(entries, day(14), 210, 232)).toEqual([
+      { lb: 230, date: day(7) },
+      { lb: 225, date: day(12) },
+    ]);
+  });
+
+  it('starts again at a single weigh-in back at the start', () => {
+    const entries = [...atStart, ...week(224, 8), ...weighed([232], 15)];
+    // Two days with no weigh-in after it do not count that one again.
+    expect(reachedSteps(entries, day(17), 210, 232)).toEqual([{ lb: 230, date: day(15) }]);
+  });
+
+  it('reads that weigh-in by the tenth, and the other way round on a gain', () => {
+    expect(reachedSteps([...weighed([231.96]), ...week(224, 2)], day(8), 210, 232)).not.toEqual([]);
+    expect(reachedSteps([...weighed([148]), ...week(161, 2)], day(8), 160, 148).map((s) => s.lb)).toEqual([150, 155, 160]);
+    expect(reachedSteps([...weighed([149]), ...week(161, 2)], day(8), 160, 148)).toEqual([]);
+  });
+
   it('judges the start by the tenth on screen too', () => {
     expect(reachedSteps([...week(231.96, 1), ...week(224, 8)], day(14), 210, 232).map((s) => s.lb)).toEqual([230, 225]);
   });
