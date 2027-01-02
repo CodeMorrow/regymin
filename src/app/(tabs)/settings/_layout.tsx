@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 /** A stack inside the Settings tab, so the tab bar stays while a sub-screen is open. */
 export default function SettingsLayout() {
   return (
-    <Stack screenOptions={{ headerBackTitle: 'Back' }}>
+    <Stack screenOptions={{ headerBackTitle: 'Back', headerTransparent: false }}>
       <Stack.Screen name="index" options={{ headerShown: false, title: 'Settings' }} />
       <Stack.Screen name="body" options={{ title: 'Body and targets' }} />
       <Stack.Screen name="schedule" options={{ title: 'Schedule' }} />

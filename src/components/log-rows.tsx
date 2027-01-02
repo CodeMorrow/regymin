@@ -1,5 +1,5 @@
 import { Children, useRef, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type TextInput, type TextInputProps } from 'react-native';
+import { Pressable, StyleSheet, View, type TextInputInstance, type TextInputProps } from 'react-native';
 
 import { Card } from '@/components/card';
 import { ThemedText } from '@/components/themed-text';
@@ -84,7 +84,7 @@ interface InputRowProps extends TextInputProps {
 /** A measurement as one line: label on the left, its input on the right. */
 export function InputRow({ label, unit, note, ...rest }: InputRowProps) {
   const theme = useTheme();
-  const input = useRef<TextInput>(null);
+  const input = useRef<TextInputInstance>(null);
   return (
     // Tapping anywhere on the line edits it. Not an accessibility element, so VoiceOver reaches the input itself.
     <Pressable accessible={false} onPress={() => input.current?.focus()} style={styles.row}>
