@@ -6,6 +6,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { Card } from '@/components/card';
 import { LoadFailure } from '@/components/load-failure';
 import { PlanCard } from '@/components/plan-card';
+import { RunSuggestion } from '@/components/run-suggestion';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -192,6 +193,8 @@ export default function DashboardScreen() {
           </ThemedView>
         </Card>
       </Pressable>
+
+      <RunSuggestion today={today} />
 
       <WaterCard today={today} />
 

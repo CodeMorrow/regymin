@@ -182,10 +182,10 @@ What is left, from the same training and behavioural review:
   and finishers beside the four weeks before. Running hard the day before deadlifts is the classic
   interference pattern, and Today only says so when a saved run yesterday was more than 30% longer
   than usual, or you marked it hard, and Posterior is scheduled.
-- **Runs have little structure.** Distance, time and, if you say, easy or hard are recorded, but
-  there is no plan. Ramping volume at the current weight is the main injury risk in the plan; the
-  weekly review names a distance about 10% above the recent average and states a jump of more than
-  30% in miles.
+- **Runs have little structure.** Distance, time and, if you say, easy or hard are recorded. With two
+  or more run days, a run day suggests a distance, all easy, but there is no goal or progression beyond
+  that. Ramping volume at the current weight is the main injury risk in the plan; the weekly review names
+  a distance about 10% above the recent average and states a jump of more than 30% in miles.
 - **One target, months away.** Today names the next 5 lb step under the goal bar and counts the
   steps already done. The non-negotiables are process-focused, which is
   right, but they are framed as compliance percentages rather than as things achieved.

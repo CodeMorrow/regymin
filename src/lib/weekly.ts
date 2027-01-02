@@ -229,6 +229,37 @@ export function nextRunCeiling(
   return (totals.reduce((a, b) => a + b, 0) * 11) / (totals.length * 1000);
 }
 
+const LONG_RUN_WEIGHT = 1.5;
+const DELOAD_RUN_SHARE = 0.7;
+
+/**
+ * Miles to suggest for `today`'s run: the week's ceiling, from the four weeks before this one, split over
+ * the run days with the last of the week 1.5 times each other one; in a deload week, 70% of the average
+ * instead. Null off a run day, with one run day, too little history, or a run already logged today. A guide
+ * only, never scored.
+ */
+export function suggestedRun(
+  entries: DailyEntry[],
+  today: string,
+  inputs: { runDays: readonly number[]; liftDates: readonly string[]; recordsFrom: string | null; deload: boolean }
+): { miles: number; long: boolean } | null {
+  const monFirst = (day: number) => (day + 6) % 7;
+  const days = inputs.runDays.map(monFirst).sort((a, b) => a - b);
+  const day = monFirst(parseISO(today).getDay());
+  if (days.length < 2 || !days.includes(day)) return null;
+  if (entries.some((e) => e.date === today && (e.runDistanceMi ?? 0) > 0)) return null;
+
+  const weekStart = startOfWeek(parseISO(today), { weekStartsOn: 1 });
+  const ceiling = nextRunCeiling(entries, toDateKey(subDays(weekStart, 7)), inputs.liftDates, inputs.recordsFrom);
+  if (ceiling == null) return null;
+
+  // The ceiling is 10% above the average, so the average is the ceiling over 1.1.
+  const week = inputs.deload ? (ceiling / 1.1) * DELOAD_RUN_SHARE : ceiling;
+  const long = day === days[days.length - 1];
+  const miles = Math.round((week * (long ? LONG_RUN_WEIGHT : 1) * 10) / (days.length - 1 + LONG_RUN_WEIGHT)) / 10;
+  return miles > 0 ? { miles, long } : null;
+}
+
 const LONG_RUN_DAYS = 28;
 const MIN_EARLIER_RUNS = 3;
 

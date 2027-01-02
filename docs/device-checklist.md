@@ -105,6 +105,7 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 
 ## Training, weigh-ins and the weekly review
 
+- [ ] With two or more run days, a run day shows the suggested distance on Today and on today's Log run card.
 - [ ] Log a week of weights (or use existing ones) and open the dashboard review. What it says matches History's
       weekly change to a tenth.
 - [ ] Lifting: tick some sets, step the date: it asks before discarding.

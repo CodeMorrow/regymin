@@ -7,7 +7,7 @@ import LogScreen from '@/app/(tabs)/log';
 import type { ProgramName } from '@/constants/exercises';
 import { bumpDataGeneration } from '@/db/data-generation';
 import { createTestDb } from '@/db/__tests__/test-db';
-import { getDailyEntry, serializeWrite, setFinisher, upsertDailyEntry } from '@/db/queries';
+import { getDailyEntry, getSettings, serializeWrite, setFinisher, updateSettings, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { formatDay, toDateKey } from '@/lib/calculations';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
@@ -125,6 +125,27 @@ describe('Log', () => {
     await waitFor(async () => expect(await day()).toBeNull());
     await reopen(<LogScreen />);
     expect(field('Weight in lb').props.value).toBe('');
+  });
+});
+
+describe('Log, on a run day', () => {
+  const now = new Date();
+  beforeEach(async () => {
+    const day = now.getDay();
+    await updateSettings(mockDb, { ...(await getSettings(mockDb)), trainingDays: [(day + 3) % 7], runDays: [day, (day + 6) % 7] });
+    for (const weeks of [1, 2, 3, 4]) {
+      await upsertDailyEntry(mockDb, { date: toDateKey(addDays(now, -7 * weeks)), runDistanceMi: 10 });
+    }
+  });
+
+  it('suggests a distance on today’s run card, and not on another day’s', async () => {
+    await render(<LogScreen />);
+    await ready();
+    expect(await screen.findByText(/^Suggested run: /)).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText('Previous day'));
+    await ready();
+    expect(screen.queryByText(/Suggested run/)).toBeNull();
   });
 });
 

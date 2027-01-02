@@ -7,6 +7,7 @@ import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { DateStepper } from '@/components/date-stepper';
 import { Field } from '@/components/field';
+import { RunSuggestion } from '@/components/run-suggestion';
 import { Screen } from '@/components/screen';
 import { SegmentedControl } from '@/components/segmented-control';
 import { ThemedText } from '@/components/themed-text';
@@ -547,6 +548,7 @@ export default function LogScreen() {
           <ThemedText type="sectionTitle" themeColor="textSecondary">
             Run
           </ThemedText>
+          {date === today ? <RunSuggestion today={date} /> : null}
           <View style={styles.runRow}>
             <View style={styles.fieldCell}>
               <Field
