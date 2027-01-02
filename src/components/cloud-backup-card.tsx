@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Alert, StyleSheet } from 'react-native';
+import { Alert, Pressable, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
@@ -17,6 +17,7 @@ import {
 } from '@/lib/cloud-backup';
 import {
   backupNow,
+  deleteCloudBackup,
   isCloudConfigured,
   loadRemoteBackup,
   restoreBackup,
@@ -47,7 +48,7 @@ export function CloudBackupCard({
   const db = useSQLiteContext();
   const [uid, setUid] = useState<string | null>(null);
   const [lastBackup, setLastBackup] = useState<string | null>(null);
-  const [busy, setBusy] = useState<null | 'signin' | 'backup' | 'restore'>(null);
+  const [busy, setBusy] = useState<null | 'signin' | 'backup' | 'restore' | 'delete'>(null);
   const [note, setNote] = useState<string | null>(null);
   const [appleAvailable, setAppleAvailable] = useState<boolean | null>(null);
   // The service rejected the sign-in: offer a new one in place of buttons that would fail again.
@@ -77,7 +78,7 @@ export function CloudBackupCard({
   /** One place that turns a thrown error into something worth reading. CloudError already
    *  carries a message written for a person; anything else is a bug and gets a generic
    *  line plus a console entry. */
-  const runCloud = async (kind: 'signin' | 'backup' | 'restore', task: () => Promise<void>) => {
+  const runCloud = async (kind: 'signin' | 'backup' | 'restore' | 'delete', task: () => Promise<void>) => {
     setBusy(kind);
     setNote(null);
     try {
@@ -162,6 +163,31 @@ export function CloudBackupCard({
       ]);
     });
 
+  const doDelete = () =>
+    runCloud('delete', async () => {
+      try {
+        await deleteCloudBackup();
+      } catch (error) {
+        if (isCancelledSignIn(error)) return;
+        if (error instanceof CloudError && error.code === 'unauthenticated') setRejected(true);
+        else console.error('Deleting the cloud backup failed:', error);
+        setNote('The backup could not be deleted. It is still there.');
+        return;
+      }
+      setLastBackup(null);
+      setNote('Cloud backup deleted. Your data on this phone is untouched.');
+    });
+
+  const handleDelete = () =>
+    Alert.alert(
+      'Delete your cloud backup?',
+      'This permanently deletes the copy stored under your Apple ID. It cannot be undone. Everything on this phone stays, and you stay signed in. The next Back up now makes a new copy.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete backup', style: 'destructive', onPress: doDelete },
+      ]
+    );
+
   const handleSignOut = () =>
     runCloud('signin', async () => {
       await signOutOfCloud();
@@ -243,6 +269,17 @@ export function CloudBackupCard({
                 Restoring replaces everything on this phone with the backup. It is not a merge, and
                 it cannot be undone.
               </ThemedText>
+              <Pressable
+                onPress={handleDelete}
+                disabled={isBusy}
+                style={({ pressed }) => [styles.delete, isBusy && styles.disabled, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel="Delete cloud backup"
+                accessibilityState={{ disabled: isBusy }}>
+                <ThemedText type="defaultBold" themeColor="danger">
+                  {busy === 'delete' ? 'Deleting…' : 'Delete cloud backup'}
+                </ThemedText>
+              </Pressable>
             </>
           )}
           <Button label="Sign out" variant="secondary" onPress={handleSignOut} disabled={isBusy} />
@@ -318,4 +355,7 @@ function isCancelledSignIn(error: unknown): boolean {
 
 const styles = StyleSheet.create({
   card: { gap: Spacing.two },
+  delete: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  disabled: { opacity: 0.4 },
+  pressed: { opacity: 0.75 },
 });

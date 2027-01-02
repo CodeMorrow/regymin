@@ -83,6 +83,7 @@ function load(options: Options = {}) {
   const rest = {
     writeBackupDocument: jest.fn(async () => {}),
     fetchBackupDocument: jest.fn(async () => null as { json: string } | null),
+    deleteBackupDocument: jest.fn(async () => {}),
   };
 
   jest.doMock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version, extra } } }));
@@ -877,5 +878,41 @@ describe('summarizeDevice', () => {
 
     expect(auth.currentSession).not.toHaveBeenCalled();
     expect(rest.fetchBackupDocument).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleteCloudBackup', () => {
+  it('deletes the stored document and forgets the last backup, leaving the phone alone', async () => {
+    const { sync, rest, auth, queries } = load();
+
+    await sync.deleteCloudBackup();
+
+    expect(rest.deleteBackupDocument).toHaveBeenCalledWith({ apiKey: 'key', projectId: 'project' }, SESSION);
+    expect(auth.recordBackupAt).toHaveBeenCalledWith('');
+    expect(queries.replaceAllData).not.toHaveBeenCalled();
+  });
+
+  it('signs in first when there is no session', async () => {
+    const { sync, auth } = load();
+    auth.currentSession.mockResolvedValue(null);
+
+    await sync.deleteCloudBackup();
+
+    expect(auth.signIn).toHaveBeenCalled();
+  });
+
+  it('keeps the last-backup time when the delete fails', async () => {
+    const { sync, rest, auth } = load();
+    rest.deleteBackupDocument.mockRejectedValue(new Error('offline'));
+
+    await expect(sync.deleteCloudBackup()).rejects.toThrow('offline');
+    expect(auth.recordBackupAt).not.toHaveBeenCalled();
+  });
+
+  it('still reports the delete as done when the keychain will not forget the time', async () => {
+    const { sync, auth } = load();
+    auth.recordBackupAt.mockRejectedValue(new Error('keychain'));
+
+    await expect(sync.deleteCloudBackup()).resolves.toBeUndefined();
   });
 });

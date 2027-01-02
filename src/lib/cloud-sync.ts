@@ -22,6 +22,7 @@ import {
 } from '@/lib/cloud-backup';
 import {
   CloudError,
+  deleteBackupDocument,
   fetchBackupDocument,
   writeBackupDocument,
   type CloudSession,
@@ -233,4 +234,12 @@ export async function restoreBackup(db: SQLiteDatabase, payload: BackupPayload):
   // replaced, so a keychain failure must not report the restore as failed; the next backup just asks.
   // A file has no time, and recording '' forgets the last one: the file may be older than the stored copy.
   await recordBackupAt(payload.createdAt).catch(() => {});
+}
+
+/** Deletes the stored copy. The device and the sign-in are left alone. */
+export async function deleteCloudBackup(): Promise<void> {
+  const config = requireConfig();
+  await deleteBackupDocument(config, await sessionOrSignIn(config));
+  // Already deleted, so a keychain failure must not report that it is still there.
+  await recordBackupAt('').catch(() => {});
 }

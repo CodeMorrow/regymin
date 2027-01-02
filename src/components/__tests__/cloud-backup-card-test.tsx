@@ -41,6 +41,7 @@ jest.mock('@/lib/cloud-sync', () => ({
   loadRemoteBackup: jest.fn(),
   restoreBackup: jest.fn(),
   summarizeDevice: jest.fn(),
+  deleteCloudBackup: jest.fn(),
 }));
 
 const mockedAuth = auth as jest.Mocked<typeof auth>;
@@ -69,6 +70,7 @@ beforeEach(() => {
   mockedSync.loadRemoteBackup.mockResolvedValue({ summary: SUMMARY, payload: PAYLOAD });
   mockedSync.restoreBackup.mockResolvedValue(undefined);
   mockedSync.summarizeDevice.mockResolvedValue(PHONE);
+  mockedSync.deleteCloudBackup.mockResolvedValue(undefined);
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -793,5 +795,85 @@ describe('restoring', () => {
     expect(await screen.findByText(/Something went wrong. Nothing on this device was changed./)).toBeTruthy();
     expect(screen.queryByText(/^Restored/)).toBeNull();
     expect(onRestored).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleting the cloud backup', () => {
+  const FAILED = 'The backup could not be deleted. It is still there.';
+  const confirmDelete = () => act(async () => confirmation().buttons.find((b) => b.text === 'Delete backup')!.onPress!());
+
+  async function askToDelete() {
+    mockedAuth.lastBackupAt.mockResolvedValue(SUMMARY.createdAt);
+    await renderSignedIn();
+    await fireEvent.press(screen.getByLabelText('Delete cloud backup'));
+  }
+
+  it('is not offered when signed out', async () => {
+    await renderCard();
+    expect(screen.queryByLabelText('Delete cloud backup')).toBeNull();
+  });
+
+  it('asks first, in the approved words, and deletes nothing until confirmed', async () => {
+    await askToDelete();
+
+    const { title, message, buttons } = confirmation();
+    expect(title).toBe('Delete your cloud backup?');
+    expect(message).toBe(
+      'This permanently deletes the copy stored under your Apple ID. It cannot be undone. Everything on this phone stays, and you stay signed in. The next Back up now makes a new copy.'
+    );
+    expect(buttons).toMatchObject([
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete backup', style: 'destructive' },
+    ]);
+    expect(mockedSync.deleteCloudBackup).not.toHaveBeenCalled();
+  });
+
+  it('says so once deleted, forgets the last backup time and stays signed in', async () => {
+    await askToDelete();
+    await confirmDelete();
+
+    expect(mockedSync.deleteCloudBackup).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Cloud backup deleted. Your data on this phone is untouched.')).toBeTruthy();
+    expect(screen.getByText('Signed in. Nothing backed up yet.')).toBeTruthy();
+    expect(screen.getByLabelText('Back up now')).toBeTruthy();
+  });
+
+  it.each([
+    ['a network failure', new CloudError('network', 'Could not reach the backup service.')],
+    ['an unexpected error', new TypeError('boom')],
+  ])('says the backup is still there after %s', async (_name, error) => {
+    mockedSync.deleteCloudBackup.mockRejectedValue(error);
+    await askToDelete();
+    await confirmDelete();
+
+    expect(screen.getByText(FAILED)).toBeTruthy();
+    expect(screen.queryByText('Signed in. Nothing backed up yet.')).toBeNull();
+  });
+
+  it('offers a new sign-in when the service rejects this one', async () => {
+    mockedSync.deleteCloudBackup.mockRejectedValue(new CloudError('unauthenticated', 'no'));
+    await askToDelete();
+    await confirmDelete();
+
+    expect(screen.getByText(FAILED)).toBeTruthy();
+    expect(screen.getByLabelText('Sign in again')).toBeTruthy();
+    expect(screen.queryByLabelText('Delete cloud backup')).toBeNull();
+  });
+
+  it('says nothing when the Apple sheet is dismissed', async () => {
+    mockedSync.deleteCloudBackup.mockRejectedValue(Object.assign(new Error('x'), { code: 'ERR_REQUEST_CANCELED' }));
+    await askToDelete();
+    await confirmDelete();
+
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('cannot be pressed while the screen asks the card to stand still', async () => {
+    mockedAuth.signedInUid.mockResolvedValue('uid-1');
+    await render(<CloudBackupCard onRestored={() => {}} disabled />);
+
+    await fireEvent.press(await screen.findByLabelText('Delete cloud backup'));
+
+    expect(Alert.alert).not.toHaveBeenCalled();
   });
 });
