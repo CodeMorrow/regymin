@@ -113,6 +113,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | Today read an average at or under the goal weight as past it, so a goal above the starting weight said *past goal* on the way up, with no milestone. Such a goal is now climbed to. Not tried on a device | #36 |
 | — | The Water card could stay on *Reading today's water…* after an older day's read came back late, and showed a failed read of one day over another; only the newest read lands now, and a failure belongs to its day | #48 |
 | — | On Log, typed and unsaved input survived a restore or Reset, and Save wrote the whole old form over the restored day; a Save or Clear still queued behind one did the same. The form is now dropped and reloaded, and a queued write refuses and says so. Not tried on a device | #49 |
+| — | There was no way to delete the cloud backup from the app (audit 2027-01-01 finding 4). The Cloud backup card now has *Delete cloud backup*, which asks first. After a timeout the delete may have landed although the card says the backup is still there. Not run against Firestore or tried on a device | #58 |
 
 ## Open: defects and risks
 
@@ -212,7 +213,7 @@ Copied from the audit, which read the code at `d4421ab`; **not re-checked since*
 - The public repo has no LICENSE (all rights reserved by default). Fine if intended.
 - Unused or test-only exports: the `hasWeightChartData` re-export, `bmi`, `metricLabel`, `metricPlaceholder`, `reconcileReminders`. `log.tsx`, `lifting.tsx` and `queries.ts` are over 500 lines.
 
-**Also open from the audit:** there is no way to delete the cloud backup from the app (finding 4; wording and placement wait on the owner). The Firebase providers and key (finding 7) are item 21; it also asks to confirm the plan carries no billing risk.
+**Also open from the audit:** the Firebase providers and key (finding 7) are item 21; it also asks to confirm the plan carries no billing risk.
 
 ## Open: decisions
 

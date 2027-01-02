@@ -3,8 +3,8 @@ import { takeFault } from '@/dev/faults';
 /**
  * Firebase Auth and Firestore over their REST APIs.
  *
- * The Firebase JS SDK is not used here on purpose. This app makes exactly three calls --
- * sign in, read one document, write one document -- and the SDK would add a large
+ * The Firebase JS SDK is not used here on purpose. This app only signs in and reads,
+ * writes or deletes one document, and the SDK would add a large
  * dependency with its own Metro resolution quirks and its own auth-persistence layer
  * duplicating the one already in this file. REST is also testable: every function below
  * either builds a request or interprets a response, so the behaviour can be pinned down
@@ -257,6 +257,13 @@ export async function fetchBackupDocument(
     };
   }
   return real;
+}
+
+export async function deleteBackupDocument(config: FirebaseConfig, session: CloudSession): Promise<void> {
+  await send(backupDocumentUrl(config, session.uid), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${session.idToken}` },
+  });
 }
 
 async function send(

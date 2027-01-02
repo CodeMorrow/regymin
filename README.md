@@ -11,7 +11,7 @@ Calorie and protein targets are **derived from your current weight**, never stor
 - Expo SDK 57, Expo Router (file-based, under `src/app`), React 19, TypeScript
 - `expo-sqlite` for data (`src/db/`), `date-fns` for dates
 - HealthKit (reads, plus the water you log), local notifications, Sign in with Apple
-- Firestore over plain REST for the cloud backup. No Firebase SDK: the app makes three calls, and `src/lib/firebase-rest.ts` builds and reads them
+- Firestore over plain REST for the cloud backup. No Firebase SDK: the app only signs in and reads, writes or deletes one document, and `src/lib/firebase-rest.ts` builds and reads them
 
 ## Getting started
 
@@ -123,6 +123,7 @@ Three ways data leaves the phone, all explicit.
 
 - One Firestore document per account at `backups/{uid}`, replaced by each backup. A backup that would replace one holding **more days or more lifts** (a new phone that has not restored yet, or one just reset), or one this build cannot read (it may be from a newer version of the app), asks first, naming both, and the old one cannot be recovered once replaced. It looks at the stored backup before it writes, and a failure to look fails the backup rather than overwriting blind. The security rule is `request.auth.uid == uid`, kept as a copy in `firestore.rules` (the console is what runs; known-issues 21); the API key identifies the project and is not a secret. A backup larger than about 900 KB is refused with a pointer to the file export.
 - **Restore is a button, a fetch, and a confirmation.** The backup is fetched and validated first, then the dialog states what is in it (days, lifts, date range), what the phone holds now in the same terms, and that everything on the phone will be replaced. Naming both is what stops an older backup passing for a newer one. Only then is the database replaced, through the write queue. It is a replace, never a merge. There is no background upload and no automatic restore, because either would need a merge strategy, and a wrong merge on a dataset with one copy cannot be undone.
+- **Delete cloud backup** asks first, then removes that document. The phone's data and the sign-in stay.
 - A backup that would lose data on restore (an entry with no date, a newer schema) is rejected whole rather than partially restored.
 - A build with no Firebase config shows the card as unavailable, and the rest of the app is unaffected.
 
