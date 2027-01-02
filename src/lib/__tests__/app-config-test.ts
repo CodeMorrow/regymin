@@ -81,6 +81,8 @@ describe('over-the-air updates', () => {
     // Anything looser can send JavaScript to a build missing the native module it calls.
     expect(config.expo).toHaveProperty('runtimeVersion', { policy: 'fingerprint' });
     expect(config.expo).toHaveProperty('updates.url', `https://u.expo.dev/${config.expo.extra.eas.projectId}`);
+    // A platform value silently wins over the policy above.
+    expect(config.expo.ios).not.toHaveProperty('runtimeVersion');
   });
 
   it.each(['preview', 'production'])('gives the %s build its own channel and variables', (name) => {
