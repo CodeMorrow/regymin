@@ -173,16 +173,26 @@ export default function BackupScreen() {
           onPress: () =>
             run(
               async () => {
-                // First, so a copy that cannot be deleted leaves everything in place and the failure true.
-                deleteUpgradeCopies();
-                setHasUpgradeCopy(false);
                 await serializeWrite(() => resetAllData(db));
+                // Only once the wipe has happened: a failed Reset must not cost the copy.
+                let copyDeleted = true;
+                try {
+                  deleteUpgradeCopies();
+                  setHasUpgradeCopy(false);
+                } catch (error) {
+                  console.error('Failed to delete the pre-upgrade copy:', error);
+                  copyDeleted = false;
+                }
                 // Clearing the columns is only half of it: the notifications are held by
                 // the OS, so a wipe that skipped this would leave the phone still asking
                 // in the evening for numbers that no longer exist.
                 await clearReminders();
                 // Nothing else on this screen changes when the data goes.
-                setExportNote('All data was reset.');
+                setExportNote(
+                  copyDeleted
+                    ? 'All data was reset.'
+                    : 'All data was reset, but the copy from before the last update could not be deleted. Reset again to remove it.'
+                );
               },
               'Reset failed',
               'Your data could not be reset. Please try again.'
@@ -243,7 +253,8 @@ export default function BackupScreen() {
             label="Export copy from before last update"
             variant="secondary"
             onPress={handleExportUpgradeCopy}
-            disabled={isExporting}
+            // Not during a Reset, which is about to delete it.
+            disabled={isExporting || isBusy}
           />
         ) : null}
         {/* Two files, not one: daily entries and lifts have different columns, and the
