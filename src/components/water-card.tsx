@@ -143,7 +143,7 @@ export function WaterCard({ today }: { today: string }) {
           <Button label="Log water" onPress={log} disabled={isBusy} />
         </ThemedView>
       </ThemedView>
-      {last ? (
+      {last && last.date === today ? (
         <ThemedView style={styles.row}>
           <ThemedText type="small" themeColor="textSecondary" style={styles.grow}>
             {`${last.oz} oz logged`}

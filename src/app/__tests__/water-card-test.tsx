@@ -76,6 +76,13 @@ it('logs the typed amount, shows the new total, and undoes it', async () => {
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 });
 
+it('offers no undo for yesterday’s drink', async () => {
+  setLastDrink({ uuid: 'drink-1', oz: 12, date: '2000-01-01', dayFailed: false });
+  await open();
+  expect(screen.queryByText('12 oz logged')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+});
+
 it('is not there without Health sync', async () => {
   await setHealthSyncEnabled(mockDb, false);
   await open();
