@@ -111,3 +111,6 @@ export const Spacing = {
  *  above the screen edge -- the old value of 50 left a pinned Save button half-covered. */
 export const BottomTabInset = Platform.select({ ios: 96, android: 88 }) ?? 0;
 export const MaxContentWidth = 800;
+
+/** How far Dynamic Type may grow text. The layouts break past about this. */
+export const MAX_FONT_SCALE = 1.4;

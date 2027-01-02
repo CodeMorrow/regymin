@@ -102,23 +102,24 @@ export default function DashboardScreen() {
       {settings ? (
       <>
       <Card style={styles.hero}>
-        <ThemedView style={styles.heroTop}>
-          <ThemedView style={styles.clear}>
+        <ThemedView style={styles.clear}>
+          {/* The badge shares the label's line: the number is too wide to have anything beside it. */}
+          <ThemedView style={styles.heroTop}>
             <ThemedText type="smallBold" themeColor="textSecondary">
               {lapsed ? 'Last 7-day average' : '7-day average'}
             </ThemedText>
-            {shownAvg != null ? (
-              <ThemedView style={styles.metricRow}>
-                <ThemedText style={styles.weight}>{formatWeight(shownAvg)}</ThemedText>
-                <ThemedText type="subtitle" themeColor="textSecondary">
-                  lb
-                </ThemedText>
+            {badge ? (
+              <ThemedView type="backgroundSelected" style={styles.badge}>
+                <ThemedText type="smallBold">{badge}</ThemedText>
               </ThemedView>
             ) : null}
           </ThemedView>
-          {badge ? (
-            <ThemedView type="backgroundSelected" style={styles.badge}>
-              <ThemedText type="smallBold">{badge}</ThemedText>
+          {shownAvg != null ? (
+            <ThemedView style={styles.metricRow}>
+              <ThemedText style={styles.weight}>{formatWeight(shownAvg)}</ThemedText>
+              <ThemedText type="subtitle" themeColor="textSecondary">
+                lb
+              </ThemedText>
             </ThemedView>
           ) : null}
         </ThemedView>
@@ -328,8 +329,9 @@ const styles = StyleSheet.create({
   hero: { gap: Spacing.three, padding: Spacing.four },
   heroTop: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: Spacing.two,
     backgroundColor: 'transparent',
   },
@@ -346,6 +348,7 @@ const styles = StyleSheet.create({
   goal: { gap: Spacing.two, backgroundColor: 'transparent' },
   goalRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'baseline',
     justifyContent: 'space-between',
     gap: Spacing.two,
