@@ -679,7 +679,7 @@ describe('the last lifting best', () => {
     ]);
     await renderDashboard();
     const name = liftSet({ date: ago(2) }).exerciseName;
-    expect(await screen.findByText(`Best: ${name}, 215 lb est. max on ${formatDay(ago(2))}`)).toBeTruthy();
+    expect(await screen.findByText(`Best: ${name}, 215 lb est. max on ${formatDay(ago(2), { year: ago(2).slice(0, 4) !== ago(0).slice(0, 4) })}`)).toBeTruthy();
     expect(screen.getByLabelText(new RegExp(`latest best ${name} 215 pounds`))).toBeTruthy();
   });
 
