@@ -853,7 +853,10 @@ describe('deleting the cloud backup', () => {
   it('says it is deleting, on screen and to VoiceOver, while it works', async () => {
     mockedSync.deleteCloudBackup.mockReturnValue(new Promise(() => {}));
     await askToDelete();
-    await confirmDelete();
+    // Not returned to act: the delete never finishes.
+    await act(async () => {
+      void confirmation().buttons.find((b) => b.text === 'Delete backup')!.onPress!();
+    });
 
     expect(screen.getByLabelText('Deleting…')).toBeTruthy();
     expect(screen.getByText('Deleting…')).toBeTruthy();
