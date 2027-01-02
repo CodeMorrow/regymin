@@ -10,6 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { useDashboardData } from '@/hooks/use-dashboard-data';
 import { DEFAULT_DEFICIT_CALORIES, formatWeight, type WeeklyReview } from '@/lib/calculations';
 import { formatDay } from '@/lib/dates';
+import { weekEndOf } from '@/lib/weekly';
 
 /** Verbatim from the tracking system's weekly review. The rest are answered by the numbers
  *  shown above them; these are the ones only you can answer, so they stay as prompts. */
@@ -20,18 +21,22 @@ const REFLECTION_QUESTIONS = [
 ];
 
 export default function ReviewScreen() {
-  const { review, settings, loadFailed, reload } = useDashboardData();
+  const { review, settings, reached, loadFailed, reload } = useDashboardData();
+  // The steps first reached in the week under review.
+  const newSteps = review
+    ? reached.filter((s) => s.date >= review.week.weekStart && s.date <= weekEndOf(review.week.weekStart)).map((s) => s.lb)
+    : [];
 
   return (
     <Screen topInset={false}>
       <Stack.Screen options={{ title: review ? `Week of ${formatDay(review.week.weekStart)}` : 'Weekly review' }} />
       {loadFailed ? <LoadFailure what="your numbers" savingPaused={false} onRetry={reload} /> : null}
-      {review ? <WeeklyReviewSection review={review} deficit={settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} /> : null}
+      {review ? <WeeklyReviewSection review={review} deficit={settings?.deficitTarget ?? DEFAULT_DEFICIT_CALORIES} newSteps={newSteps} /> : null}
     </Screen>
   );
 }
 
-function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; deficit: number }) {
+function WeeklyReviewSection({ review, deficit, newSteps }: { review: WeeklyReview; deficit: number; newSteps: number[] }) {
   const change = review.week.changeFromPriorWeek;
   const waist = review.week.avgWaist;
   const waistChange = review.week.waistChangeFromPriorWeek;
@@ -76,6 +81,11 @@ function WeeklyReviewSection({ review, deficit }: { review: WeeklyReview; defici
         {trend && (
           <ThemedText type="small" themeColor="textSecondary">
             {trend}
+          </ThemedText>
+        )}
+        {newSteps.length > 0 && (
+          <ThemedText type="smallBold" themeColor="goal">
+            Reached {newSteps.join(' and ')} lb for the first time.
           </ThemedText>
         )}
         {review.runRamp && (

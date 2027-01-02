@@ -33,7 +33,7 @@ import { hardRunBeforeDeadlifts, longRunBeforeDeadlifts } from '@/lib/weekly';
 export default function DashboardScreen() {
   const router = useRouter();
   const theme = useTheme();
-  const { today, entries, lifts, firstEntryDate, settings, trainingDates, currentAvg, lapsed, review, loadFailed, reload } =
+  const { today, entries, lifts, firstEntryDate, settings, trainingDates, currentAvg, lapsed, review, reached, loadFailed, reload } =
     useDashboardData();
 
   /** The average on show: today's, or the last one there was, which is dated on screen. */
@@ -45,6 +45,7 @@ export default function DashboardScreen() {
   const milestoneLeft = milestone != null && currentAvg != null ? formatWeight(Math.abs(currentAvg - milestone)) : null;
   const steps = goalSteps(currentAvg, settings?.goalWeight ?? null, settings?.startWeight ?? null);
   const stepsDone = steps ? `${steps.done} of ${steps.of} ${steps.of === 1 ? 'step' : 'steps'} done` : null;
+  const lastReached = reached.at(-1);
   const progress = goalProgress(shownAvg, settings?.startWeight ?? null, settings?.goalWeight ?? null);
   // Past goal is read from either; celebrating it waits for a current average.
   const pastGoal = settings ? hasReachedGoal(shownAvg, settings.goalWeight, settings.startWeight) : false;
@@ -139,7 +140,7 @@ export default function DashboardScreen() {
           <ThemedView
             style={styles.goal}
             accessible
-            accessibilityLabel={`${sinceStart}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}${milestone != null ? `, next milestone ${milestone} pounds, ${milestoneLeft} away` : ''}${stepsDone ? `, ${stepsDone}` : ''}`}>
+            accessibilityLabel={`${sinceStart}${formatWeight(Math.abs(toGo))} ${pastGoal ? 'past goal' : 'to go'}${milestone != null ? `, next milestone ${milestone} pounds, ${milestoneLeft} away` : ''}${stepsDone ? `, ${stepsDone}` : ''}${lastReached ? `, last reached ${lastReached.lb} pounds on ${formatDay(lastReached.date)}` : ''}`}>
             {progress != null ? (
               <ThemedView type="backgroundSelected" style={styles.track}>
                 <ThemedView style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: theme.goal }]} />
@@ -164,6 +165,11 @@ export default function DashboardScreen() {
             {stepsDone ? (
               <ThemedText type="small" themeColor="textSecondary">
                 {stepsDone}
+              </ThemedText>
+            ) : null}
+            {lastReached ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {`Last reached: ${lastReached.lb} lb on ${formatDay(lastReached.date)}`}
               </ThemedText>
             ) : null}
           </ThemedView>

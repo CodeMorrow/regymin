@@ -39,6 +39,7 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('@/db/queries', () => ({
+  listDailyEntries: jest.fn(),
   listDailyEntriesInRange: jest.fn(),
   getFirstEntryDate: jest.fn(),
   getSettings: jest.fn(),
@@ -127,6 +128,7 @@ function lifted(dates: string[], set: Partial<StrengthSet> = {}) {
 beforeEach(() => {
   jest.clearAllMocks();
   mocked.getSettings.mockResolvedValue(SETTINGS);
+  mocked.listDailyEntries.mockResolvedValue([]);
   mocked.listDailyEntriesInRange.mockResolvedValue([]);
   mocked.getFirstEntryDate.mockResolvedValue(null);
   mocked.listLiftDatesInRange.mockResolvedValue([]);
@@ -666,4 +668,27 @@ it('lifts the water field above the keyboard (audit 2027-01-01 #11)', async () =
 
   expect(drawn.mock.calls.at(-1)![0].avoidKeyboard).toBe(true);
   drawn.mockRestore();
+});
+
+describe('the last step reached', () => {
+  it('is named with its date under the goal bar', async () => {
+    const entries = weighedDays(14, 224);
+    mocked.listDailyEntries.mockResolvedValue(entries);
+    mocked.listDailyEntriesInRange.mockResolvedValue(entries);
+    mocked.getFirstEntryDate.mockResolvedValue(ago(13));
+    await renderDashboard();
+    // Start 230: 225 was passed on the seventh day, the first with an average.
+    expect(await screen.findByText(`Last reached: 225 lb on ${formatDay(ago(7))}`)).toBeTruthy();
+    expect(screen.getByLabelText(new RegExp('last reached 225 pounds on'))).toBeTruthy();
+  });
+
+  it('is not claimed before one is', async () => {
+    const entries = weighedDays(14, 229);
+    mocked.listDailyEntries.mockResolvedValue(entries);
+    mocked.listDailyEntriesInRange.mockResolvedValue(entries);
+    mocked.getFirstEntryDate.mockResolvedValue(ago(13));
+    await renderDashboard();
+    await screen.findByText(/lb to go/);
+    expect(screen.queryByText(/Last reached/)).toBeNull();
+  });
 });

@@ -1,4 +1,6 @@
+import type { DailyEntry } from '@/db/schema';
 import { goalProgress, goalSteps, movesTowardGoal, nextMilestone } from '@/lib/goal';
+import { reachedSteps } from '@/lib/targets';
 
 describe('how far along the goal bar is', () => {
   it('is the share of the distance from the start to the goal', () => {
@@ -136,5 +138,60 @@ describe('the steps already done', () => {
     expect(goalSteps(220, null, 250)).toBeNull();
     expect(goalSteps(220, 210, null)).toBeNull();
     expect(goalSteps(220, 210, 210)).toBeNull();
+  });
+});
+
+describe('reachedSteps', () => {
+  const day = (n: number) => `2026-03-${String(n).padStart(2, '0')}`;
+  const weighed = (weights: (number | null)[], from = 1) =>
+    weights.map((weight, i) => ({ date: day(from + i), weight }) as DailyEntry);
+  const week = (weight: number, from: number) => weighed(Array(7).fill(weight), from);
+
+  it('dates each step by the first day the 7-day average passed it', () => {
+    const entries = [...week(231, 1), ...week(224, 8), ...week(219, 15)];
+    expect(reachedSteps(entries, day(21), 210, 232)).toEqual([
+      { lb: 230, date: day(8) },
+      { lb: 225, date: day(13) },
+      { lb: 220, date: day(20) },
+    ]);
+  });
+
+  it('keeps a step reached after the weight comes back, and does not move its date', () => {
+    const entries = [...week(224, 1), ...week(240, 8), ...week(224, 15)];
+    expect(reachedSteps(entries, day(21), 210, 232)).toEqual([
+      { lb: 230, date: day(7) },
+      { lb: 225, date: day(7) },
+    ]);
+  });
+
+  it('reads a gain goal upward, the goal itself being the last step', () => {
+    expect(reachedSteps(week(161, 1), day(7), 160, 148)).toEqual([
+      { lb: 150, date: day(7) },
+      { lb: 155, date: day(7) },
+      { lb: 160, date: day(7) },
+    ]);
+  });
+
+  it('counts a day with no weigh-in, as the average on screen does, and nothing after today', () => {
+    // The 240 leaves the window on the 8th, and no one weighed that day.
+    const entries = [...weighed([240]), ...weighed([224, 224, 224, 224, 224, 224], 2)];
+    expect(reachedSteps(entries, day(8), 210, 232)).toEqual([
+      { lb: 230, date: day(7) },
+      { lb: 225, date: day(8) },
+    ]);
+    expect(reachedSteps(entries, day(7), 210, 232)).toEqual([{ lb: 230, date: day(7) }]);
+  });
+
+  it('judges by the tenth on screen, in any entry order', () => {
+    const entries = week(225.04, 1).reverse();
+    expect(reachedSteps(entries, day(7), 210, 232).map((s) => s.lb)).toEqual([230, 225]);
+  });
+
+  it('is empty without a start, a goal, a distance or a week of data', () => {
+    expect(reachedSteps(week(200, 1), day(7), null, 232)).toEqual([]);
+    expect(reachedSteps(week(200, 1), day(7), 210, null)).toEqual([]);
+    expect(reachedSteps(week(200, 1), day(7), 210, 210)).toEqual([]);
+    expect(reachedSteps(week(200, 1), day(6), 210, 232)).toEqual([]);
+    expect(reachedSteps([], day(7), 210, 232)).toEqual([]);
   });
 });

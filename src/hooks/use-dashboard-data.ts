@@ -8,6 +8,7 @@ import {
   getLastWeighInDate,
   getSettings,
   listAllLiftDates,
+  listDailyEntries,
   listDailyEntriesInRange,
   listLiftDatesInRange,
   listLiftSets,
@@ -16,6 +17,7 @@ import { serializeRead } from '@/db/write-queue';
 import type { DailyEntry, Settings } from '@/db/schema';
 import { useToday } from '@/hooks/use-today';
 import { buildWeeklyReview, rolling7DayAvg, ROLLING_AVG_WINDOW_DAYS, toDateKey } from '@/lib/calculations';
+import { reachedSteps } from '@/lib/targets';
 import type { StrengthSet } from '@/lib/strength';
 
 export const CHART_WINDOW_DAYS = 30;
@@ -43,6 +45,9 @@ export function useDashboardData() {
    *  Lifting screen -- not the dates of every logged set, which include mobility and core. */
   const [trainingDates, setTrainingDates] = useState<string[]>([]);
 
+  /** Every day, for the dates the goal's steps were first reached. */
+  const [history, setHistory] = useState<DailyEntry[]>([]);
+
   const [loadFailed, setLoadFailed] = useState(false);
   /** The newest weigh-in and the days behind it, for when nothing is recent enough to average. */
   const [lastWeighIn, setLastWeighIn] = useState<{ date: string; entries: DailyEntry[] } | null>(null);
@@ -52,14 +57,15 @@ export function useDashboardData() {
       try {
         const today = new Date();
         const rangeStart = toDateKey(subDays(today, FETCH_WINDOW_DAYS - 1));
-        const { windowEntries, first, s, lifts, allLifts, allTrainingDates, lastDate, lastEntries } = await serializeRead(async () => {
-          const [windowEntries, first, s, lifts, allLifts, allTrainingDates] = await Promise.all([
+        const { windowEntries, first, s, lifts, allLifts, allTrainingDates, allEntries, lastDate, lastEntries } = await serializeRead(async () => {
+          const [windowEntries, first, s, lifts, allLifts, allTrainingDates, allEntries] = await Promise.all([
             listDailyEntriesInRange(db, rangeStart, toDateKey(today)),
             getFirstEntryDate(db),
             getSettings(db),
             listLiftDatesInRange(db, rangeStart, toDateKey(today)),
             listLiftSets(db),
             listAllLiftDates(db),
+            listDailyEntries(db),
           ]);
           const lastDate = await getLastWeighInDate(db, toDateKey(today));
           const lastEntries = lastDate
@@ -69,11 +75,12 @@ export function useDashboardData() {
                 lastDate
               )
             : [];
-          return { windowEntries, first, s, lifts, allLifts, allTrainingDates, lastDate, lastEntries };
+          return { windowEntries, first, s, lifts, allLifts, allTrainingDates, allEntries, lastDate, lastEntries };
         });
         if (signal.cancelled) return;
         setLastWeighIn(lastDate ? { date: lastDate, entries: lastEntries } : null);
         setEntries(windowEntries);
+        setHistory(allEntries);
         setFirstEntryDate(first);
         setSettings(s);
         setLiftDates(lifts);
@@ -116,6 +123,11 @@ export function useDashboardData() {
     [entries, firstEntryDate, settings, today, liftDates]
   );
 
+  const reached = useMemo(
+    () => reachedSteps(history, today, settings?.goalWeight ?? null, settings?.startWeight ?? null),
+    [history, today, settings]
+  );
+
   // Only when there is no current average: a stale number never stands in for a fresh one.
   const lapsed = useMemo(() => {
     if (currentAvg != null || !lastWeighIn) return null;
@@ -123,5 +135,5 @@ export function useDashboardData() {
     return avg == null ? null : { ...lastWeighIn, avg };
   }, [currentAvg, lastWeighIn, firstEntryDate]);
 
-  return { today, entries, lifts, firstEntryDate, settings, trainingDates, currentAvg, lapsed, review, loadFailed, reload: () => load({ cancelled: false }) };
+  return { today, entries, lifts, firstEntryDate, settings, trainingDates, currentAvg, lapsed, review, reached, loadFailed, reload: () => load({ cancelled: false }) };
 }
