@@ -128,6 +128,28 @@ describe('ensureReminderPermission', () => {
   });
 });
 
+describe('isReminderPermissionUnasked', () => {
+  it.each([
+    ['undetermined', true],
+    ['denied', false],
+    ['granted', false],
+  ])('reads %s as %p, without prompting', async (status, expected) => {
+    const { source, notifications } = load();
+    const response = { status, granted: status === 'granted', canAskAgain: true };
+    notifications.getPermissionsAsync.mockResolvedValue(response);
+
+    expect(await source.isReminderPermissionUnasked()).toBe(expected);
+    expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('is false when the permission cannot be read', async () => {
+    const { source, notifications } = load();
+    notifications.getPermissionsAsync.mockRejectedValue(new Error('native'));
+
+    expect(await source.isReminderPermissionUnasked()).toBe(false);
+  });
+});
+
 describe('syncReminders', () => {
   const sync = (source: ReturnType<typeof load>['source'], times: { dailyMin: number | null; weeklyMin: number | null }, over = {}) =>
     source.syncReminders(times, { now: NOON, todayLogged: false, ...over });

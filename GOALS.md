@@ -193,8 +193,3 @@ What is left, from the same training and behavioural review:
   steps are recorded but never used in it. Left alone deliberately — the weekly trend
   correction measures the answer instead of predicting it — but worth revisiting now that
   run days exist.
-- **A new device has no reminders until the permission prompt is answered.** The app now compares
-  the pending notifications with the settings at launch and on returning to the foreground, and
-  fixes only what has drifted, but it never prompts: on a device that has not been asked, reminders
-  stay off until the switch is turned on and the prompt answered. Where that prompt belongs is a
-  decision rather than an oversight.

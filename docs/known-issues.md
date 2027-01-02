@@ -105,6 +105,7 @@ Keep it current: when something is fixed, move it to *Fixed* with its PR; when s
 | — | Eight surviving mutations had no test: the fewer-lifts half of the backup guard, a 404 on the upload, `deloadDates` at two lift days, and five calorie suggestion boundaries. Tests only | #20 |
 | — | The settings menu test failed in Pacific/Apia and Kiritimati: its backup instant, noon UTC, was already the next day there. It is now local noon. Tests only | #22 |
 | — | On Schedule, *When* and *Where* stayed editable during a Save and the reload afterwards replaced what was typed then; they lock now. The Settings screens are also tested over a real database (Save, the switches, Reset, restore from file) | #24 |
+| 53 | A drink logged while Log held a half-typed day was written over on Save; water *Undo* survived a restore or Reset, and still offered yesterday's drink after midnight. Not tried on a device | #62 |
 | — | On Body and targets, Schedule, and Program and kit, anything typed or picked and not saved was replaced by the stored values on tab return. It is kept now, until a Save, or a restore or Reset that replaces the data. Back still discards it. Not tried on a device | #25 |
 | — | A day's lifts had no stated read order and are now read in the order first logged (a restore renumbers them by name; the screen matches by name, so nothing shows); `reminderTriggers` no longer declares the daily time it ignored | #29 |
 | — | An upgrade changed the database with no copy of what it was; one is now saved first, exportable from Backup and export, and deleted by Reset (owner's choice, 2026-12-30). Not tried on a device; the next schema change is the first time it runs | #32 |
@@ -158,7 +159,7 @@ None open.
 
 **52. `npm audit --omit=dev` reports 35 advisories (1 critical, 6 high, 28 moderate), and only one high reaches the app.** That one is `decode-uri-component` under `query-string` 7, which `expo-router` uses to parse incoming links: a crafted, malformed percent-encoding in a `regymin://` link could stall the parse. Only this phone's own app would stall; no data is exposed or changed. The fix needs `expo-router` 58, which means the SDK 58 upgrade, so it waits for that. The critical (`cross-spawn`) and the other highs (`image-size` under the React Native CLI plugin, `ws` under `@expo/cli`, `minimatch` under `@expo/fingerprint` in the Expo CLI) are in build and dev tooling on the Mac, not in the bundle. Check at the next SDK upgrade, and whether `npm audit fix` without `--force` clears the tooling ones. Found by an audit on 2026-12-12. *Read (dependency tree); the link stall is not reproduced.*
 
-**53. A half-typed Log day can overwrite a logged drink.** Log keeps unsaved input across tab switches, so if its Water field was already filled, then a drink is logged on Today, then Save is pressed, the saved day gets the older figure. Health still has the drink. Also, the Water card left open across midnight shows the old day's total until the app is next brought forward. *Read; not reproduced.*
+**57. Water can still be out of step in narrow cases.** A Health read already in flight on Log when a notification button logs a drink can land with the figure from before it, and the Water card left in the foreground across midnight shows the old day's total, and offers that day's *Undo*, until the app is next brought forward. A notification-button drink still waiting on Health when a restore or Reset finishes is offered for *Undo* against the replaced data. *Read; not reproduced.*
 
 **55. Water reminders only know what the app has seen.** Their text, and the cancel at the goal, update when Regymin runs (a launch, coming forward, a button, a drink or a save). Water another app logs is not counted until then; a button on an old notification still logs the amount it names, as of the tap; three days without opening the app and they stop. A day with nothing recorded quotes no total. If today's water cannot be read when the app runs, reminders already cancelled at the goal come back. Only the latest drink can be undone, and that offer is gone once the app is closed. Not tried on a device: the buttons, opening from a closed app, and the Watch. *By design; unverified.*
 
@@ -187,14 +188,12 @@ Suggested sequence: 30 to 38, 40 to 43 and 46 to 49 are done (#67, #77, #78, #86
 Copied from the audit, which read the code at `d4421ab`; **not re-checked since**. Each is *review*.
 
 **Data and privacy**
-- Water *Undo* survives a restore or Reset and then subtracts from the restored day (`water.ts`).
 - Exports stay in the app's cache, including after *Reset all data*.
 - The credential write after sign-in is unguarded, and sign-out swallows a Keychain failure.
 - The Keychain items use the default accessibility.
 - An older build opens a newer database without complaint (`schema.ts`). *unverified.*
 
 **Water and reminders**
-- Water *Undo* still shows yesterday's drink after midnight (`water-card.tsx`).
 - A reminder-button failure to read settings is blamed on Apple Health (`water-responder.tsx`). *unverified.*
 - Refused notification scheduling is only logged, so a switch can show on with nothing scheduled (`reminder-source.ts`).
 - The Settings *Apple Health* row opens the top of Reminders. *unverified.*

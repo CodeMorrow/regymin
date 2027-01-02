@@ -48,7 +48,9 @@ import {
   type LogFieldKey,
   type LogForm,
   showsRun,
+  moveWater,
 } from '@/lib/log-form';
+import { subscribeDrinkMoves } from '@/lib/water';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { mergeHealthIntoEntry, readHealthDay } from '@/lib/health-source';
 import {
@@ -174,6 +176,15 @@ export default function LogScreen() {
   useLayoutEffect(() => {
     dirtyRef.current = false;
   }, [dataGeneration]);
+  // A drink logged elsewhere while this day is open moves its water too, or Save writes the older figure.
+  useEffect(
+    () =>
+      subscribeDrinkMoves((day, oz) => {
+        if (day !== date) return;
+        setForm((prev) => ({ ...prev, values: { ...prev.values, water: moveWater(prev.values.water, oz) } }));
+      }),
+    [date]
+  );
   /** Editing makes a value yours; drop its "from Health" note. */
   const dropHealthNote = (key: HealthKey) =>
     setFromHealth((prev) => {

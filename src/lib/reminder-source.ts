@@ -65,6 +65,16 @@ export async function ensureReminderPermission(): Promise<boolean> {
   }
 }
 
+/** Whether iOS has never put the question on this phone, so asking would still show it. Never prompts. */
+export async function isReminderPermissionUnasked(): Promise<boolean> {
+  try {
+    return (await Notifications.getPermissionsAsync()).status === 'undetermined';
+  } catch (error) {
+    console.error('Notification permission check failed:', error);
+    return false;
+  }
+}
+
 /** Whether the OS will deliver notifications now, asked without ever prompting. */
 export async function getReminderPermission(): Promise<boolean> {
   try {
