@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { getDataGeneration, subscribeDataGeneration } from '@/db/data-generation';
 import { addToSavedWater, getDailyEntry } from '@/db/queries';
 import { serializeRead, serializeWrite } from '@/db/write-queue';
 import { roundMeasurement, toDateKey } from '@/lib/calculations';
@@ -35,6 +36,14 @@ export function subscribeLastDrink(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+
+// A restore or Reset replaced the day the drink was in, so undoing it would take it off other data.
+let generation = getDataGeneration();
+subscribeDataGeneration(() => {
+  if (generation === getDataGeneration()) return;
+  generation = getDataGeneration();
+  setLastDrink(null);
+});
 
 type Move = (date: string, oz: number) => void;
 const moveListeners = new Set<Move>();

@@ -1,9 +1,10 @@
+import { bumpDataGeneration, setIsRestoring } from '@/db/data-generation';
 import { createTestDb } from '@/db/__tests__/test-db';
 import { getDailyEntry, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { deleteWater, readWaterOz, saveWater } from '@/lib/health-source';
 import { moveWater } from '@/lib/log-form';
-import { drinkOz, logDrink, subscribeDrinkMoves, undoDrink, waterTotal } from '@/lib/water';
+import { drinkOz, getLastDrink, logDrink, setLastDrink, subscribeDrinkMoves, subscribeLastDrink, undoDrink, waterTotal } from '@/lib/water';
 
 jest.mock('@/lib/health-source', () => ({ saveWater: jest.fn(), deleteWater: jest.fn(), readWaterOz: jest.fn() }));
 
@@ -100,6 +101,22 @@ it('totals the saved figure when there is one, as the Log screen shows it, and H
   expect(await waterTotal(db, DAY)).toBe(30);
   await upsertDailyEntry(db, { date: DAY, water: 0 });
   expect(await waterTotal(db, DAY)).toBe(0);
+});
+
+it('drops the undo offer when a restore or Reset replaces the data, and not before', async () => {
+  const drink = await logDrink(db, 12, now);
+  setLastDrink(drink);
+  const heard = jest.fn();
+  const stop = subscribeLastDrink(heard);
+
+  setIsRestoring(true);
+  setIsRestoring(false);
+  expect(getLastDrink()).toBe(drink);
+
+  bumpDataGeneration();
+  expect(getLastDrink()).toBeNull();
+  expect(heard).toHaveBeenCalled();
+  stop();
 });
 
 it('moves an open form back on undo even when the saved day never got the drink', async () => {
