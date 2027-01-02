@@ -7,9 +7,10 @@ import LogScreen from '@/app/(tabs)/log';
 import type { ProgramName } from '@/constants/exercises';
 import { bumpDataGeneration } from '@/db/data-generation';
 import { createTestDb } from '@/db/__tests__/test-db';
-import { getDailyEntry, getSettings, serializeWrite, setFinisher, updateSettings, upsertDailyEntry } from '@/db/queries';
+import { getDailyEntry, getSettings, serializeWrite, setFinisher, setHealthSyncEnabled, updateSettings, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { formatDay, toDateKey } from '@/lib/calculations';
+import { readHealthDay } from '@/lib/health-source';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 import { logDrink, undoDrink } from '@/lib/water';
 
@@ -206,6 +207,23 @@ describe('Log, with a drink logged while the day is half-typed (known-issues 53)
     await save();
 
     expect(await day()).toMatchObject({ water: 62.1 });
+  });
+
+  it('reads Health again when a drink is logged while it is being read', async () => {
+    await setHealthSyncEnabled(mockDb, true);
+    const blank = { weightLb: null, steps: null, sleepHours: null, calories: null, proteinG: null, runDistanceMi: null, runDurationSec: null };
+    let answer = () => {};
+    const read = jest.mocked(readHealthDay).mockReset();
+    read.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({ ...blank, waterOz: 30 }))));
+    read.mockResolvedValue({ ...blank, waterOz: 42 });
+    await render(<LogScreen />);
+    await waitFor(() => expect(read).toHaveBeenCalled());
+
+    await act(() => logDrink(mockDb, 12));
+    await act(async () => answer());
+    await ready();
+
+    expect(field('Water in oz').props.value).toBe('42');
   });
 
   it('follows the day on screen after moving to another one', async () => {

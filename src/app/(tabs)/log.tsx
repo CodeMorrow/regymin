@@ -176,11 +176,14 @@ export default function LogScreen() {
   useLayoutEffect(() => {
     dirtyRef.current = false;
   }, [dataGeneration]);
+  /** Counts them, so a load can tell one landed while it was reading. */
+  const drinkMoves = useRef(0);
   // A drink logged elsewhere while this day is open moves its water too, or Save writes the older figure.
   useEffect(
     () =>
       subscribeDrinkMoves((day, oz) => {
         if (day !== date) return;
+        drinkMoves.current += 1;
         setForm((prev) => ({ ...prev, values: { ...prev.values, water: moveWater(prev.values.water, oz) } }));
       }),
     [date]
@@ -246,7 +249,13 @@ export default function LogScreen() {
         let filled = new Set<HealthKey>();
         let notRead: HealthPart[] = [];
         if (settings.healthSyncEnabled) {
-          const health = await readHealthDay(date);
+          // A drink logged mid-read is missing from what comes back, so read again.
+          let health;
+          let moves;
+          do {
+            moves = drinkMoves.current;
+            health = await readHealthDay(date);
+          } while (moves !== drinkMoves.current && !signal.cancelled);
           if (signal.cancelled) return;
           entry = mergeHealthIntoEntry(stored, health);
           notRead = health.unreadable ?? [];

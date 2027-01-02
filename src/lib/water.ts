@@ -27,8 +27,11 @@ const listeners = new Set<() => void>();
 
 export const getLastDrink = () => lastDrink;
 
+/** Drinks whose write was still waiting when the data was replaced. */
+const outdated = new WeakSet<Drink>();
+
 export function setLastDrink(drink: Drink | null): void {
-  lastDrink = drink;
+  lastDrink = drink && !outdated.has(drink) ? drink : null;
   listeners.forEach((listener) => listener());
 }
 
@@ -80,9 +83,12 @@ async function moveSavedDay(db: SQLiteDatabase, date: string, oz: number): Promi
 
 /** Health first: a drink it refused is not added anywhere. */
 export async function logDrink(db: SQLiteDatabase, oz: number, now = new Date()): Promise<Drink> {
+  const before = getDataGeneration();
   const uuid = await saveWater(oz, now);
   const date = toDateKey(now);
-  return { uuid, oz, date, dayFailed: !(await moveSavedDay(db, date, oz)) };
+  const drink = { uuid, oz, date, dayFailed: !(await moveSavedDay(db, date, oz)) };
+  if (getDataGeneration() !== before) outdated.add(drink);
+  return drink;
 }
 
 export async function undoDrink(db: SQLiteDatabase, drink: Drink): Promise<{ dayFailed: boolean }> {

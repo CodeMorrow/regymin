@@ -14,6 +14,7 @@ import { getSettings } from '@/db/queries';
 import { serializeRead } from '@/db/write-queue';
 import { useAsyncAction } from '@/hooks/use-async-action';
 import { useTheme } from '@/hooks/use-theme';
+import { toDateKey } from '@/lib/dates';
 import { isHealthAvailable } from '@/lib/health-source';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 import {
@@ -31,7 +32,16 @@ import {
 } from '@/lib/water';
 
 /** Today's water, with a way to log a drink into Apple Health. Absent without Health sync. */
-export function WaterCard({ today }: { today: string }) {
+export function WaterCard({ today: openedOn }: { today: string }) {
+  // `useToday` only moves on coming forward, so a card left open over midnight keeps its own clock too.
+  const [rolled, setRolled] = useState(openedOn);
+  const today = rolled > openedOn ? rolled : openedOn;
+  useEffect(() => {
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const timer = setTimeout(() => setRolled(toDateKey(new Date())), midnight.getTime() - now.getTime() + 1000);
+    return () => clearTimeout(timer);
+  }, [rolled]);
   const db = useSQLiteContext();
   const theme = useTheme();
   const [shown, setShown] = useState(false);

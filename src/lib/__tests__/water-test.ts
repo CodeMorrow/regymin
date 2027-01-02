@@ -170,3 +170,16 @@ it.each([
   expect((await logDrink(db, 10, new Date(2026, 7, 14, hour, minute))).date).toBe(DAY);
   expect(await saved()).toBe(50);
 });
+
+it('offers no undo for a drink Health took while the data was being replaced', async () => {
+  jest.mocked(saveWater).mockImplementationOnce(async () => {
+    bumpDataGeneration();
+    return 'drink-1';
+  });
+  setLastDrink(await logDrink(db, 12, now));
+  expect(getLastDrink()).toBeNull();
+
+  const later = await logDrink(db, 12, now);
+  setLastDrink(later);
+  expect(getLastDrink()).toBe(later);
+});
