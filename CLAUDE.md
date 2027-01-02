@@ -19,7 +19,7 @@ iOS only for now. Web and Android leftover files are kept on purpose; do not del
 - Never merge without the user's explicit "merge PR N into main". Never merge code you wrote on your own review alone. After a merge, check main's CI (`/post-merge`).
 - The user decides product trade-offs. Ask with a recommendation; do not assume.
 - Add files by name, never `git add -A`. No force-push: resolve conflicts by merging main into the branch.
-- No EAS builds unless asked.
+- No EAS builds or `eas update` publishes unless asked. Publish from up-to-date `main` only (README, Over-the-air updates).
 - `docs/handoff.md` and `docs/refactor-plan.md` stay untracked on purpose.
 
 # Where things are

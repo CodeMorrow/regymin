@@ -73,3 +73,20 @@ describe('the developer fault menu', () => {
     expect(JSON.stringify(config)).not.toContain('FAULT_MENU');
   });
 });
+
+describe('over-the-air updates', () => {
+  const profiles = eas.build as Record<string, { channel?: string; environment?: string }>;
+
+  it('ties an update to builds with the same native code', () => {
+    // Anything looser can send JavaScript to a build missing the native module it calls.
+    expect(config.expo).toHaveProperty('runtimeVersion', { policy: 'fingerprint' });
+    expect(config.expo).toHaveProperty('updates.url', `https://u.expo.dev/${config.expo.extra.eas.projectId}`);
+    // A platform value silently wins over the policy above.
+    expect(config.expo.ios).not.toHaveProperty('runtimeVersion');
+  });
+
+  it.each(['preview', 'production'])('gives the %s build its own channel and variables', (name) => {
+    // `eas update` does not read a profile's `env`; it reads the server environment named.
+    expect(profiles[name]).toMatchObject({ channel: name, environment: name });
+  });
+});

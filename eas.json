@@ -18,13 +18,17 @@
       },
       "android": {
         "buildType": "apk"
-      }
+      },
+      "channel": "preview",
+      "environment": "preview"
     },
     "production": {
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_FAULT_MENU": "0"
-      }
+      },
+      "channel": "production",
+      "environment": "production"
     }
   },
   "submit": {

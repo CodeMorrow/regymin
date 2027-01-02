@@ -68,6 +68,12 @@
         "projectId": "regymin-f0d61"
       }
     },
-    "owner": "jmorrow3906"
+    "owner": "jmorrow3906",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/c438faaa-9ad5-45d1-aba5-85dd68fcea80"
+    }
   }
 }
