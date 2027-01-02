@@ -390,6 +390,15 @@ describe('signOut', () => {
 });
 
 describe('what is kept in the keychain', () => {
+  // expo-secure-store discards the delete's status, so a refusal resolves and the item stays.
+  it('says so when the delete reports success and the sign-in is still there', async () => {
+    const h = load();
+    await h.auth.signIn(CONFIG);
+    h.secureStore.deleteItemAsync.mockImplementation(async () => {});
+
+    await expect(h.auth.signOut()).rejects.toThrow("Couldn't sign out");
+  });
+
   it('stays on this device', async () => {
     const h = load();
     await h.auth.signIn(CONFIG);

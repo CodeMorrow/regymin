@@ -202,7 +202,7 @@ it('deletes the exports left in the cache, and nothing else there', () => {
         gone.push(this.name);
       }
     }
-    const names = ['regymin-daily-2026-08-14.csv', 'regymin-lifts-2026-08-14.csv', 'regymin-backup-2026-08-14.db', 'regymin-before-update.db', 'other.db', 'regymin-notes.txt'];
+    const names = ['regymin-daily-2026-08-14.csv', 'regymin-lifts-2026-08-14.csv', 'regymin-backup-2026-08-14.db', 'regymin-before-update.db', 'other.db', 'regymin-notes.txt', 'not-regymin-x.csv', 'regymin-x.db.bak'];
     return { File, Paths: { cache: { list: () => [...names.map((n) => new File(n)), { name: 'regymin-folder.db' }] } } };
   });
 

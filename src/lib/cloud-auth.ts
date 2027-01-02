@@ -167,6 +167,8 @@ export async function signOut(): Promise<void> {
   cached = null;
   try {
     await SecureStore.deleteItemAsync(CREDENTIAL_KEY);
+    // The native delete ignores the Keychain's status, so ask. Not `readCredential`, which swallows errors.
+    if ((await SecureStore.getItemAsync(CREDENTIAL_KEY)) != null) throw new Error('The sign-in is still stored');
   } catch (error) {
     // The stored sign-in is still there, so saying "Signed out" would not be true.
     console.error('Failed to delete the sign-in:', error);
