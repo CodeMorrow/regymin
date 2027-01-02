@@ -1,6 +1,7 @@
 import type { DailyEntry } from '@/db/schema';
 import { deloadStatus } from '@/lib/deload';
-import { suggestedRun } from '@/lib/weekly';
+import * as schedule from '@/lib/schedule';
+import { longRunBeforeDeadlifts, suggestedRun } from '@/lib/weekly';
 
 // 2026-03-02 is a Monday. The week under test starts 2026-03-30.
 const run = (date: string, miles: number | null) => ({ date, runDistanceMi: miles, runDurationSec: null, runEffort: null, workoutType: null }) as DailyEntry;
@@ -88,8 +89,11 @@ function follow(weeks: number, runDays: number[]) {
   const key = (n: number) => new Date(Date.UTC(2026, 2, 2 + n)).toISOString().slice(0, 10);
   const entries = weeksOf(2, 3);
   const liftDates = Array.from({ length: weeks + 4 }, (_, w) => [key(w * 7), key(w * 7 + 2)]).flat();
+  // Posterior after every run is the worst case for the long-run warning.
+  jest.spyOn(schedule, 'programForDate').mockReturnValue('Posterior');
   return Array.from({ length: weeks }, (_, w) => {
     let miles = 0;
+    let warned = 0;
     let deload = false;
     for (let day = 0; day < 7; day++) {
       const today = key((w + 4) * 7 + day);
@@ -98,8 +102,9 @@ function follow(weeks: number, runDays: number[]) {
       if (!next) continue;
       entries.push(run(today, next.miles));
       miles += next.miles;
+      if (longRunBeforeDeadlifts(entries, key((w + 4) * 7 + day + 1), [], liftDates)) warned++;
     }
-    return { miles, deload };
+    return { miles, deload, warned };
   });
 }
 
@@ -109,8 +114,26 @@ it.each([[[2, 6]], [[2, 4, 6]]])('does not shrink for someone who follows it thr
   const normal = weeks.filter((w) => !w.deload).map((w) => w.miles);
   normal.slice(1).forEach((miles, i) => expect(miles).toBeGreaterThanOrEqual(normal[i] - 0.31));
   expect(normal.at(-1)!).toBeGreaterThan(normal[0]);
+  expect(weeks.reduce((sum, w) => sum + w.warned, 0)).toBe(0);
 });
 
 it('rounds the cap down, never up past 1.2 times', () => {
   expect(ask(TUE, { runDays: [2, 6] }, weeksOf(7, 2.06))).toEqual({ miles: 2.4, long: false });
 });
+
+it('still warns about a long run, and about one run in a deload week', () => {
+  jest.spyOn(schedule, 'programForDate').mockReturnValue('Posterior');
+  // Lifting twice a week from 2 March puts the deload in the week of 30 March.
+  const liftDates = ['02', '09', '16', '23'].flatMap((d) => [`2026-03-${d}`, `2026-03-${Number(d) + 2 < 10 ? '0' : ''}${Number(d) + 2}`]);
+  const steady = [run('2026-03-10', 3), run('2026-03-17', 3), run('2026-03-24', 3)];
+  expect(longRunBeforeDeadlifts([...steady, run('2026-04-01', 5)], '2026-04-02', [], liftDates)).toEqual({ miles: 5, average: 3 });
+});
+
+it('does not count deload-week runs in the usual distance', () => {
+  jest.spyOn(schedule, 'programForDate').mockReturnValue('Posterior');
+  const liftDates = ['02', '09', '16', '23'].flatMap((d) => [`2026-03-${d}`, `2026-03-${Number(d) + 2 < 10 ? '0' : ''}${Number(d) + 2}`]);
+  const entries = [run('2026-03-18', 3), run('2026-03-20', 3), run('2026-03-25', 3), run('2026-03-31', 1), run('2026-04-02', 1), run('2026-04-07', 3.6)];
+  expect(longRunBeforeDeadlifts(entries, '2026-04-08', [], liftDates)).toBeNull();
+});
+
+afterEach(() => jest.restoreAllMocks());

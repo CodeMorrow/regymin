@@ -291,11 +291,13 @@ export function hardRunBeforeDeadlifts(entries: DailyEntry[], today: string, tra
 }
 
 /** Yesterday's run beside the average of the runs in the 28 days before it, only when it is more
- *  than 30% longer and Posterior (the barbell deadlift day) is scheduled today. */
+ *  than 30% longer and Posterior (the barbell deadlift day) is scheduled today. Deload-week runs are
+ *  not part of "usual": they are short on purpose, and counted they would flag the run after them. */
 export function longRunBeforeDeadlifts(
   entries: DailyEntry[],
   today: string,
-  trainingDays: readonly number[]
+  trainingDays: readonly number[],
+  liftDates: readonly string[] = []
 ): { miles: number; average: number } | null {
   if (programForDate(today, trainingDays) !== 'Posterior') return null;
   const yesterday = toDateKey(subDays(parseISO(today), 1));
@@ -306,6 +308,7 @@ export function longRunBeforeDeadlifts(
   // In hundredths, so float noise cannot decide exactly 30%.
   const earlier = entries
     .filter((e) => e.date >= from && e.date < yesterday && e.runDistanceMi != null && e.runDistanceMi > 0)
+    .filter((e) => !deloadStatus(liftDates, e.date).isDeloadWeek)
     .map((e) => Math.round(e.runDistanceMi! * 100));
   if (earlier.length < MIN_EARLIER_RUNS) return null;
 

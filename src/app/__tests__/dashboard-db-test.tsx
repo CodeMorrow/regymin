@@ -259,3 +259,19 @@ it('suggests a distance on a run day, shorter in a deload week', async () => {
   await comeBack();
   expect(await screen.findByText('Suggested run: 4.2 mi, easy (the longer one). Deload week')).toBeTruthy();
 });
+
+it('leaves deload-week runs out of what a long run is measured against', async () => {
+  // Lifting weeks from 13 July make the week of 10 August the fifth, so 6 July's runs are ordinary and
+  // 10 August's are deload runs. Friday the 14th is the second day of Mon/Fri/Sat, so Posterior.
+  await save({ trainingDays: [1, 5, 6] });
+  await hardWeeks('2026-07-13', 4);
+  for (const date of ['2026-07-21', '2026-07-28', '2026-08-04']) await log(date, { runDistanceMi: 3 });
+  for (const date of ['2026-08-10', '2026-08-11']) await log(date, { runDistanceMi: 1 });
+  await log('2026-08-13', { runDistanceMi: 3.6 });
+  await open();
+  expect(screen.queryByText('Long run yesterday, Posterior today')).toBeNull();
+
+  await log('2026-08-13', { runDistanceMi: 4 });
+  await comeBack();
+  expect(await screen.findByText('Long run yesterday, Posterior today')).toBeTruthy();
+});

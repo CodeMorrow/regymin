@@ -68,7 +68,7 @@ export default function DashboardScreen() {
   // the cycle out of step with the training that produced it.
   const deloadNow = useMemo(() => deloadStatus(trainingDates, today), [trainingDates, today]);
   const deload = deloadPlan(deloadNow);
-  const longRun = settings ? longRunBeforeDeadlifts(entries, today, settings.trainingDays) : null;
+  const longRun = settings ? longRunBeforeDeadlifts(entries, today, settings.trainingDays, trainingDates) : null;
   const hardRun = settings ? hardRunBeforeDeadlifts(entries, today, settings.trainingDays) : false;
   const consistency = useMemo(
     () => loggingConsistency(entries, { asOfDate: today, firstEntryDate }),
