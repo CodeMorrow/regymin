@@ -91,6 +91,8 @@ If a step fails after a UI rename, the string it looks for is named in a comment
 - [ ] Delete a day, *Back up now*: it asks first, because the phone now holds less than the cloud copy.
 - [ ] *Restore from cloud* shows what is in the backup and asks before replacing anything. After it, your data matches the
       backup and the reminders still work.
+- [ ] *Delete cloud backup* asks first. After it, the card says *Nothing backed up yet*, *Restore from cloud* finds no
+      backup, and the next *Back up now* makes one without asking.
 - [ ] Fault menu: *No connection* then *Back up now*: a clear message, nothing changed. Also try *Sign-in expired*,
       *Service down* and *Unreadable backup*.
 - [ ] *Sign-in expired*: back up once, then arm it and *Back up now*. No Apple sheet opens by itself. Tap

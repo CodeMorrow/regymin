@@ -14,6 +14,7 @@ import {
   sessionFromRefresh,
   sessionFromSignIn,
   writeBackupDocument,
+  deleteBackupDocument,
 } from '@/lib/firebase-rest';
 
 const CONFIG = { apiKey: 'test-api-key', projectId: 'regymin-test' };
@@ -403,6 +404,25 @@ describe('writeBackupDocument', () => {
     }).catch((e) => e);
     expect(error).toBeInstanceOf(CloudError);
     expect(error.message).toMatch(/connection/i);
+  });
+});
+
+describe('deleteBackupDocument', () => {
+  const SESSION = { uid: 'uid-1', idToken: 'id.jwt', refreshToken: 'r', expiresAt: Date.now() + 3_600_000 };
+
+  it('sends one authorised DELETE to the account document', async () => {
+    const { calls } = stubFetch({ status: 200, body: {} });
+    await deleteBackupDocument(CONFIG, SESSION);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(backupDocumentUrl(CONFIG, SESSION.uid));
+    expect(calls[0].init.method).toBe('DELETE');
+    expect(calls[0].init.headers).toEqual({ Authorization: 'Bearer id.jwt' });
+  });
+
+  it('throws when the service refuses', async () => {
+    stubFetch({ status: 403 });
+    await expect(deleteBackupDocument(CONFIG, SESSION)).rejects.toMatchObject({ code: 'permission-denied' });
   });
 });
 
