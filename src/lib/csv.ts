@@ -83,6 +83,7 @@ export const DAILY_HEADERS = [
 export const LIFT_HEADERS = [
   'Date',
   'Day type',
+  'Variation',
   'Exercise',
   'Weight (lb)',
   'Band',
@@ -132,6 +133,7 @@ export function buildLiftEntriesCsv(entries: readonly LiftEntry[]): string {
     .map((e) => [
       e.date,
       csvText(e.dayType),
+      csvText(e.variation),
       csvText(e.exerciseName),
       csvNumber(e.weight),
       csvText(e.loadLabel),
