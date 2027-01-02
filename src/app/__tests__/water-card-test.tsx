@@ -3,11 +3,12 @@ import { Alert, AccessibilityInfo } from 'react-native';
 
 import DashboardScreen from '@/app/(tabs)/index';
 import { WaterCard } from '@/components/water-card';
+import { bumpDataGeneration } from '@/db/data-generation';
 import { createTestDb } from '@/db/__tests__/test-db';
 import { getDailyEntry, getSettings, setHealthSyncEnabled, setWaterSettings, upsertDailyEntry } from '@/db/queries';
 import { migrateDbIfNeeded } from '@/db/schema';
 import { toDateKey } from '@/lib/dates';
-import { setLastDrink } from '@/lib/water';
+import { logDrink, setLastDrink } from '@/lib/water';
 import { deleteWater, isHealthAvailable, readWaterOz, saveWater } from '@/lib/health-source';
 import { rescheduleReminders } from '@/lib/reminder-schedule';
 
@@ -265,4 +266,44 @@ it('speaks a logged drink, and a second of the same size (audit 2027-01-01 #8)',
   await press('Log water');
 
   expect(announce.mock.calls).toEqual([['12 oz logged'], ['12 oz logged']]);
+});
+
+it('moves to the new day at midnight with the app left open', async () => {
+  jest.useFakeTimers({ now: new Date(2026, 7, 14, 23, 59), doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+  try {
+    setLastDrink({ uuid: 'drink-1', oz: 12, date: '2026-08-14', dayFailed: false });
+    await render(<WaterCard today="2026-08-14" />);
+    await act(async () => {});
+    expect(screen.getByText('20 oz today')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+
+    inHealth = 0;
+    await act(async () => void jest.advanceTimersByTime(61_000));
+    await act(async () => {});
+    expect(readWaterOz).toHaveBeenLastCalledWith('2026-08-15');
+    expect(screen.getByText('0 oz today')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+
+    // And again the night after.
+    await act(async () => void jest.advanceTimersByTime(86_400_000));
+    await act(async () => {});
+    expect(readWaterOz).toHaveBeenLastCalledWith('2026-08-16');
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('reads again for a drink that is not offered for undo', async () => {
+  await open();
+  await act(async () => {
+    inHealth += 12;
+    jest.mocked(saveWater).mockImplementationOnce(async () => {
+      bumpDataGeneration();
+      return 'late';
+    });
+    setLastDrink(await logDrink(mockDb, 0.1));
+  });
+  await act(async () => {});
+  expect(screen.getByText('32 oz today')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
 });
